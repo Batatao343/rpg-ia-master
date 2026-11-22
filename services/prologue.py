@@ -227,6 +227,15 @@ def _free_text_leaks(text: str) -> bool:
     return bool(find_unrevealed(text, {})) or faction_gate.mask_secret_names({}, text) != text
 
 
+def prologue_leak_risk(menu: dict | None):
+    """SPEC-423 R5: `risky(frase) -> regra|''` do stream do prologo. Mesma condicao do texto final
+    (`_normalize`): so com `menu`; sem ele `None` (nada a segurar). A excecao do checker e
+    tratada por `compose_risk` (falha fechada: a frase fica para o texto final)."""
+    if menu is None:
+        return None
+    return lambda sentence: "prologue_leak" if _free_text_leaks(sentence) else ""
+
+
 def _trim(value: object, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit]
 

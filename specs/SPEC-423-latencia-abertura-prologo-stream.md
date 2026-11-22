@@ -555,3 +555,10 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   (2) `routes/turn.py` no teto: o relógio do `new_game` é `NewGameTimer` (`services/new_game_state.py`),
   chamado por `(timer := NewGameTimer(req)).begin()` e `timer.log(...)` no `finally` (0 linhas líquidas).
   O log também sai quando a criação falha (diagnóstico); replay de recibo não loga (não cria nada).
+- **22/11, executor (A1):** guard do R5 entregue. Desvio: em vez de um parametro novo `risk=` em
+  `narrate_structured` (que sobrescreveria `_risk_checker`), o risco de vazamento entra pelo
+  `extra_risk=` que a SPEC-421 ja criou, composto por `compose_risk` (falha fechada: o checker que
+  lanca segura a frase). O prologo nao liga `state`/`state_getter`, entao `_risk_checker` e `None` e o
+  unico risco ativo e o do prologo. Acrescentados `StreamGuard(max_chars=)`/`narrate_structured(max_chars=)`
+  (teto `[:2000]`) e `normalize="none"` (identidade; sem o hold inicial de 120 caracteres, que existe
+  so para o preambulo meta).

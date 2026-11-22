@@ -158,14 +158,17 @@ class StreamGuard:
         hold_extra: int = 0,
         min_words: int = 0,
         risk: Callable[[str], Any] | None = None,
+        max_chars: int = 0,
     ) -> None:
         # Follow-up tail: `risk(frase)` marca a frase que o texto final pode cortar (guard de
         # evidencia, recibo, item rejeitado). O stream so mostra as frases COMPLETAS e seguras
         # antes dela; o resto chega como sufixo do final (nunca como `replace`).
         self.risk = risk
+        self.max_chars = max_chars  # SPEC-423 R5: teto do texto final (`[:2000]` do prologo)
         self._risk_cache: dict[str, str] = {}
         self._hold_logged = False
-        # F-2: cada no normaliza como o seu texto final (`meta` = so `sanitize_meta_preamble`).
+        # F-2: cada no normaliza como o seu texto final (`meta` = so `sanitize_meta_preamble`;
+        # `none` = identidade, SPEC-423: o prologo final nao passa por `sanitize_*`).
         self.normalize = normalize
         self.mapping = dict(mapping or {})
         self.hold = (max(len(k) for k in self.mapping) + 8) if self.mapping else 0
@@ -184,9 +187,9 @@ class StreamGuard:
         self.sent = ""
         self.broken = False
 
-    def _cleaned(self) -> tuple[str, str]:
-        """(texto exibivel, texto antes do veu de nomes). O guard de evidencia do final roda
-        ANTES do veu, entao o risco de frase e avaliado no segundo."""
+    def _normalized_raw(self) -> str:
+        if self.normalize == "none":
+            return self.raw.lstrip()  # o final faz `.strip()`; o resto e identidade
         from services import prose_guard
 
         sanitize = (
@@ -194,12 +197,18 @@ class StreamGuard:
             if self.normalize == "meta"
             else prose_guard.sanitize_player_facing
         )
-
         # Mesmas normalizacoes baratas do texto final (preambulo meta, marcadores do motor,
         # espacos/pontuacao): evita `replace` falso so por formatacao (revisao P2-3).
-        text = sanitize(_SYSTEM_PREFIX.sub("", remove_receipts(self.raw)))
+        return sanitize(_SYSTEM_PREFIX.sub("", remove_receipts(self.raw)))
+
+    def _cleaned(self) -> tuple[str, str]:
+        """(texto exibivel, texto antes do veu de nomes). O guard de evidencia do final roda
+        ANTES do veu, entao o risco de frase e avaliado no segundo."""
+        text = self._normalized_raw()
         if not text:
             return "", ""
+        if self.max_chars:
+            text = text[: self.max_chars]
         text = self.finalize(text) if self.finalize else self.prefix + text
         pre = text
         if self.mapping:
@@ -272,7 +281,8 @@ class StreamGuard:
         if final:
             safe = min(len(cleaned.rstrip()), cap)
         else:
-            if len(self.raw) < self.HOLD_CHARS and "\n" not in self.raw:
+            young = len(self.raw) < self.HOLD_CHARS and "\n" not in self.raw
+            if young and self.normalize != "none":
                 return ""  # segura o inicio: o preambulo meta ainda pode casar
             if self.min_words and len(self.raw.split()) < self.min_words:
                 return ""  # a abertura repetida so e decidida com as 6 primeiras palavras
@@ -374,6 +384,7 @@ def narrate_structured(
     evidence_state: Any = None,
     hold_acquisition: bool = False,
     extra_risk: Callable[[str], str] | None = None,
+    max_chars: int = 0,
 ) -> object:
     """`with_structured_output(schema).invoke(messages)`, com tokens ao vivo quando ha sink.
 
@@ -390,6 +401,7 @@ def narrate_structured(
         hold_extra=hold_extra,
         min_words=min_words,
         risk=compose_risk(extra_risk, _risk_checker(evidence_state or state, hold_acquisition)),
+        max_chars=max_chars,
     )
     reset()  # outro no narrador no mesmo turno: recomeca limpo
 
