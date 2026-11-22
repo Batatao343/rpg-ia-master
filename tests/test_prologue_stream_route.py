@@ -41,8 +41,16 @@ def _frames(raw: str) -> list[tuple[str, dict]]:
     return out
 
 
-def _frame(chunk) -> tuple[str, dict]:
-    return _frames(chunk.decode() if isinstance(chunk, bytes) else chunk)[0]
+def _text(chunk) -> str:
+    return chunk.decode() if isinstance(chunk, bytes) else chunk
+
+
+async def _next_event(it) -> tuple[str, dict]:
+    """Proximo evento SSE, pulando `: ping` (o keep-alive de 0,2 s dos testes pode chegar antes)."""
+    while True:
+        found = _frames(_text(await asyncio.wait_for(it.__anext__(), WAIT_S)))
+        if found:
+            return found[0]
 
 
 async def _collect(resp) -> list[tuple[str, dict]]:
@@ -119,11 +127,11 @@ def test_prologue_stream_first_chunk_before_llm_returns(env, monkeypatch):
     async def go():
         it = _call(env).body_iterator
         try:
-            first = _frame(await asyncio.wait_for(it.__anext__(), WAIT_S))
-            second = _frame(await asyncio.wait_for(it.__anext__(), WAIT_S))
+            first = await _next_event(it)
+            second = await _next_event(it)
             blocked = not gate.is_set()  # o fake ainda nao devolveu
             gate.set()
-            rest = [_frame(c) async for c in it]
+            rest = [f for c in [c async for c in it] for f in _frames(_text(c))]
             return first, second, blocked, rest
         finally:
             gate.set()
@@ -228,8 +236,8 @@ def test_prologue_stream_disconnect_meters_once(env, monkeypatch):
 
     async def go():
         it = _call(env).body_iterator
-        await asyncio.wait_for(it.__anext__(), WAIT_S)  # accepted
-        await asyncio.wait_for(it.__anext__(), WAIT_S)  # 1o trecho
+        await _next_event(it)  # accepted
+        await _next_event(it)  # 1o trecho
         await it.aclose()  # o cliente cai com o SMART em voo
 
     try:
@@ -250,6 +258,59 @@ def test_prologue_stream_error_after_accepted_has_no_exception_text(env, monkeyp
     frames = asyncio.run(_collect(_call(env)))
     assert [k for k, _ in frames] == ["accepted", "error"]
     assert frames[-1][1]["code"] == 500 and "segredo-da-excecao" not in str(frames)
+
+
+LEAK = "O velho confessa o pacto com Valerius diante de todos."
+_MENU = {"doors": [], "npcs": [], "source": "t"}
+
+
+def _with_menu(env, monkeypatch, text):
+    """Caminho de producao com `menu` presente: so o montador do prompt e trocado."""
+    import services.prologue as pl
+
+    real = pl._prologue_messages
+
+    def with_menu(char_input):
+        system_msg, human_msg, _menu, ctx = real(char_input)
+        ctx.update(menu=_MENU, template=False)
+        return system_msg, human_msg, _MENU, ctx
+
+    monkeypatch.setattr(pl, "_prologue_messages", with_menu)
+    monkeypatch.setattr(
+        env.ps,
+        "get_llm",
+        lambda *a, **k: _Gated([text[i : i + 9] for i in range(0, len(text), 9)], _open_gate()),
+    )
+
+
+def _prologue_text(frames) -> str:
+    return "".join(d.get("chunk", "") for k, d in frames if k == "prologue")
+
+
+def test_prologue_stream_route_holds_leak_sentence(env, monkeypatch):
+    _with_menu(env, monkeypatch, S1 + S2 + LEAK + " Fim.")
+    frames = asyncio.run(_collect(_call(env)))
+    assert frames[-1][0] == "scenario"
+    shown = _prologue_text(frames)
+    assert "Valerius" not in shown and "pacto" not in shown  # nunca ao vivo
+    body = frames[-1][1]
+    assert body["replace"] is True  # o texto final (template) nao estende o que saiu
+    assert "Valerius" not in body["scenario"]["prologue"]
+
+
+def test_prologue_stream_route_risk_build_failure_holds_all(env, monkeypatch):
+    import services.prologue as pl
+
+    def boom(_menu):
+        raise RuntimeError("falha-na-montagem")
+
+    _with_menu(env, monkeypatch, S1 + S2 + S3)
+    monkeypatch.setattr(pl, "prologue_leak_risk", boom)
+    frames = asyncio.run(_collect(_call(env)))
+    assert [k for k, _ in frames][0] == "accepted" and frames[-1][0] == "scenario"
+    assert _prologue_text(frames) == ""  # falha fechada: nada ao vivo, sem erro ao jogador
+    assert "error" not in [k for k, _ in frames] and frames[-1][1]["replace"] is True
+    assert "falha-na-montagem" not in str(frames)
 
 
 @pytest.mark.parametrize("mode", ["off", "shadow", "on"])
