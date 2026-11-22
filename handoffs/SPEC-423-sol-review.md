@@ -1,0 +1,170 @@
+# SPEC-423 — revisão sol (review)
+
+> **Veredito:** `CHANGES_REQUIRED`
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-11-22 · **Commit revisado:** `de79ea02`
+
+## Escopo
+
+Branch `spec-423`, `git diff 11208374...de79ea02` (merge-base com a `main` = `11208374`): Etapa 0
+(`b5c143cf`), A1 (`ae21c184`), A2 (`c17322f8`) e A3 (`de79ea02`). 31 arquivos, +2007/−148.
+B1 e B2 ficaram fora (não implementadas). Domínios lidos em `CASOS_QUE_O_REVISOR_PEDE.md`: api,
+llm-structured, concorrência (e o item "off byte a byte" de sql-rls, que vale para flag nova).
+
+## Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-1 | P1 | `services/prologue_stream.py:66-76`, `:100`, `:110`; `tests/test_prologue_stream.py:50-68` | **O risco de vazamento do caminho real não tem teste.** Os testes da A1 chamam `narrate_structured(..., extra_risk=prologue_leak_risk(menu))` direto; nenhum teste passa por `run_prologue_stream`/`_generate` (ou pela rota) com `menu` presente e uma frase com assinatura. Dois mutantes sobrevivem com a suíte de escopo inteira verde (22/22): (a) `_leak_risk = lambda menu: None` (risco desligado no caminho da rota) e (b) `_leak_risk` devolvendo `None` quando `prologue_leak_risk` lança (falha ABERTA na montagem). Hoje o produto está correto (conferi à mão: com menu, a frase com "Valerius" fica retida, `replace: true` e o final vira template), mas uma regressão que tire `extra_risk=risk` de `_generate` passa verde. É exatamente o caso SPEC-421 P1-2 do CASOS. | Em `tests/test_prologue_stream_route.py`, dois testes pelo caminho de produção: (1) `test_prologue_stream_route_holds_leak_sentence`: `monkeypatch` de `services.prologue._prologue_messages` devolvendo `menu={"doors": [], "npcs": [], "source": "t"}` e ctx mínimo, `get_llm` → fake `stream_structured` com `CALM + LEAK + " Fim."`; ler os frames da rota (ou chamar `ps.run_prologue_stream`) e afirmar que nenhum `prologue.chunk` contém "Valerius"/"pacto", que o `scenario` vem com `replace: true` e que `scenario.prologue` não contém o nome; (2) `test_prologue_stream_route_risk_build_failure_holds_all`: o mesmo, com `monkeypatch.setattr(services.prologue, "prologue_leak_risk", boom)` → nenhum `prologue` com texto antes do `scenario`. Os dois têm de ficar vermelhos com os mutantes (a) e (b) acima. |
+| P2-1 | P2 | `web/src/api.ts:257-285`; `routes/opening.py:120-123`; `api.py:855-925` (fronteira) | **Com `off` (default), o cliente não fica igual a hoje.** Na 1ª abertura de cada carga de página o cliente faz `POST /game/prologue/stream` → 404 e depois o POST de sempre. O 404 já passou pelo limitador por minuto da classe `llm_aux` na fronteira (IP 30/min e owner 6/min, bucket por classe, compartilhado com `/game/new` e `/game/prologue`): cada carga de página gasta 1 slot extra de 6 por minuto do dono. A cota diária e o custo de LLM não mudam (confirmado: 404 antes de `_enforce_owner_budget`). O desvio está só no histórico da spec (linha 574), não em R7/I7/§7, que dizem "off = hoje". CASOS § sql-rls: "o que já muda em off vai na spec e no smoke". | Preferido: o cliente não chama a rota com `off`. Exponha o modo num payload que a tela já carrega (ex.: `api.getOptions()` em `CreateScreen.tsx:83`, campo `prologue_stream: "off"\|"shadow"\|"on"`) e só tente o stream quando não for `off`; o 404 lembrado fica como rede. Alternativa mínima: registrar o efeito em R7/§7 ("off: +1 requisição e +1 slot/min de `llm_aux` por carga de página") e no smoke §6.1 (afirmar 1 só 404 por sessão). |
+| P2-2 | P2 | `web/e2e/fixtures.ts:338-341` e `:459-462` | **A tolerância a `console.error` de 404 não fica restrita à rota nova.** Depois que o teste toca `/game/prologue/stream`, a fixture empurra `/status of 404/` para `expectedConsole`, e o guard compara só `message.text()`. A partir daí, qualquer 404 no console fica invisível até o fim do teste. Como todo e2e que passa pelo assistente toca a rota (default `off`), a trava de 404 some em todos os fluxos de criação (`critical-journeys`, `vertical-journey`, `image-quote`). | Restrinja pela URL: no listener de `console`, aceite o 404 só quando `message.location().url` terminar em `/game/prologue/stream`. Exemplo: `expectedConsoleAt: Array<{ text: RegExp; url: RegExp }>` com `{ text: /status of 404/, url: /\/game\/prologue\/stream$/ }`, e tire o push genérico da linha 340. |
+| P3-1 | P3 | `routes/opening.py:90-97` | O worker só nasce no 2º `next()` do gerador, depois de `yield accepted`. Se o cliente cair entre o `accepted` e a próxima leitura, a cota diária já foi gasta (`_enforce_owner_budget` na requisição) e o prólogo nunca roda. Não cobra LLM, mas foge do "o worker conclui mesmo com o cliente fora" do docstring. | Faça `worker.start()` antes de `yield _sse("accepted", {})` (o turno segue esse padrão). |
+| P3-2 | P3 | `pyproject.toml:163-172` | `services/prologue_stream.py` importa `llm_setup` e não entrou no `include` do basedpyright, cujo escopo declarado é "os `services/` que importam `llm_setup`". | Incluir o arquivo (o `type_gate --check` está verde hoje) ou deixar para a SPEC-426 (degrau 2), com registro. |
+| P3-3 | P3 | `tests/test_prologue_stream.py:120`; `tests/test_prologue_stream_route.py:255-262` | A linha 120 é tautológica (já implicada pela 118). `test_prologue_post_unchanged` compara com `build_start_scenario` do próprio código refatorado e fica verde na `main` (red_green: "FAIL: nao prova a mudanca", o que é esperado para equivalência), mas não é oráculo contra a `main`. Rodei um oráculo meu (abaixo): o POST é equivalente. | Trocar a linha 120 por `assert not final.startswith(shown) or shown == ""` ou removê-la. Opcional: gravar o JSON do POST da merge-base como golden. |
+| P3-4 | P3 | `services/prologue.py:433-527`; `routes/opening.py:5` | `_prologue_messages` tem ~94 linhas, acima da regra de 60 para função nova. É o corpo antigo extraído (a função original tinha 111) e o gate passa, então fica só o registro. `routes/opening.py` importa `routes.turn` (módulo pesado, carrega o grafo) só pelo `_sse` de 2 linhas, e por isso `routes.turn` passa a carregar em `api.py:120`, não mais em `:958`. Não forma ciclo e a suíte passa; a B1 resolve movendo `_sse` para `sse_core`. | Nenhuma agora; a B1 move o `_sse`. |
+
+## Evidência verificada
+
+`bash scripts/dev/red_green.sh 423` (worktree temporário da `main` com os testes da branch):
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_abuse_policy.py::test_llm_aux_routes_are_an_exact_set | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_new_game_timing_log_attempts | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_new_game_timing_logged_on_failure | vermelho | verde | OK |
+| tests/test_prologue.py::test_prologue_timing_log_fields | vermelho | verde | OK |
+| tests/test_prologue_stream.py::test_guard_none_has_no_initial_hold | vermelho (import) | verde | OK |
+| tests/test_prologue_stream.py::test_guard_none_normalize_is_identity | vermelho (import) | verde | OK |
+| tests/test_prologue_stream.py::test_leak_checker_build_failure_is_closed | vermelho (import) | verde | OK |
+| tests/test_prologue_stream.py::test_leak_checker_failure_holds_all | vermelho (import) | verde | OK |
+| tests/test_prologue_stream.py::test_leak_risk_only_with_menu | vermelho (import) | verde | OK |
+| tests/test_prologue_stream.py::test_prologue_stream_cap_2000 | vermelho (import) | verde | OK |
+| tests/test_prologue_stream.py::test_prologue_stream_final_extends_or_replaces | vermelho (import) | verde | OK |
+| tests/test_prologue_stream.py::test_prologue_stream_leak_sentence_never_emitted | vermelho (import) | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_post_unchanged | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_prologue_stream_route.py::test_prologue_stream_body_limit_64kb | vermelho | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_budget_once | vermelho (import) | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_disconnect_meters_once | vermelho (import) | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_error_after_accepted_has_no_exception_text | vermelho (import) | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_fallback_template | vermelho (import) | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_first_chunk_before_llm_returns | vermelho (import) | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_mock_equals_post | vermelho | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_off_404_without_budget | vermelho | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_reset_on_provider_fallback | vermelho (import) | verde | OK |
+| tests/test_prologue_stream_route.py::test_prologue_stream_shadow_sends_no_chunks_and_logs | vermelho (import) | verde | OK |
+
+red_green: 22/23 OK
+
+O único "FAIL" é `test_prologue_post_unchanged`, que é teste de equivalência (verde nos dois lados por
+desenho). Foi substituído pelo oráculo abaixo.
+
+**Ponto 1: POST `/game/prologue` com `off` igual à merge-base (oráculo do revisor).** Usei dois
+worktrees descartáveis (merge-base `11208374` e `de79ea02`) com o mesmo teste avulso, MockLLM,
+`uuid4` determinístico e `RPG_SESSION_SECRET` fixo. Foram 3 fichas válidas × `RPG_OPENING_THREAD`
+∈ {on, off, shadow}, comparando status, JSON inteiro (incluindo nonce/slot do `scenario_token`, menos
+o epoch do HMAC, que depende do relógio) e a sequência de eventos de log, sem o `prologue.timing` novo.
+Resultado: os 3 arquivos ficaram **idênticos** (`cmp`), com 9/9 respostas 200 e token presente em `on`.
+A extração de `_prologue_messages` e `settle_scenario` não mudou o POST. O único efeito novo é a
+chave `ctx["timing"]`, que `sign_for_client` não lê.
+
+**Ponto 3: turnos inalterados.** `max_chars=0` e `normalize != "none"` deixam `StreamGuard` no
+mesmo caminho. `_normalized_raw` é o mesmo código extraído, e o hold de 120 caracteres só cai em
+`none`. `tests/test_mediated_stream.py`, `tests/test_streaming.py` e
+`tests/test_hardening_persistencia_sse.py` não aparecem no diff e estão verdes. Sobre o stream nunca
+ser mais permissivo que o final: o risco só existe com `menu`, igual a `_normalize`
+(`prologue.py:281-297`). Ele roda por frase completa sobre o texto `lstrip()[:2000]`, que é prefixo
+do `strip()[:2000]` do final. Nenhuma das 15 assinaturas de `SECRET_SIGNATURES` contém separador de
+frase, então o corte por frase não deixa passar um acerto que o texto inteiro pegaria.
+
+**Ponto 2: testes e baselines pré-existentes alterados**, julgados um a um. Todos são consequência
+legítima e nenhum enfraquece trava:
+- `tests/test_abuse_policy.py:42`: rota nova na tabela de classes (inclusão).
+- `tests/test_abuse_policy.py:407`: a lista exata de chamadores de `_enforce_owner_budget` ganha
+  `game_prologue_stream`. Continua lista exata, e a nova rota chama 1 vez, como mostram as mutações.
+- `tests/test_abuse_policy.py:494-511`: teste novo, que trava a classe `llm_aux` como conjunto exato.
+- `tests/test_api_fuzz_schemathesis.py:138` e `tests/test_spec381_route_label.py:15`: inclusão da rota.
+- `tests/size_budget.json`: saiu `build_start_scenario_ctx: 111`, porque a função caiu abaixo de 100
+  linhas. `size_budget.py` passa com rc 0 e `baseline_growth.py --base main` dá "nenhum baseline
+  cresceu" com rc 0.
+- `services/error_codes.py`, `docs/operacao/CODIGOS_DE_ERRO.md`, `web/src/lib/errorCodes.json`:
+  código novo `stream_disabled` (gerado; só inclusão).
+- `observability/events.py` e `docs/operacao/EVENTOS_DE_LOG.md`: 4 eventos novos (inclusão).
+- `web/e2e/fixtures.ts`: afrouxamento do console, ver P2-2.
+- `web/tests/streamSse.test.mjs` (novo). Para conferir que as 5 fixtures de turno são do código
+  antigo, troquei `web/src` pelo da merge-base: as 5 de `sendActionStream` ficaram **verdes** contra
+  o `api.ts` antigo e as 4 de `postPrologueStream` vermelhas. Os goldens valem como oráculo do
+  parser extraído. Na branch: 9/9.
+
+**Ponto 7: vermelho do front contra o código antigo.** Com `git checkout 11208374 -- web/src`,
+`e2e/opening-stream.spec.ts` ficou **4 failed**. Restaurei com `git checkout HEAD -- web/src` e
+deu 4 passed (`--workers=1`).
+
+**Pontos 4 e 8: mutações do revisor** (plugin `-p mut423` em
+`tests/test_prologue_stream*.py`; para o front, edição temporária restaurada):
+
+| mutante | resultado |
+|---|---|
+| risco de vazamento desligado no caminho da rota (`_leak_risk → None`) | **sobrevive** (22 passed) → P1-1 |
+| falha ao montar o checker libera (`_leak_risk` devolve `None` no `except`) | **sobrevive** (22 passed) → P1-1 |
+| `compose_risk` libera quando o checker lança | morto (`test_leak_checker_failure_holds_all`, `..._build_failure_is_closed`) |
+| checagem de `off` removida | morto (`test_prologue_stream_off_404_without_budget`) |
+| `_enforce_owner_budget` 2× | morto (`test_prologue_stream_budget_once`, `..._disconnect_meters_once`) |
+| medição 0× | morto (`test_prologue_stream_budget_once`) |
+| medição 2× | morto (`..._budget_once`, `..._disconnect_meters_once`) |
+| medição no gerador (a queda do cliente fecha antes do LLM) | morto (`..._disconnect_meters_once`: `assert 1 == 0`) |
+| `replace` sempre `false` | morto (`test_prologue_stream_fallback_template`) |
+| cliente refaz o prólogo (POST) depois de `accepted` (`CreateScreen.tsx:152`) | morto (e2e "erro depois de accepted…") |
+
+A desconexão conta exatamente uma vez: o worker é daemon, fora do gerador, e a medição é dele.
+
+**Ponto 4: 404 lembrado.** `prologueStreamOff` é variável de módulo e vale até recarregar a página.
+Qualquer 404 antes de `accepted` liga a variável, e o efeito é cair no POST de hoje: não há perda
+silenciosa de função, só de streaming até recarregar. O custo do 404 com `off` está em P2-1.
+
+**Ponto 5: cliente.** Depois de `accepted`, `StreamFailure.accepted=true` sobe como erro
+(`CreateScreen.tsx:152`), e o fluxo é "O prólogo falhou" e volta ao passo 5 (`setStep(4)`). Um 404
+ou uma falha de rede antes do 1º evento caem no POST (`:154-155`). Os botões só ligam com
+`scenario && !prologueBusy` (`:531`, `:539`), e título e chips esperam o `scenario`. O `replace` é
+implícito: o `scenario.prologue` substitui o `liveText`.
+
+**Ponto 6: Etapa 0.** `prologue.timing` leva só `*_ms`, `template` e `transport`.
+`new_game.timing` leva `claim_ms`, `total_ms`, `with_scenario`, `transport` e
+`attempts=[{tier, latency_ms, outcome}]`, sem provider, modelo ou uso (`attempt_summary`). As
+falhas registram só a classe da exceção (`log_fallback`). Os testes afirmam que o backstory e o
+nome não aparecem. `routes/turn.py` tem 1902 linhas na merge-base e 1902 na branch. `new_game` chama
+o mesmo `_begin_create_operation` via `NewGameTimer.begin`; o replay de recibo retorna antes do
+`try` (sem log) e `timer.log` engole a própria exceção.
+
+**Ponto 9: gates.** `test_ruff_counts`, `test_clock_asserts`, `test_size_budget`,
+`test_flag_registry`, `test_log_event_registry` e `test_abuse_policy`, junto com `test_mediated_stream`,
+`test_prologue`, `test_opening_stream` e `test_spec381_route_label`, deram 223 passed.
+`type_gate.py --check` deu "OK types: nenhum erro novo". `npm run typecheck`, `typecheck:e2e` e
+`lint` passaram (rc 0). Não há ciclo de import (P3-4).
+
+**Ponto 10:** nenhuma decisão de código da Fase A depende de `<MEDIR>`. O teto de 2.000 vem do
+código (`_normalize`) e o ping de 10 s vem do turno. Os números da §2.1 só alimentam os critérios de
+promoção no staging.
+
+## Correções aplicadas
+
+(nenhuma: o revisor não edita código)
+
+## Pendências
+
+- P1-1 e P2-1/P2-2 antes do pouso da Fase A (executor). P3-1 a P3-4 a critério do coordenador. P3-4 resolve-se na B1.
+
+## Comandos rodados
+
+```text
+bash scripts/dev/red_green.sh 423 → red_green: 22/23 OK (o FAIL é o teste de equivalência, esperado)
+oráculo POST /game/prologue merge-base × HEAD (3 fichas × 3 modos de thread, MockLLM) → idêntico
+node --test web/tests/streamSse.test.mjs com web/src da merge-base → 5 pass (turno) / 4 fail (prólogo); branch 9/9
+npx playwright test e2e/opening-stream.spec.ts --workers=1 → merge-base 4 failed; branch 4 passed
+npx playwright test e2e/critical-journeys.spec.ts --workers=1 → 36 passed (fluxo de criação com o 404 de `off` + POST)
+mutações (-p mut423) → 2 sobreviventes (P1-1), 8 mortos
+bash scripts/dev/pt.sh <gates + test_mediated_stream/test_prologue/test_opening_stream/route_label> → 223 passed
+bash scripts/dev/pt.sh <stream/route/streaming/hardening_sse/spec351_*/fuzz> → 125 passed, 1 skipped
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu (rc 0)
+bash scripts/dev/py.sh scripts/dev/size_budget.py → rc 0
+bash scripts/dev/py.sh scripts/dev/type_gate.py --check → OK types
+npm run typecheck / typecheck:e2e / lint → rc 0
+```
