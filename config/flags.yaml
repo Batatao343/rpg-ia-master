@@ -827,6 +827,12 @@ RPG_PROMPT_STATIC_FIRST:
   spec: SPEC-317
   expires: 2027-01-25
   note: "prompt com parte estática primeiro"
+RPG_PROLOGUE_STREAM:
+  kind: release
+  default: "off"
+  spec: SPEC-423
+  expires: 2027-02-22
+  note: "prólogo ao vivo em /game/prologue/stream (off|shadow|on); off = 404 sem custo"
 RPG_PROTECTED_PROJECT_REFS:
   kind: config
   default: null

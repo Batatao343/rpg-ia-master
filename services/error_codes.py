@@ -60,6 +60,7 @@ CODE_DOCS: dict[str, str] = {
     "no_restore_point": "Morte sem ponto de retorno válido.",
     "save_schema_newer": "Save de schema mais novo que o servidor.",
     "internal_turn_error": "Falha interna ao processar o turno.",
+    "stream_disabled": "Rota de stream desligada (flag off); use a rota comum (404).",
     "internal_new_game_error": "Falha interna ao criar o jogo.",
     "lab_create_failed": "Falha ao criar o laboratório de combate.",
     "action_id_required": "action_id obrigatório neste perfil.",

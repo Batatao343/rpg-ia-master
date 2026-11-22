@@ -37,17 +37,11 @@ def game_prologue(req: CreateCharacterRequest):
     ficha + descrição livre. 1 chamada SMART; guard de FallbackLLM devolve
     template determinístico — nunca 500. Stateless: o cenário vive no client
     entre preview e confirm."""
-    char_input = {
-        "name": req.name,
-        "class_name": req.class_name,
-        "race": req.race,
-        "region": req.region,
-        "backstory": req.backstory or "",
-        "level": req.level,
-    }
     import time
 
-    from services.prologue_stream import log_prologue_timing
+    from services.prologue_stream import char_input_of, log_prologue_timing
+
+    char_input = char_input_of(req)
 
     t0 = time.perf_counter()
     _enforce_owner_budget("llm_aux")  # SPEC-219 R3 (minuto/owner ja aplicado na fronteira)

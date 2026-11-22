@@ -12,6 +12,7 @@ CASES = [
     ("/data/options", "/data/options"),
     ("/account/checkout/skus", "/account/checkout/skus"),
     ("/game/prologue", "/game/prologue"),
+    ("/game/prologue/stream", "/game/prologue/stream"),
     ("/game/new", "/game/new"),
     ("/game/equip", "/game/equip"),
     ("/game/saves", "/game/saves"),

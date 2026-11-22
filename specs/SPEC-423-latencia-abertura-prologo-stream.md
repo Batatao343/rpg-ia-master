@@ -562,3 +562,15 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   unico risco ativo e o do prologo. Acrescentados `StreamGuard(max_chars=)`/`narrate_structured(max_chars=)`
   (teto `[:2000]`) e `normalize="none"` (identidade; sem o hold inicial de 120 caracteres, que existe
   so para o preambulo meta).
+- **22/11, executor (A2):** rota `POST /game/prologue/stream` + `services/prologue_stream.py::run_prologue_stream`.
+  Desvios: (1) `settle_scenario` (guard de `FallbackLLM` + `_normalize` + template) foi extraido de
+  `build_start_scenario_ctx` e e compartilhado pelo POST e pelo stream (sem caminho paralelo); (2) os testes
+  da rota moram em `tests/test_prologue_stream_route.py` (o guard A1 fica em `test_prologue_stream.py`);
+  (3) `routes/opening.py` importa `_sse` de `routes/turn.py` (o gate de helper duplicado reprova copia; a B1
+  o move para `sse_core`); (4) codigo novo `stream_disabled` em `services/error_codes.py` (+ docs/JSON);
+  (5) o `scenario` leva `replace: true` tambem quando nada saiu ao vivo (template, `FallbackLLM`, `shadow`):
+  o cliente entao poe o texto do `scenario` na tela; (6) `test_stream_and_post_share_the_single_per_turn_check`
+  passou a esperar `game_prologue_stream` entre os chamadores de `_enforce_owner_budget`.
+  Observacao para a revisao: a classe `llm_aux` conta o limite por minuto na fronteira (`_rate_limit`,
+  `_owner_rate_limit`) tambem no 404 de `off`; o cliente (A3) lembra o 404 na sessao para nao gastar 1
+  slot por abertura.

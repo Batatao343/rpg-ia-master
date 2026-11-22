@@ -110,6 +110,7 @@
   "speech_rate_limit",
   "speech_request_invalid",
   "stale_version",
+  "stream_disabled",
   "stripe_body_limit",
   "stripe_body_timeout",
   "stripe_catalog_unavailable",

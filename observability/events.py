@@ -413,6 +413,7 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "prologue.fallback": (),
     "prologue.pool_submit": ("status",),
     "prologue.pool_submit_failed": ("error",),
+    "prologue.stream_shadow": ("reason", "ttft_shadow_ms", "would_replace"),
     "prologue.thread.api_350_failed": ("error",),
     "prologue.thread.downgraded": ("reason",),
     "prologue.thread.linked": ("doors", "personal", "plot_npc", "source"),

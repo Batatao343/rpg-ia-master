@@ -135,6 +135,7 @@ MUST_REACH_HANDLER = {
     ("DELETE", "/game/save/{game_id}"),
     ("POST", "/game/new"),
     ("POST", "/game/prologue"),
+    ("POST", "/game/prologue/stream"),
     ("POST", "/game/combat-simulator"),
     ("POST", "/game/art/brief"),
 }

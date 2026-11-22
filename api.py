@@ -117,6 +117,7 @@ from routes.billing import (
     google_play_profile as google_play_profile,
     google_play_verify as google_play_verify,
 )
+from routes.opening import router as _opening_router
 from routes.ops import (
     ClientLatencyReport as ClientLatencyReport,
     _client_error_last as _client_error_last,
@@ -284,6 +285,7 @@ app.add_middleware(
         "/payments/stripe/webhook": 256 * 1024 + 64 * 1024,
         "/game/new": 64 * 1024,
         "/game/prologue": 64 * 1024,
+        "/game/prologue/stream": 64 * 1024,
         "/telemetry/client-error": 4 * 1024,  # SPEC-244 R3
     },
 )
@@ -951,6 +953,8 @@ _mount_router(_billing_router)
 from routes.art import router as _art_router
 
 _mount_router(_art_router)
+
+_mount_router(_opening_router)
 
 
 from routes.turn import router as _turn_router

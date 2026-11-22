@@ -39,6 +39,7 @@ ART = "7f1c1c0e-5d0e-4e0e-9a3e-0b0e0e0e0e0e"
         ("POST", "/game/death", "turn"),
         ("POST", "/game/new", "llm_aux"),
         ("POST", "/game/prologue", "llm_aux"),
+        ("POST", "/game/prologue/stream", "llm_aux"),
         ("POST", "/game/art/brief", "llm_aux"),
         ("POST", "/game/combat-simulator", "llm_aux"),
         ("POST", "/game/combat/preview", "preview"),
@@ -403,7 +404,7 @@ def test_stream_and_post_share_the_single_per_turn_check():
         for name in functions
         if "_enforce_owner_budget" in calls(name) and name != "_enforce_owner_budget"
     )
-    assert owners == ["_execute_action", "game_prologue", "new_game"]
+    assert owners == ["_execute_action", "game_prologue", "game_prologue_stream", "new_game"]
 
 
 def test_quota_error_reaches_sse_payload_with_retry():
@@ -488,3 +489,23 @@ def test_export_and_delete_skip_daily_counters_before_migration():
     db = Db(False)
     al._present_tables(db, ("games", "turns"))
     assert db.queries == []  # so tabelas opcionais custam consulta
+
+
+def test_llm_aux_routes_are_an_exact_set():
+    """SPEC-423 I5: rota nova com LLM entra na classe `llm_aux` por decisao, nao por acaso."""
+    import api
+
+    found = {
+        route.path
+        for route in api.app.routes
+        if "POST" in (getattr(route, "methods", None) or ())
+        and (cls := ap.classify("POST", route.path)) is not None
+        and cls.name == "llm_aux"
+    }
+    assert found == {
+        "/game/new",
+        "/game/prologue",
+        "/game/prologue/stream",
+        "/game/art/brief",
+        "/game/combat-simulator",
+    }

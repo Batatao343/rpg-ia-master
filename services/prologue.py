@@ -527,29 +527,24 @@ def _prologue_messages(char_input: dict) -> tuple[SystemMessage, HumanMessage, d
     return system_msg, human_msg, menu, ctx
 
 
-def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dict]:
-    """Monta contexto, chama SMART, aplica guard; retorna (scenario, mock, ctx).
-
-    `ctx` = {menu, seed, slot, nonce, template, timing}: o `/game/prologue` assina com ele."""
+def settle_scenario(call, char_input: dict, menu: dict | None, ctx: dict) -> StartScenario:
+    """Chama o LLM (`call() -> resultado`), aplica o guard de FallbackLLM, `_normalize` e o
+    template. Compartilhado pelo POST e pelo stream (SPEC-423): nunca levanta, nunca 500."""
     import time
-
-    llm = get_llm(temperature=0.7, tier=ModelTier.SMART)
-    mock = bool(getattr(llm, "is_mock", False))
-    system_msg, human_msg, menu, ctx = _prologue_messages(char_input)
 
     # Guard de resiliência (convenção CRÍTICA): FallbackLLM devolve AIMessage,
     # não StartScenario — isinstance + try/except, nunca 500.
     t0 = time.perf_counter()
     try:
-        result = llm.with_structured_output(StartScenario).invoke([system_msg, human_msg])
+        result = call()
         ctx["timing"]["llm_ms"] = int((time.perf_counter() - t0) * 1000)
         if not isinstance(result, StartScenario):
-            return _template(char_input, menu, ctx), mock, ctx
+            return _template(char_input, menu, ctx)
         scenario = _normalize(result, char_input, menu)
     except Exception as exc:  # noqa: BLE001
         ctx["timing"]["llm_ms"] = int((time.perf_counter() - t0) * 1000)
         _log_event("prologue", "failed", level="error", error=type(exc).__name__)
-        return _template(char_input, menu, ctx), mock, ctx
+        return _template(char_input, menu, ctx)
     if menu is not None:
         _log_event(
             "prologue",
@@ -559,6 +554,22 @@ def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dic
             personal=scenario.personal_npc is not None,
             source=menu["source"],
         )
+    return scenario
+
+
+def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dict]:
+    """Monta contexto, chama SMART, aplica guard; retorna (scenario, mock, ctx).
+
+    `ctx` = {menu, seed, slot, nonce, template, timing}: o `/game/prologue` assina com ele."""
+    llm = get_llm(temperature=0.7, tier=ModelTier.SMART)
+    mock = bool(getattr(llm, "is_mock", False))
+    system_msg, human_msg, menu, ctx = _prologue_messages(char_input)
+    scenario = settle_scenario(
+        lambda: llm.with_structured_output(StartScenario).invoke([system_msg, human_msg]),
+        char_input,
+        menu,
+        ctx,
+    )
     return scenario, mock, ctx
 
 

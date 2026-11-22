@@ -117,6 +117,7 @@ Toda resposta de erro traz `{"detail", "code", "request_id"}`. `code` é estáve
 | `speech_rate_limit` | Limite de STT (429). |
 | `speech_request_invalid` | Pedido de STT inválido. |
 | `stale_version` | Versão do save desatualizada. |
+| `stream_disabled` | Rota de stream desligada (flag off); use a rota comum (404). |
 | `stripe_body_limit` | Webhook acima do limite. |
 | `stripe_body_timeout` | Webhook com corpo lento. |
 | `stripe_catalog_unavailable` | Catálogo Stripe indisponível. |
