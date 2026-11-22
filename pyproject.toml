@@ -188,6 +188,7 @@ include = [
     "services/llm_protocol.py",
     "services/narrative_sink.py",
     "services/prologue.py",
+    "services/prologue_stream.py",
     "services/shared_pool.py",
     "services/tactical_profile.py",
 ]
