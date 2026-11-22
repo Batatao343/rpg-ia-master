@@ -839,8 +839,6 @@ export interface CreateOptions {
   regions: string[];
   // Fase 2.5b: raças completas (desc + traits) p/ os cards do wizard
   races_full?: RaceFull[];
-  /** SPEC-423: ausente = stream do prólogo desligado (o cliente nem chama a rota). */
-  prologue_stream?: "shadow" | "on";
   visuals?: {
     races: Record<string, VisualAsset | null>;
     classes: Record<string, VisualAsset | null>;

@@ -93,7 +93,9 @@ export const deleteAccount = () => req<{ status: "deleted" | "deleting" }>("/acc
   method: "POST", body: JSON.stringify({ confirmation: "EXCLUIR" }),
 });
 
-export const getOptions = () => req<CreateOptions>("/data/options");
+/** `/data/options` + o campo aditivo da SPEC-423: ausente = stream do prólogo desligado. */
+export type ServerOptions = CreateOptions & { prologue_stream?: "shadow" | "on" };
+export const getOptions = () => req<ServerOptions>("/data/options");
 
 export const getCombatSimulatorOptions = () =>
   req<CombatSimulatorOptions>("/data/combat-simulator");

@@ -2,7 +2,6 @@ import { errMsg, errRequestId } from "../lib/errorMessages";
 import { useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import type {
-  CreateOptions,
   CreatePayload,
   GameResponse,
   OnboardingData,
@@ -58,7 +57,7 @@ interface Props {
 }
 
 export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimulate, onError }: Props) {
-  const [opts, setOpts] = useState<CreateOptions>({ races: [], classes: [], regions: [] });
+  const [opts, setOpts] = useState<api.ServerOptions>({ races: [], classes: [], regions: [] });
   const [lore, setLore] = useState<OnboardingData | null>(null);
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
