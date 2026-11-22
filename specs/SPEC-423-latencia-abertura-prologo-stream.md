@@ -574,3 +574,13 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   Observacao para a revisao: a classe `llm_aux` conta o limite por minuto na fronteira (`_rate_limit`,
   `_owner_rate_limit`) tambem no 404 de `off`; o cliente (A3) lembra o 404 na sessao para nao gastar 1
   slot por abertura.
+- **22/11, executor (A3):** cliente do prologo. `web/src/streamSse.ts::readSse` (framing + ack + relato de
+  queda) extraido de `sendActionStream`, que so delega; o erro SSE virou `sseError(payload)` em `api.ts`
+  (turno e prologo usam o mesmo). `api.postPrologueStream` lanca `StreamFailure{accepted}`: sem `accepted`
+  o `CreateScreen` cai no POST; com `accepted` o erro sobe e o prologo NUNCA e refeito. Desvios:
+  (1) o 404 do stream e lembrado na sessao (modulo `api.ts`), para a flag `off` nao gastar 1 slot de
+  `llm_aux` por abertura; (2) `web/tests/streamSse.test.mjs` compara `sendActionStream` com golden de 5
+  fixtures de turno em cortes de 1/3/7/64 bytes (golden gravado ANTES da extracao, verde antes e depois);
+  (3) o e2e controla o corpo SSE por um `ReadableStream` injetado no `fetch` da pagina, porque
+  `route.fulfill` entrega o corpo de uma vez; (4) a fixture `DeterministicBackend` responde 404
+  `stream_disabled` por padrao e libera o console 404 esperado (so quando a rota e tocada).

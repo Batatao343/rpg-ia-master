@@ -338,6 +338,11 @@ export class DeterministicBackend {
       { id: "porto", name: "Porto Cinzento", region: "Costa", region_id: "costa", coords: { x: 30, y: 55 }, danger: 1, tags: [], connections: ["brumalta"], lore_seed: "Cais sob névoa", start: true },
       { id: "brumalta", name: "Brumalta", region: "Serra", region_id: "serra", coords: { x: 70, y: 35 }, danger: 2, tags: [], connections: ["porto"], lore_seed: "Cidade muralhada" },
     ] });
+    if (path === "/game/prologue/stream") {  // SPEC-423: flag `off` = 404 `stream_disabled`; o cliente cai no POST
+      const log404 = /status of 404/;
+      if (!this.expectedConsole.some((p) => p.source === log404.source)) this.expectedConsole.push(log404);
+      return this.json(route, { detail: "stream_disabled" }, 404);
+    }
     if (path === "/game/prologue") return this.json(route, { mock: true, scenario: { prologue: "A névoa chama pelo seu nome.", opening_scene_brief: "No cais", arc_title: "O Chamado", beats: ["Ouvir o sino"], climax: "Encontrar a torre", seed_npcs: [{ name: "Borin", role: "barqueiro", attitude: "neutro", persona: "lacônico" }] } });
     if (path === "/game/new") {
       const state = gameState("game-created", String(body?.name ?? "Herói"));

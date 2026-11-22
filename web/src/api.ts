@@ -24,6 +24,7 @@ import { setClientLatencyReport } from "./lib/turnLatency";
 import { setActionQueueEnabled } from "./queuedAction";
 import { messageFor } from "./lib/errorMessages";
 import { reportClientError } from "./lib/clientErrors";
+import { readSse } from "./streamSse";
 export { HttpError } from "./http";
 export { refreshSessionOnce } from "./http";
 
@@ -174,6 +175,28 @@ export interface StreamHandlers {
   onEvent?: (name: string, payload: unknown) => void;
 }
 
+type SsePayload = ReturnType<typeof JSON.parse>;
+
+/** Evento SSE `error` -> HttpError tipado (compartilhado pelo turno e pelo prólogo). */
+function sseError(payload: SsePayload): HttpError {
+  const rid = typeof payload?.request_id === "string" ? payload.request_id : undefined;
+  // SPEC-316 R5 / SPEC-320: `narrative_shown` = a prosa já apareceu; o chamador mantém o texto.
+  const fail = (e: HttpError): HttpError => { if (payload.narrative_shown === true) e.narrativeShown = true; return e; };
+  // SPEC-205: detail estruturado (ex.: invalid_target) preserva code/mensagem.
+  if (payload.detail && typeof payload.detail === "object") {
+    const formatted = formatDetail(payload.detail, "erro no stream");
+    const err = fail(new HttpError(Number(payload.code || 500), formatted.code, messageFor(formatted.code, formatted.message), undefined, rid));
+    return Object.assign(err, playInfo(payload));
+  }
+  if (typeof payload.detail === "string") {
+    const notice = rateLimitNotice(payload.detail, payload.retry_after_seconds);   // SPEC-219
+    if (notice) return fail(new HttpError(Number(payload.code || 429), payload.detail, notice, payload.retry_after_seconds, rid));
+  }
+  // SPEC-242 R5: ``error_code`` (string estavel) + ``request_id`` no evento de erro; ``code`` segue numerico.
+  const errorCode = typeof payload.error_code === "string" ? payload.error_code : "stream_error";
+  return fail(new HttpError(Number(payload.code || 500), errorCode, messageFor(errorCode, payload.detail), undefined, rid));
+}
+
 export async function sendActionStream(
   input_text: string,
   game_id: string | null,
@@ -187,34 +210,12 @@ export async function sendActionStream(
   });
   if (!res.ok || !res.body) throw new Error("stream indisponível: " + res.status);
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let eventName = "";
   let finalState: GameResponse | null = null;
 
   const handleEvent = (name: string, data: string) => {
     const payload = JSON.parse(data);
     handlers.onEvent?.(name, payload);
-    const rid = typeof payload?.request_id === "string" ? payload.request_id : undefined;
-    if (name === "error") {
-      // SPEC-316 R5 / SPEC-320: `narrative_shown` = a prosa já apareceu; o chamador mantém o texto.
-      const fail = (e: HttpError): HttpError => { if (payload.narrative_shown === true) e.narrativeShown = true; return e; };
-      // SPEC-205: detail estruturado (ex.: invalid_target) preserva code/mensagem.
-      if (payload.detail && typeof payload.detail === "object") {
-        const formatted = formatDetail(payload.detail, "erro no stream");
-        const err = fail(new HttpError(Number(payload.code || 500), formatted.code, messageFor(formatted.code, formatted.message), undefined, rid));
-        Object.assign(err, playInfo(payload));
-        throw err;
-      }
-      if (typeof payload.detail === "string") {
-        const notice = rateLimitNotice(payload.detail, payload.retry_after_seconds);   // SPEC-219
-        if (notice) throw fail(new HttpError(Number(payload.code || 429), payload.detail, notice, payload.retry_after_seconds, rid));
-      }
-      // SPEC-242 R5: ``error_code`` (string estavel) + ``request_id`` no evento de erro; ``code`` segue numerico.
-      const errorCode = typeof payload.error_code === "string" ? payload.error_code : "stream_error";
-      throw fail(new HttpError(Number(payload.code || 500), errorCode, messageFor(errorCode, payload.detail), undefined, rid));
-    }
+    if (name === "error") throw sseError(payload);
     if (name === "phase") handlers.onPhase?.(payload.node);
     else if (name === "route") handlers.onRoute?.(payload.route);
     else if (name === "narrative") {
@@ -228,41 +229,65 @@ export async function sendActionStream(
     else if (name === "state") finalState = payload as GameResponse;
   };
 
-  let acked = false;
-  for (;;) {
-    let chunk: ReadableStreamReadResult<Uint8Array>;
-    try {
-      chunk = await reader.read();
-    } catch (error) {
-      // SPEC-244 R2: conexao SSE caiu no meio do turno (o chamador cai no fallback POST).
-      if (!(error instanceof Error && error.name === "AbortError")) {
-        reportClientError({ kind: "sse", error, code: "stream_read_failed", route: "/game/action/stream",
-          requestId: res.headers.get("X-Request-ID") || undefined });
-      }
-      throw error;
-    }
-    const { done, value } = chunk;
-    if (done) break;
-    if (!acked) { acked = true; handlers.onAck?.(); }
-    buffer += decoder.decode(value, { stream: true });
-    let nl: number;
-    while ((nl = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, nl).replace(/\r$/, "");
-      buffer = buffer.slice(nl + 1);
-      if (line.startsWith("event: ")) eventName = line.slice(7).trim();
-      else if (line.startsWith("data: ") && eventName) {
-        handleEvent(eventName, line.slice(6));
-        eventName = "";
-      }
-      // linhas vazias e comentários (`: ping`) são ignorados
-    }
-  }
+  await readSse(res, handleEvent, { route: "/game/action/stream", onAck: handlers.onAck });
   if (!finalState) {
     reportClientError({ kind: "sse", code: "stream_no_final_state", route: "/game/action/stream",
       requestId: res.headers.get("X-Request-ID") || undefined });
     throw new Error("stream terminou sem estado final");
   }
   return finalState;
+}
+
+/** SPEC-423 R8: falha do stream do prólogo. `accepted=false` = a rota nem começou (404 `off`, rede
+ *  antes do 1º byte): o chamador cai no POST. `accepted=true` = já houve `accepted`; NUNCA refazer
+ *  (seria um 2º SMART cobrado). */
+export class StreamFailure extends Error {
+  constructor(public cause: unknown, public accepted: boolean) {
+    super(cause instanceof Error ? cause.message : "stream do prólogo falhou");
+    this.name = "StreamFailure";
+  }
+}
+
+export interface PrologueStreamHandlers {
+  onAccepted?: () => void;
+  /** Delta do texto do prólogo (sem atraso artificial). */
+  onChunk?: (chunk: string) => void;
+  /** Fallback de provider no meio do stream: descarta o parcial. */
+  onReset?: () => void;
+}
+
+/** O 404 `stream_disabled` (flag `off`) vale pela sessão: sem isso cada abertura gastaria 1 requisição. */
+let prologueStreamOff = false;
+
+export async function postPrologueStream(
+  payload: CreatePayload,
+  handlers: PrologueStreamHandlers = {},
+): Promise<PrologueResponse & { replace: boolean }> {
+  if (prologueStreamOff) throw new StreamFailure(new Error("stream desligado"), false);
+  let accepted = false;
+  let result: (PrologueResponse & { replace: boolean }) | null = null;
+  try {
+    const res = await http("/game/prologue/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    await readSse(res, (name, data) => {
+      const body = JSON.parse(data);
+      if (name === "error") throw sseError(body);
+      if (name === "accepted") { accepted = true; handlers.onAccepted?.(); }
+      else if (name === "prologue") {
+        if (body.reset) handlers.onReset?.();
+        else handlers.onChunk?.(String(body.chunk ?? ""));
+      }
+      else if (name === "scenario") result = { ...body, replace: body.replace === true };
+    }, { route: "/game/prologue/stream" });
+    if (!result) throw new Error("stream terminou sem cenário");
+    return result;
+  } catch (error) {
+    if (!accepted && error instanceof HttpError && error.status === 404) prologueStreamOff = true;
+    throw new StreamFailure(error, accepted);
+  }
 }
 
 export const getState = (game_id: string) =>

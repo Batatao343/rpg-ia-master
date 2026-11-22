@@ -76,6 +76,8 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
   const [scenario, setScenario] = useState<StartScenario | null>(null);
   const [scenarioToken, setScenarioToken] = useState<string | null>(null);
   const [prologueBusy, setPrologueBusy] = useState(false);
+  // SPEC-423 R8: texto do prólogo que chega ao vivo, antes do evento `scenario`
+  const [liveText, setLiveText] = useState("");
 
   useEffect(() => {
     Promise.all([api.getOptions(), api.getOnboarding().catch(() => null)])
@@ -123,8 +125,9 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
     setPrologueBusy(true);
     setScenario(null);
     setScenarioToken(null);
+    setLiveText("");
     try {
-      const r = await api.postPrologue(payload());
+      const r = await fetchPrologue();
       setScenario(r.scenario);
       setScenarioToken(r.scenario_token ?? null);
     } catch (e) {
@@ -133,6 +136,23 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
     } finally {
       setPrologueBusy(false);
     }
+  }
+
+  // SPEC-423 R8: tenta o stream. Sem `accepted` (404 `off`, rede antes do 1º byte) cai no POST de
+  // sempre; depois de `accepted` o erro sobe e NUNCA se refaz o prólogo (seria um 2º SMART cobrado).
+  async function fetchPrologue() {
+    let text = "";
+    try {
+      return await api.postPrologueStream(payload(), {
+        onChunk: (chunk) => { text += chunk; setLiveText(text); },
+        onReset: () => { text = ""; setLiveText(""); },
+      });
+    } catch (e) {
+      if (!(e instanceof api.StreamFailure)) throw e;
+      if (e.accepted) throw e.cause;
+    }
+    setLiveText("");
+    return api.postPrologue(payload());
   }
 
   function submit(e: React.FormEvent) {
@@ -459,7 +479,7 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
 
         {wizard && step === 5 && (
           <section className="prologue">
-            {prologueBusy || !scenario ? (
+            {(prologueBusy || !scenario) && !liveText ? (
               <div className="prologue__loading" role="status">
                 <p className="wizard__title">O destino tece seu prólogo…</p>
                 <p className="wizard__para prologue__pulse">
@@ -468,19 +488,25 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
               </div>
             ) : (
               <>
-                <h2 className="wizard__title">{scenario.arc_title}</h2>
+                {/* SPEC-423 R8: título e chips esperam o `scenario`; o texto chega aos poucos */}
+                <h2 className="wizard__title">
+                  {scenario && !prologueBusy ? scenario.arc_title : "O destino tece seu prólogo…"}
+                </h2>
                 <p className="wizard__summary">
                   {name.trim() || "Herói"} · {race} · {className} · nível {level} · {region}
                 </p>
-                {scenario.prologue.split(/\n+/).map((p, i) => (
-                  <p key={i} className="wizard__para prologue__text">{p}</p>
+                {(scenario && !prologueBusy ? scenario.prologue : liveText).split(/\n+/).map((p, i, all) => (
+                  <p key={i} className="wizard__para prologue__text">
+                    {p}
+                    {prologueBusy && i === all.length - 1 && <span className="msg__cursor" aria-hidden="true" />}
+                  </p>
                 ))}
-                {scenario.seeking && (
+                {scenario && !prologueBusy && scenario.seeking && (
                   <p className="wizard__para prologue__seeking">
                     <strong>O que você busca:</strong> {scenario.seeking}
                   </p>
                 )}
-                {(scenario.seed_npcs.length > 0 || scenario.plot_npc_id) && (
+                {scenario && !prologueBusy && (scenario.seed_npcs.length > 0 || scenario.plot_npc_id) && (
                   <div className="prologue__npcs">
                     {scenario.seed_npcs.map((n) => (
                       <span key={n.name} className="chip" title={n.persona}>
@@ -502,15 +528,15 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
                   <button
                     type="button"
                     className="btn btn--primary"
-                    disabled={busy}
-                    onClick={() => onCreate({ ...payload(), scenario, scenario_token: scenarioToken })}
+                    disabled={busy || !scenario || prologueBusy}
+                    onClick={() => scenario && onCreate({ ...payload(), scenario, scenario_token: scenarioToken })}
                   >
                     {busy ? "Forjando…" : "Começar a jornada"}
                   </button>
                   <button
                     type="button"
                     className="btn btn--ghost"
-                    disabled={busy}
+                    disabled={busy || !scenario || prologueBusy}
                     onClick={() => setStep(4)}
                   >
                     Refinar história
