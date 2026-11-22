@@ -138,21 +138,14 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
     }
   }
 
-  // SPEC-423 R8: tenta o stream. Sem `accepted` (404 `off`, rede antes do 1º byte) cai no POST de
-  // sempre; depois de `accepted` o erro sobe e NUNCA se refaz o prólogo (seria um 2º SMART cobrado).
-  async function fetchPrologue() {
+  // SPEC-423 R8: o stream só é tentado se o servidor o anunciou em /data/options (`off` = POST de hoje).
+  function fetchPrologue() {
     let text = "";
-    try {
-      return await api.postPrologueStream(payload(), {
-        onChunk: (chunk) => { text += chunk; setLiveText(text); },
-        onReset: () => { text = ""; setLiveText(""); },
-      });
-    } catch (e) {
-      if (!(e instanceof api.StreamFailure)) throw e;
-      if (e.accepted) throw e.cause;
-    }
-    setLiveText("");
-    return api.postPrologue(payload());
+    return api.requestPrologue(payload(), opts.prologue_stream, {
+      onChunk: (chunk) => { text += chunk; setLiveText(text); },
+      onReset: () => { text = ""; setLiveText(""); },
+      onFallback: () => setLiveText(""),
+    });
   }
 
   function submit(e: React.FormEvent) {

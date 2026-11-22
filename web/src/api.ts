@@ -290,6 +290,29 @@ export async function postPrologueStream(
   }
 }
 
+/** O servidor diz em `/data/options` se o stream existe; ausente = `off` (servidor antigo/desligado). */
+export const prologueStreamEnabled = (mode?: string | null) => mode === "on" || mode === "shadow";
+
+/** Prólogo da criação: com o stream desligado o cliente NÃO toca a rota nova (cada pedido gasta cota
+ *  `llm_aux`); sem `accepted` (404 tardio, rede antes do 1º byte) cai no POST de sempre; depois de
+ *  `accepted` o erro sobe e o prólogo nunca se refaz (seria um 2º SMART cobrado). */
+export async function requestPrologue(
+  payload: CreatePayload,
+  mode: string | null | undefined,
+  handlers: PrologueStreamHandlers & { onFallback?: () => void } = {},
+): Promise<PrologueResponse & { replace?: boolean }> {
+  if (prologueStreamEnabled(mode)) {
+    try {
+      return await postPrologueStream(payload, handlers);
+    } catch (e) {
+      if (!(e instanceof StreamFailure)) throw e;
+      if (e.accepted) throw e.cause;
+    }
+    handlers.onFallback?.();
+  }
+  return postPrologue(payload);
+}
+
 export const getState = (game_id: string) =>
   req<GameResponse>("/game/state?game_id=" + encodeURIComponent(game_id));
 

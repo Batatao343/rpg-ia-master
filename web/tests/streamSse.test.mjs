@@ -144,3 +144,37 @@ test('postPrologueStream: error depois de accepted preserva o código e marca ac
   await assert.rejects(runPrologue(api, text), (e) => e.name === 'StreamFailure' && e.accepted === true
     && e.cause?.status === 500 && e.cause?.code === 'internal_error');
 });
+
+const POST_BODY = { scenario: SCENARIO, mock: true };
+
+function countRoutes() {
+  const urls = [];
+  globalThis.document = { cookie: 'rpg_csrf=abc' };
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    return String(url).includes('/game/prologue/stream')
+      ? new Response(JSON.stringify({ detail: 'stream_disabled' }), { status: 404 })
+      : new Response(JSON.stringify(POST_BODY), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  return urls;
+}
+
+test('requestPrologue: servidor sem o campo ou em off nunca chama a rota do stream', async () => {
+  const api = await load('api');
+  for (const mode of [undefined, null, 'off', 'lixo']) {
+    const urls = countRoutes();
+    for (let i = 0; i < 3; i++) await api.requestPrologue({ name: 'A' }, mode, {});
+    assert.equal(urls.filter((u) => u.includes('/game/prologue/stream')).length, 0, `modo ${mode}`);
+    assert.equal(urls.length, 3);
+  }
+});
+
+test('requestPrologue: on/shadow tentam o stream e o 404 tardio cai no POST uma só vez', async () => {
+  const api = await load('api');
+  const urls = countRoutes();
+  let fallbacks = 0;
+  for (let i = 0; i < 2; i++) await api.requestPrologue({ name: 'A' }, 'on', { onFallback: () => fallbacks++ });
+  assert.equal(urls.filter((u) => u.includes('/game/prologue/stream')).length, 1);  // 404 lembrado
+  assert.equal(fallbacks, 2);
+  assert.equal(urls.filter((u) => u.endsWith('/game/prologue')).length, 2);
+});

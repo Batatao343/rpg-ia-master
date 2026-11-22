@@ -50,6 +50,7 @@ const count = (backend: { requests: Array<{ path: string }> }, path: string) =>
 
 test("prólogo aparece aos poucos e os botões só ligam no scenario", async ({ page, backend }) => {
   backend.saves = [];
+  backend.prologueStreamMode = "on";
   await controlStream(page);
   await toPrologueStep(page);
   await push(page, frame("accepted", {}));
@@ -69,6 +70,7 @@ test("prólogo aparece aos poucos e os botões só ligam no scenario", async ({ 
 
 test("replace troca o texto parcial pelo do scenario", async ({ page, backend }) => {
   backend.saves = [];
+  backend.prologueStreamMode = "on";
   await controlStream(page);
   await toPrologueStep(page);
   await push(page, frame("accepted", {}));
@@ -80,8 +82,19 @@ test("replace troca o texto parcial pelo do scenario", async ({ page, backend })
   await expect(page.getByText("Texto parcial que o guard cortou.")).toHaveCount(0);
 });
 
-test("404 do stream cai no POST", async ({ page, backend }) => {
+test("servidor off: o cliente nem chama a rota do stream e usa o POST de hoje", async ({ page, backend }) => {
+  backend.saves = [];  // `/data/options` sem `prologue_stream` = off
+  await toPrologueStep(page);
+  await expect(page.getByText("O Chamado")).toBeVisible();
+  expect(count(backend, "/game/prologue/stream")).toBe(0);
+  expect(count(backend, "/game/prologue")).toBe(1);
+  await expect(page.getByRole("button", { name: "Começar a jornada" })).toBeEnabled();
+});
+
+test("404 tardio do stream (servidor desligou depois das opções) cai no POST", async ({ page, backend }) => {
   backend.saves = [];
+  backend.prologueStreamMode = "on";
+  backend.prologueStreamGone = true;
   await toPrologueStep(page);
   await expect(page.getByText("O Chamado")).toBeVisible();  // o POST da fixture respondeu
   expect(count(backend, "/game/prologue/stream")).toBe(1);
@@ -91,6 +104,7 @@ test("404 do stream cai no POST", async ({ page, backend }) => {
 
 test("erro depois de accepted volta ao passo 5 sem 2º POST", async ({ page, backend }) => {
   backend.saves = [];
+  backend.prologueStreamMode = "on";
   await controlStream(page);
   await toPrologueStep(page);
   await push(page, frame("accepted", {}));

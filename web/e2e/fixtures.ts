@@ -102,6 +102,12 @@ export class DeterministicBackend {
   /** Falhas inesperadas coletadas pelo guard global (verificadas no teardown). */
   guardFailures: string[] = [];
   expectedConsole: RegExp[] = [];
+  /** `console.error` esperado só quando o recurso que falhou (`location().url`) casa com `url`. */
+  expectedConsoleAt: Array<{ text: RegExp; url: RegExp }> = [];
+  /** SPEC-423: o que `/data/options` anuncia do stream do prólogo; ausente = `off` (default do servidor). */
+  prologueStreamMode?: "on" | "shadow";
+  /** SPEC-423: servidor que desligou o stream depois de o cliente ler as opções (404 tardio). */
+  prologueStreamGone = false;
   operations = new Map<string, { signature: string; response: GameResponse; gameId: string; ownerId: string }>();
   failNextTurn = false;
   /** SPEC-427: `/auth/config` anuncia `action_queue: true` (RPG_ACTION_QUEUE=on no servidor); outro valor simula resposta fora do contrato. */
@@ -326,6 +332,7 @@ export class DeterministicBackend {
     if (path === "/data/options") return this.json(route, {
       races: ["Humano", "Elfo"], classes: ["Devoto do Abismo", "Médico do Véu"], regions: ["Porto Cinzento", "Brumalta"],
       races_full: [{ id: "humano", name: "Humano", desc: "Adaptável", traits: [{ id: "tenaz", name: "Tenaz", desc: "Resiste", effects: { defense_bonus: 1 } }] }], visuals: { races: {}, classes: {} },
+      ...(this.prologueStreamMode ? { prologue_stream: this.prologueStreamMode } : {}),
     });
     if (path === "/data/onboarding") return this.json(route, {
       world_intro: { title: "Valoria aguarda", paragraphs: ["A névoa cerca os reinos."] },
@@ -338,9 +345,9 @@ export class DeterministicBackend {
       { id: "porto", name: "Porto Cinzento", region: "Costa", region_id: "costa", coords: { x: 30, y: 55 }, danger: 1, tags: [], connections: ["brumalta"], lore_seed: "Cais sob névoa", start: true },
       { id: "brumalta", name: "Brumalta", region: "Serra", region_id: "serra", coords: { x: 70, y: 35 }, danger: 2, tags: [], connections: ["porto"], lore_seed: "Cidade muralhada" },
     ] });
-    if (path === "/game/prologue/stream") {  // SPEC-423: flag `off` = 404 `stream_disabled`; o cliente cai no POST
-      const log404 = /status of 404/;
-      if (!this.expectedConsole.some((p) => p.source === log404.source)) this.expectedConsole.push(log404);
+    if (path === "/game/prologue/stream") {  // SPEC-423: o cliente só chega aqui se `/data/options` anunciou o stream
+      if (!this.prologueStreamGone) return this.json(route, { detail: "stream_disabled" }, 404);
+      this.expectedConsoleAt.push({ text: /status of 404/, url: /\/game\/prologue\/stream$/ });
       return this.json(route, { detail: "stream_disabled" }, 404);
     }
     if (path === "/game/prologue") return this.json(route, { mock: true, scenario: { prologue: "A névoa chama pelo seu nome.", opening_scene_brief: "No cais", arc_title: "O Chamado", beats: ["Ouvir o sino"], climax: "Encontrar a torre", seed_npcs: [{ name: "Borin", role: "barqueiro", attitude: "neutro", persona: "lacônico" }] } });
@@ -460,7 +467,8 @@ export const test = base.extend<Fixtures>({
     const failures = backend.guardFailures;
     page.on("pageerror", (error) => failures.push(`pageerror: ${error.message}`));
     page.on("console", (message) => {
-      if (message.type() === "error" && !backend.expectedConsole.some((p) => p.test(message.text()))) {
+      if (message.type() === "error" && !backend.expectedConsole.some((p) => p.test(message.text()))
+        && !backend.expectedConsoleAt.some((e) => e.text.test(message.text()) && e.url.test(message.location().url))) {
         failures.push(`console.error: ${message.text()}`);
       }
     });

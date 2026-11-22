@@ -248,8 +248,10 @@ def new_combat_simulator(req: CombatSimulatorRequest):
 
 @router.get("/data/options")
 def get_creation_options():
+    from services.prologue_stream import stream_mode
+
     origins = load_json_data("origins.json")
-    return {
+    options = {
         "races": [r["name"] for r in origins.get("races", [])],
         # Fase 2.5b: raças completas (desc + traits) p/ o frontend exibir na criação
         "races_full": origins.get("races", []),
@@ -257,6 +259,10 @@ def get_creation_options():
         "regions": [r["name"] for r in origins.get("regions", [])],
         "visuals": creation_visuals(),
     }
+    mode = stream_mode()
+    if mode != "off":  # SPEC-423: aditivo; ausente = `off` (resposta identica a de antes da flag)
+        options["prologue_stream"] = mode
+    return options
 
 
 @router.get("/data/onboarding")

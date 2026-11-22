@@ -160,12 +160,19 @@ seguinte (D1).
   sozinho o prólogo (seria um 2º SMART). Falha depois de `accepted` cai no fluxo de erro de hoje
   (`CreateScreen.tsx:130-132`: aviso e volta ao passo 5).
 - **R7 — Kill switch `RPG_PROLOGUE_STREAM=off|shadow|on`** (default `off`).
-  `off`: a rota responde **404 `stream_disabled`** antes de cota, LLM ou RAG, e o cliente cai no
-  `POST /game/prologue`. A rota antiga fica byte a byte igual em todos os modos.
+  `off`: a rota responde **404 `stream_disabled`** antes de cota, LLM ou RAG, **e o cliente nem a chama**:
+  `GET /data/options` ganha o campo aditivo `prologue_stream: "shadow"|"on"`, **omitido em `off`**
+  (resposta idêntica à de antes da flag); ausente = desligado, então cliente novo × servidor antigo e
+  o inverso seguem no `POST /game/prologue` de hoje. Motivo: o 404 também passa pelo limitador por minuto
+  da classe `llm_aux` (IP 30/min, dono 6/min, balde compartilhado com `/game/new` e `/game/prologue`), e
+  tentar "para ver" gastaria 1 slot por carga de página. O cliente chama a rota em `shadow` e `on` (em
+  `shadow` ela substitui o POST, não se soma a ele; é ela que mede). O 404 lembrado na sessão fica só como
+  rede (servidor que desligou depois de o cliente ler as opções). A rota antiga fica byte a byte igual em
+  todos os modos.
   `shadow`: a rota streama o LLM, **não** envia `prologue` e loga `prologue.stream_shadow {ttft_shadow_ms,
   would_replace, reason}`. `reason` usa `replace_reason` (`narrative_sink.py:89`).
   `on`: R3–R6.
-- **R8 — Cliente (Fase A).** `CreateScreen.requestPrologue` tenta o stream. Se a resposta não for 2xx antes
+- **R8 — Cliente (Fase A).** `CreateScreen.requestPrologue` tenta o stream **só se `/data/options` o anunciou** (R7). Se a resposta não for 2xx antes
   de `accepted`, ou a conexão falhar antes do 1º byte, cai no `api.postPrologue`. Os deltas aparecem no
   passo 6 com a mesma renderização em parágrafos (`CreateScreen.tsx:475-477`); o cursor acompanha sem
   atraso artificial, como no SPEC-319 R7. Título e chips de NPC esperam o evento `scenario`. Os botões
@@ -271,6 +278,9 @@ seguinte (D1).
   do turno (teste: `test_opening_stream_uses_turn_guard`).
 - **I7 — `off` byte a byte.** Com as duas flags `off`: `/game/prologue` e `/game/new` iguais ao HEAD,
   e as rotas novas respondem 404 (testes: `test_create_game_equivalence_post`, `test_prologue_post_unchanged`).
+  O cliente não chama a rota do stream e `/data/options` não ganha campo; a cota `llm_aux` da abertura
+  fica a de hoje, 1 slot (testes: `tests/test_prologue_stream_options.py`, `requestPrologue` em
+  `web/tests/streamSse.test.mjs`, e2e "servidor off: o cliente nem chama a rota do stream").
 - **I8 — `game_id` só no `state`** (teste: `test_opening_stream_no_game_id_before_state`).
 - **I9 — FallbackLLM/Mock.** Sem chave: prólogo em template, nenhum delta, nenhum 500. MockLLM: stream e
   POST produzem o mesmo cenário e o mesmo estado final (testes: `test_prologue_stream_fallback_template`,
@@ -411,7 +421,7 @@ Confirmar com `bash scripts/dev/py.sh scripts/dev/size_budget.py` em cada pouso 
 1. **Testes:** `web/tests/streamSse.test.mjs` (o parser devolve a mesma sequência que o
    `sendActionStream` antigo para 5 fixtures de turno; eventos `prologue`/`scenario`/`reset`/`replace`);
    `web/e2e/opening-stream.spec.ts`: "prólogo aparece aos poucos e os botões só ligam no `scenario`",
-   "404 do stream cai no POST", "erro depois de `accepted` volta ao passo 5 sem 2º POST" (conta as
+   "servidor off: o cliente nem chama a rota do stream" (0 requisições), "404 tardio do stream cai no POST", "erro depois de `accepted` volta ao passo 5 sem 2º POST" (conta as
    requisições à rota).
 2. **Implementação:** `streamSse.ts`, `api.postPrologueStream`, `CreateScreen.requestPrologue`.
 3. **Pouso da Fase A:** suíte completa pelo coordenador; `spec-reviewer` (domínios api, llm-structured,
@@ -478,7 +488,9 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
 `docs/auditorias/latencia-l0-2026-11-13/l0_measure.py:137-162` e mede, por abertura: `prologue_first_chunk_ms`,
 `prologue_scenario_ms`, `new_first_chunk_ms`, `new_state_ms`, `replace` e `games_before/after`.
 
-1. **Baseline (Etapa 0):** 6 aberturas com as duas flags `off`. Registrar os valores da §2.1.
+1. **Baseline (Etapa 0):** 6 aberturas com as duas flags `off`. Registrar os valores da §2.1. Afirmar que
+   cada abertura faz 0 pedidos a `/game/prologue/stream` (log de acesso) e gasta 1 slot `llm_aux`, e que
+   `GET /data/options` não traz `prologue_stream`.
 2. **A shadow → on:** 15 prólogos com `RPG_PROLOGUE_STREAM=shadow` (`would_replace`, `ttft_shadow_ms`).
    Se < 5 %, ligar `on` e fazer mais 6 aberturas com tempo até o 1º texto. Browser (Chromium 1440 + mobile
    390): o prólogo cresce na tela, e os botões só ligam no fim.
@@ -511,6 +523,10 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
 - **Vazamento parcial no prólogo:** uma assinatura de segredo que cruza o limite entre frases pode ter a 1ª
   metade exibida antes do `replace` pelo template. O detector roda por frase completa, e a combinação é
   rara. Registrar `prologue.stream_risk_hold` e `replace_reason` no §6.2.
+- **Cota por minuto com `off`:** o cliente não chama a rota (R7), então não há requisição nem slot
+  `llm_aux` a mais por carga de página. Cobertura da cota do dono (6/min, perfis com banco): o limitador é o
+  mesmo por classe e rota; o teste de servidor mede o balde de IP (`_rate_hits`), pois o do dono exige
+  Postgres. Em `shadow`/`on` a rota substitui o POST (mesma cota, 1 slot).
 - **Custo:** a Fase A não acrescenta chamada (proibido refazer sozinho depois de `accepted`). Na B, o POST
   de fallback depois da queda faz replay pelo recibo, sem LLM novo. Retry depois de falha reexecuta e paga
   de novo, como hoje.
@@ -584,3 +600,11 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   (3) o e2e controla o corpo SSE por um `ReadableStream` injetado no `fetch` da pagina, porque
   `route.fulfill` entrega o corpo de uma vez; (4) a fixture `DeterministicBackend` responde 404
   `stream_disabled` por padrao e libera o console 404 esperado (so quando a rota e tocada).
+- **22/11, executor (correção da revisão Sol):** (1) P1-1: dois testes pelo caminho real da rota com `menu`
+  (`test_prologue_stream_route_holds_leak_sentence`, `..._risk_build_failure_holds_all`), provados por
+  mutação do `_leak_risk`. (2) P2-1: `/data/options` anuncia `prologue_stream` (omitido em `off`);
+  `api.requestPrologue` só tenta o stream em `shadow`/`on`; o desvio (1) do A3 acima (404 lembrado)
+  virou rede, não mecanismo principal. (3) P2-2: a fixture só tolera `console.error` de 404 cuja URL
+  termina em `/game/prologue/stream` (`expectedConsoleAt`), e só quando a fixture simula o servidor que
+  desligou depois das opções (`prologueStreamGone`). (4) P3: worker antes de `accepted`; `prologue_stream.py`
+  no basedpyright; asserção tautológica trocada; `_prologue_messages` dividida.
