@@ -548,3 +548,10 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   invariantes I1–I10, flags `RPG_PROLOGUE_STREAM`/`RPG_OPENING_STREAM` (default `off`).
 
 - **22/11, coordenador (delegação do dono; a spec e a execução foram aprovadas em 13/11, "pode. e execute elas"):** D1 = A + B1 + B2 nesta spec, em três pousos; D2 = rotas `/stream` novas; D3 = aceito (o risco de duplicar ao recarregar no meio da criação já existe hoje); D4 = decidir depois da Etapa 0, como follow-up; D5 = manter a espera atual com a Fase B `off`. Veto do dono continua possível.
+- **22/11, executor (Etapa 0):** R1/R2 entregues. Desvios: (1) a extração de `_prologue_messages` (spec A2)
+  veio na Etapa 0, porque `build_start_scenario_ctx` estava no teto (111) e o `rag_ms`/`seed_ms`
+  precisam de relógio dentro da montagem; a função devolve **4-tupla** `(system, human, menu, ctx)` (o
+  `mock` sai de `get_llm`, que o chamador já tem). `ctx["timing"]` leva `rag_ms`/`seed_ms`/`llm_ms`.
+  (2) `routes/turn.py` no teto: o relógio do `new_game` é `NewGameTimer` (`services/new_game_state.py`),
+  chamado por `(timer := NewGameTimer(req)).begin()` e `timer.log(...)` no `finally` (0 linhas líquidas).
+  O log também sai quando a criação falha (diagnóstico); replay de recibo não loga (não cria nada).

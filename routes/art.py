@@ -45,7 +45,13 @@ def game_prologue(req: CreateCharacterRequest):
         "backstory": req.backstory or "",
         "level": req.level,
     }
+    import time
+
+    from services.prologue_stream import log_prologue_timing
+
+    t0 = time.perf_counter()
     _enforce_owner_budget("llm_aux")  # SPEC-219 R3 (minuto/owner ja aplicado na fronteira)
+    budget_ms = int((time.perf_counter() - t0) * 1000)
     with _meter_auxiliary_operation("prologue"):
         scenario, mock, ctx = build_start_scenario_ctx(char_input)
     from services.prologue import sign_for_client
@@ -54,6 +60,8 @@ def game_prologue(req: CreateCharacterRequest):
     token = sign_for_client(scenario, ctx, _prologue_owner())
     if token:
         body["scenario_token"] = token
+    total_ms = int((time.perf_counter() - t0) * 1000)
+    log_prologue_timing(transport="post", budget_ms=budget_ms, total_ms=total_ms, ctx=ctx)  # R1
     return body
 
 

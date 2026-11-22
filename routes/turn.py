@@ -69,20 +69,19 @@ router = APIRouter()
 def new_game(req: CreateCharacterRequest):
     from infrastructure.runtime import get_runtime
     from rag import embedding_usage_scope
+    from services.new_game_state import NewGameTimer
     from services.turn_effects import effect_scope
     from services.turn_execution import operation_scope
 
     _bind_corr(None, getattr(req, "action_id", None))
-    claim, request_hash, prior = api_core._begin_create_operation(req)
+    claim, request_hash, prior = (timer := NewGameTimer(req)).begin()  # SPEC-423 R2
     if prior is not None:
         return prior
     llm_token = _llm_turn_events.set([])
     attempt_token = _llm_attempt_events.set([])
     embedding_token = _embedding_attempt_events.set([])
     try:
-        _enforce_owner_budget(
-            "llm_aux"
-        )  # SPEC-219 R3; falha aqui encerra o claim (retry com a mesma chave)
+        _enforce_owner_budget("llm_aux")  # SPEC-219 R3; falha encerra o claim
         with (
             operation_scope(get_runtime().turn_coordinator if claim else None, claim),
             effect_scope(),
@@ -99,6 +98,7 @@ def new_game(req: CreateCharacterRequest):
                 _release_failed(claim, fail_exc, exc)
         raise
     finally:
+        timer.log(_llm_attempt_events.get())
         _llm_turn_events.reset(llm_token)
         _llm_attempt_events.reset(attempt_token)
         _embedding_attempt_events.reset(embedding_token)

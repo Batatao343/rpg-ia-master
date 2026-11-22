@@ -147,7 +147,6 @@
   "services/npc_knowledge.py::turn_updates": 134,
   "services/npc_world.py::day_hook": 294,
   "services/plot_threads_lint.py::lint_plot_threads": 290,
-  "services/prologue.py::build_start_scenario_ctx": 111,
   "services/prologue.py::scenario_to_state_seed": 115,
   "services/round_log.py::authorship": 109,
   "services/round_log.py::round_registry": 117,

@@ -421,18 +421,18 @@ def _roll_pool_seed(nonce: str, start_loc_id: str):
     return seed, npc_seed.MAX_REROLLS
 
 
-def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dict]:
-    """Monta contexto, chama SMART, aplica guard; retorna (scenario, mock, ctx).
-
-    `ctx` = {menu, seed, slot, nonce, template}: o `/game/prologue` assina com ele."""
+def _prologue_messages(char_input: dict) -> tuple[SystemMessage, HumanMessage, dict | None, dict]:
+    """Monta (system, human, menu, ctx) do prompt do prologo, sem chamar o LLM (SPEC-423 A2:
+    o POST e o stream compartilham este helper). `ctx["timing"]` leva `rag_ms`/`seed_ms` (R1)."""
+    import time
     import uuid
 
     from services import opening_threads as ot
 
-    llm = get_llm(temperature=0.7, tier=ModelTier.SMART)
-    mock = bool(getattr(llm, "is_mock", False))
     flag = ot.mode()
+    timing: dict = {}
     ctx: dict = {"menu": None, "seed": None, "slot": 0, "nonce": "", "template": False}
+    ctx["timing"] = timing
 
     raw_backstory = (char_input.get("backstory") or "").strip()
     region_ctx = _region_context(char_input.get("region", ""))
@@ -453,7 +453,9 @@ def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dic
             )
         elif menu["doors"]:
             nonce = uuid.uuid4().hex
+            t0 = time.perf_counter()
             seed, slot = _roll_pool_seed(nonce, start_loc)
+            timing["seed_ms"] = int((time.perf_counter() - t0) * 1000)
             ctx.update(menu=menu, seed=seed, slot=slot, nonce=nonce)
             labels = ""
             if seed is not None:
@@ -462,7 +464,9 @@ def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dic
                 labels = "\n".join(
                     f"- {k}: {v}" for k, v in npc_seed.seed_labels(seed).items() if v
                 )
+            t0 = time.perf_counter()
             lore = ot.lore_block(menu, raw_backstory)
+            timing["rag_ms"] = int((time.perf_counter() - t0) * 1000)
             thread_ctx = (
                 f"{ot.menu_block(menu)}\n<LORE_DA_REGIAO>\n{lore}\n</LORE_DA_REGIAO>\n"
                 f"<SEMENTE_NPC_PESSOAL>\n{labels}\n</SEMENTE_NPC_PESSOAL>\n"
@@ -511,15 +515,30 @@ def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dic
             f"Descrição livre do jogador: {backstory}"
         )
     )
+    return system_msg, human_msg, menu, ctx
+
+
+def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dict]:
+    """Monta contexto, chama SMART, aplica guard; retorna (scenario, mock, ctx).
+
+    `ctx` = {menu, seed, slot, nonce, template, timing}: o `/game/prologue` assina com ele."""
+    import time
+
+    llm = get_llm(temperature=0.7, tier=ModelTier.SMART)
+    mock = bool(getattr(llm, "is_mock", False))
+    system_msg, human_msg, menu, ctx = _prologue_messages(char_input)
 
     # Guard de resiliência (convenção CRÍTICA): FallbackLLM devolve AIMessage,
     # não StartScenario — isinstance + try/except, nunca 500.
+    t0 = time.perf_counter()
     try:
         result = llm.with_structured_output(StartScenario).invoke([system_msg, human_msg])
+        ctx["timing"]["llm_ms"] = int((time.perf_counter() - t0) * 1000)
         if not isinstance(result, StartScenario):
             return _template(char_input, menu, ctx), mock, ctx
         scenario = _normalize(result, char_input, menu)
     except Exception as exc:  # noqa: BLE001
+        ctx["timing"]["llm_ms"] = int((time.perf_counter() - t0) * 1000)
         _log_event("prologue", "failed", level="error", error=type(exc).__name__)
         return _template(char_input, menu, ctx), mock, ctx
     if menu is not None:

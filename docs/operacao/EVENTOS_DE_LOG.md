@@ -244,6 +244,8 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `lore_quests.fallback` | — |
 | `narration.size_class` | `chars_max`, `mode`, `shortened`, `size_class` |
 | `narrative.rejected` | `count`, `kind`, `reason_code` |
+| `new_game.fallback` | — |
+| `new_game.timing` | `attempts`, `claim_ms`, `total_ms`, `transport`, `with_scenario` |
 | `npc.actor_failed` | `error` |
 | `npc.cache_hit` | — |
 | `npc.creating` | — |
@@ -319,6 +321,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `projection.post_response_db_failed` | `error` |
 | `projection.pre_turn_failed` | `error` |
 | `prologue.failed` | `error` |
+| `prologue.fallback` | — |
 | `prologue.pool_submit` | `status` |
 | `prologue.pool_submit_failed` | `error` |
 | `prologue.thread.api_350_failed` | `error` |
@@ -328,6 +331,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `prologue.thread.planner_adherence` | `doors`, `planner_cited` |
 | `prologue.thread.rag_failed` | `error` |
 | `prologue.thread.shadow` | `doors`, `npcs` |
+| `prologue.timing` | `budget_ms`, `llm_ms`, `rag_ms`, `seed_ms`, `template`, `total_ms`, `transport` |
 | `provider.attempt` | `attempt`, `capability`, `cost_basis`, `fell_back`, `http_status`, `latency_ms`, `model`, `outcome`, `provider` |
 | `quest.active_cap_reached` | `cap` |
 | `quest.failed` | — |

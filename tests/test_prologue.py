@@ -278,3 +278,42 @@ def test_scenario_validation_rejects_oversize(tmp_path, monkeypatch):
 
     prologo_gigante = dict(sc, prologue="x" * 3000)
     assert _new_with_scenario(tmp_path, monkeypatch, prologo_gigante).status_code == 422
+
+
+def _timing_events(caplog, area: str):
+    import json
+
+    out = []
+    for rec in caplog.records:
+        if rec.name != f"rpg.{area}":
+            continue
+        try:
+            data = json.loads(rec.getMessage())
+        except ValueError:
+            continue
+        if data.get("event") == f"{area}.timing":
+            out.append(data)
+    return out
+
+
+def test_prologue_timing_log_fields(caplog):
+    """SPEC-423 R1: 1 log `prologue.timing` por POST, so numeros/flags, sem texto do jogador."""
+    import logging
+
+    from fastapi.testclient import TestClient
+
+    import api
+
+    body = dict(CHAR_INPUT, class_name="Sangromante", backstory="segredo-do-jogador-xyz")
+    with caplog.at_level(logging.INFO, logger="rpg.prologue"):
+        r = TestClient(api.app).post("/game/prologue", json=body)
+    assert r.status_code == 200
+    rows = _timing_events(caplog, "prologue")
+    assert len(rows) == 1
+    row = rows[0]
+    for key in ("budget_ms", "rag_ms", "seed_ms", "llm_ms", "total_ms"):
+        assert isinstance(row[key], int) and row[key] >= 0
+    assert row["transport"] == "post" and isinstance(row["template"], bool)
+    assert row["total_ms"] >= row["llm_ms"]
+    blob = str(row)
+    assert "segredo-do-jogador-xyz" not in blob and "Kaelen" not in blob
