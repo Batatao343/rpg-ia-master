@@ -117,7 +117,7 @@ def test_prologue_stream_final_extends_or_replaces(menu):
         final = raw.strip()[:2000]
         assert "Valerius" not in shown
         if leaky:  # o final seria o template: o cliente troca em silencio (replace)
-            assert not final.startswith(shown) or "Valerius" not in shown
+            assert "Valerius" in final and len(shown) < len(final)  # a frase acusada ficou retida
             assert raw.strip().startswith(shown)
         else:  # sem risco: o final estende o que saiu e o sufixo fecha exatamente
             assert final.startswith(shown) and sink.replace_reason(shown, final) == "none"
