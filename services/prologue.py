@@ -430,15 +430,52 @@ def _roll_pool_seed(nonce: str, start_loc_id: str):
     return seed, npc_seed.MAX_REROLLS
 
 
-def _prologue_messages(char_input: dict) -> tuple[SystemMessage, HumanMessage, dict | None, dict]:
-    """Monta (system, human, menu, ctx) do prompt do prologo, sem chamar o LLM (SPEC-423 A2:
-    o POST e o stream compartilham este helper). `ctx["timing"]` leva `rag_ms`/`seed_ms` (R1)."""
+def _thread_context(char_input: dict, ctx: dict, raw_backstory: str) -> str:
+    """Bloco de fio do prompt (menu + lore + semente) e preenche `ctx`/`ctx["timing"]`; `""` sem fio."""
     import time
     import uuid
 
     from services import opening_threads as ot
 
     flag = ot.mode()
+    if flag == "off":
+        return ""
+    timing = ctx["timing"]
+    region_id, start_loc = ot.start_of_region(char_input.get("region", ""))
+    menu = ot.thread_menu(
+        region_id,
+        backstory=raw_backstory,
+        start_location_id=start_loc,
+        postura=str(char_input.get("class_name") or ""),
+        race=str(char_input.get("race") or ""),
+    )
+    if flag == "shadow":
+        _log_event("prologue", "thread.shadow", doors=len(menu["doors"]), npcs=len(menu["npcs"]))
+        return ""
+    if not menu["doors"]:
+        return ""
+    nonce = uuid.uuid4().hex
+    t0 = time.perf_counter()
+    seed, slot = _roll_pool_seed(nonce, start_loc)
+    timing["seed_ms"] = int((time.perf_counter() - t0) * 1000)
+    ctx.update(menu=menu, seed=seed, slot=slot, nonce=nonce)
+    labels = ""
+    if seed is not None:
+        from services import npc_seed
+
+        labels = "\n".join(f"- {k}: {v}" for k, v in npc_seed.seed_labels(seed).items() if v)
+    t0 = time.perf_counter()
+    lore = ot.lore_block(menu, raw_backstory)
+    timing["rag_ms"] = int((time.perf_counter() - t0) * 1000)
+    return (
+        f"{ot.menu_block(menu)}\n<LORE_DA_REGIAO>\n{lore}\n</LORE_DA_REGIAO>\n"
+        f"<SEMENTE_NPC_PESSOAL>\n{labels}\n</SEMENTE_NPC_PESSOAL>\n"
+    )
+
+
+def _prologue_messages(char_input: dict) -> tuple[SystemMessage, HumanMessage, dict | None, dict]:
+    """Monta (system, human, menu, ctx) do prompt do prologo, sem chamar o LLM (SPEC-423 A2:
+    o POST e o stream compartilham este helper). `ctx["timing"]` leva `rag_ms`/`seed_ms` (R1)."""
     timing: dict = {}
     ctx: dict = {"menu": None, "seed": None, "slot": 0, "nonce": "", "template": False}
     ctx["timing"] = timing
@@ -446,40 +483,7 @@ def _prologue_messages(char_input: dict) -> tuple[SystemMessage, HumanMessage, d
     raw_backstory = (char_input.get("backstory") or "").strip()
     region_ctx = _region_context(char_input.get("region", ""))
     class_ctx = _class_context(char_input.get("class_name", ""))
-    thread_ctx = ""
-    if flag != "off":
-        region_id, start_loc = ot.start_of_region(char_input.get("region", ""))
-        menu = ot.thread_menu(
-            region_id,
-            backstory=raw_backstory,
-            start_location_id=start_loc,
-            postura=str(char_input.get("class_name") or ""),
-            race=str(char_input.get("race") or ""),
-        )
-        if flag == "shadow":
-            _log_event(
-                "prologue", "thread.shadow", doors=len(menu["doors"]), npcs=len(menu["npcs"])
-            )
-        elif menu["doors"]:
-            nonce = uuid.uuid4().hex
-            t0 = time.perf_counter()
-            seed, slot = _roll_pool_seed(nonce, start_loc)
-            timing["seed_ms"] = int((time.perf_counter() - t0) * 1000)
-            ctx.update(menu=menu, seed=seed, slot=slot, nonce=nonce)
-            labels = ""
-            if seed is not None:
-                from services import npc_seed
-
-                labels = "\n".join(
-                    f"- {k}: {v}" for k, v in npc_seed.seed_labels(seed).items() if v
-                )
-            t0 = time.perf_counter()
-            lore = ot.lore_block(menu, raw_backstory)
-            timing["rag_ms"] = int((time.perf_counter() - t0) * 1000)
-            thread_ctx = (
-                f"{ot.menu_block(menu)}\n<LORE_DA_REGIAO>\n{lore}\n</LORE_DA_REGIAO>\n"
-                f"<SEMENTE_NPC_PESSOAL>\n{labels}\n</SEMENTE_NPC_PESSOAL>\n"
-            )
+    thread_ctx = _thread_context(char_input, ctx, raw_backstory)
     menu = ctx["menu"]
     use_threads = menu is not None
     system_msg = SystemMessage(
