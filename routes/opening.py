@@ -87,14 +87,14 @@ def _prologue_events(
     """`accepted` -> `prologue`... -> `scenario` | `error`. O worker segue se o gerador for fechado."""
     from observability.telemetry import contextualize
 
-    yield _sse("accepted", {})
     q: queue.Queue = queue.Queue()
     worker = threading.Thread(
         target=contextualize(_prologue_worker),
         args=(q, char_input, principal, owner, mode, budget_ms),
         daemon=True,
     )
-    worker.start()
+    worker.start()  # antes do `accepted`: o tempo ate o 1o texto nao espera a 1a leitura do cliente
+    yield _sse("accepted", {})
     while True:
         try:
             kind, payload = q.get(timeout=_SSE_PING_S)

@@ -250,6 +250,39 @@ def test_prologue_stream_disconnect_meters_once(env, monkeypatch):
     assert env.calls == {"budget": 1, "meter_in": 1, "meter_out": 1}
 
 
+def test_prologue_stream_disconnect_right_after_accepted_meters_once(env, monkeypatch):
+    """O worker nasce antes do `accepted`: cair logo depois dele nao o deixa por nascer nem o duplica."""
+    gate = threading.Event()
+    monkeypatch.setattr(env.ps, "get_llm", lambda *a, **k: _Gated([S1, S2, S3], gate))
+
+    async def go():
+        it = _call(env).body_iterator
+        assert (await _next_event(it))[0] == "accepted"
+        await it.aclose()  # o cliente cai antes de ler qualquer trecho
+
+    try:
+        asyncio.run(go())
+        gate.set()
+        assert env.done.wait(timeout=WAIT_S)  # o worker rodou e fechou a medicao sozinho
+    finally:
+        gate.set()
+    assert env.calls == {"budget": 1, "meter_in": 1, "meter_out": 1}
+
+
+def test_prologue_stream_never_iterated_starts_no_worker(env, monkeypatch):
+    """Cliente que some antes de a resposta ser lida: nenhum worker orfao e nenhuma medicao."""
+    started = threading.Event()
+
+    def spy(*a, **k):
+        started.set()
+        return _Gated([S1], _open_gate())
+
+    monkeypatch.setattr(env.ps, "get_llm", spy)
+    _call(env)  # a resposta existe (cota ja contada), mas ninguem a itera
+    assert not started.wait(timeout=0.3)
+    assert env.calls == {"budget": 1, "meter_in": 0, "meter_out": 0}
+
+
 def test_prologue_stream_error_after_accepted_has_no_exception_text(env, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("segredo-da-excecao")
