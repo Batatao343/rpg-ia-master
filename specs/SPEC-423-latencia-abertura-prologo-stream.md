@@ -525,8 +525,8 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   rara. Registrar `prologue.stream_risk_hold` e `replace_reason` no §6.2.
 - **Cota por minuto com `off`:** o cliente não chama a rota (R7), então não há requisição nem slot
   `llm_aux` a mais por carga de página. Cobertura da cota do dono (6/min, perfis com banco): o limitador é o
-  mesmo por classe e rota; o teste de servidor mede o balde de IP (`_rate_hits`), pois o do dono exige
-  Postgres. Em `shadow`/`on` a rota substitui o POST (mesma cota, 1 slot).
+  mesmo por classe e rota; o teste de servidor mede o balde do dono (`user:<id>:llm_aux`, com
+  `MemoryRateLimiter` e identidade falsa, sem Postgres) em `tests/test_abuse_policy.py`. Em `shadow`/`on` a rota substitui o POST (mesma cota, 1 slot).
 - **Custo:** a Fase A não acrescenta chamada (proibido refazer sozinho depois de `accepted`). Na B, o POST
   de fallback depois da queda faz replay pelo recibo, sem LLM novo. Retry depois de falha reexecuta e paga
   de novo, como hoje.

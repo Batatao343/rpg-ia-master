@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+from contextlib import nullcontext
 from datetime import datetime, timezone, UTC
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api
+import routes.art
 import routes.turn
 import api_core
 from infrastructure.contracts import Principal, Unauthorized
@@ -509,3 +511,43 @@ def test_llm_aux_routes_are_an_exact_set():
         "/game/art/brief",
         "/game/combat-simulator",
     }
+
+
+# --- SPEC-423 R7: o balde `llm_aux` do dono nas rotas de abertura --------------------------------
+
+OPENING_BODY = {
+    "name": "Kaelen",
+    "race": "Humano",
+    "class_name": "Sangromante",
+    "region": "Nova Arcádia",
+    "level": 1,
+    "backstory": "",
+}
+
+
+def _llm_aux_used(identity, runtime, token="tok-a") -> int:
+    """Slots ja consumidos no balde `user:<id>:llm_aux` (peek nao consome)."""
+    cls = ap.ROUTE_CLASSES["llm_aux"]
+    _ip, limit = ap.limits_for(cls)
+    key = f"user:{identity.owners[token]}:{cls.name}"
+    return (
+        limit - runtime.rate_limiter.peek(key, limit=limit, window_seconds=cls.window_s).remaining
+    )
+
+
+def test_opening_routes_llm_aux_bucket_accounting(env, monkeypatch):
+    client, identity, runtime = env
+    monkeypatch.setenv("RPG_PROLOGUE_STREAM", "off")
+    # a medicao precisa de turn_coordinator (Postgres); aqui o alvo e o balde, nao a medicao
+    monkeypatch.setattr(routes.art, "_meter_auxiliary_operation", lambda *a, **k: nullcontext())
+    _as(client, "tok-a")
+    assert client.get("/data/options").status_code == 200
+    assert _llm_aux_used(identity, runtime) == 0  # (a) opcoes nao gastam o balde
+    # (b) off: o POST direto na rota consome 1 slot e responde 404 (cliente nao "tenta para ver")
+    assert client.post("/game/prologue/stream", json=OPENING_BODY).status_code == 404
+    assert _llm_aux_used(identity, runtime) == 1
+    runtime.rate_limiter.reset(f"user:{identity.owners['tok-a']}:llm_aux")
+    # (c) off: o fluxo de hoje (options + POST /game/prologue) consome so o 1 slot de sempre
+    assert client.get("/data/options").status_code == 200
+    assert client.post("/game/prologue", json=OPENING_BODY).status_code == 200
+    assert _llm_aux_used(identity, runtime) == 1
