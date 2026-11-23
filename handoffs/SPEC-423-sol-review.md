@@ -23,6 +23,22 @@ Commits revisados (rebaseados na `main`): `09c56a51` (P1-1), `45794da4` (P2-1 + 
     resposta ficaram **idênticos** aos da merge-base nos 5 casos.
 - **P2-1(f).** `git diff --stat main...HEAD` não toca nenhum caminho de `evals/protected-paths.txt`
   (lista de `3aae9333` relida). `web/e2e/contracts` não existe na árvore.
+- **Mutações Python (23/11, plugin `-p mut423`, `tests/test_prologue_stream.py` +
+  `tests/test_prologue_stream_route.py`, sem mutante: 26 passed):**
+
+| mutante | resultado |
+|---|---|
+| `_leak_risk → None` (P1-1 a) | morto: `test_prologue_stream_route_holds_leak_sentence` e `..._risk_build_failure_holds_all` |
+| `_leak_risk` devolve `None` quando a montagem lança (P1-1 b) | morto: `test_prologue_stream_route_risk_build_failure_holds_all` |
+| `compose_risk` libera quando o checker lança | morto (2 testes da A1) |
+| checagem de `off` removida | morto (`..._off_404_without_budget`, `..._shadow_...`) |
+| cota 2× | morto (4 testes) |
+| medição 0× | morto (`..._budget_once`, `..._disconnect_meters_once`), mas `..._error_after_accepted_...` **pendura** (P3-5) |
+| medição 2× | morto (3 testes) |
+| medição no gerador | `..._budget_once` passa; `..._disconnect_meters_once` **pendura** (P3-5) |
+| `replace` sempre `false` | morto (4 testes) |
+| P3a: worker de volta para depois do `accepted` | morto (`test_prologue_stream_disconnect_right_after_accepted_meters_once`) |
+| P3a: worker criado na thread da requisição (ansioso) | morto (`test_prologue_stream_never_iterated_starts_no_worker`) |
 
 ## Escopo
 
