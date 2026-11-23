@@ -28,6 +28,7 @@ S1 = "Você chega ao cais de Nova Arcádia. "
 S2 = "A chuva fina cobre as tábuas molhadas. "
 S3 = "Você ajusta a capa e segue."
 WAIT_S = 5
+_QUEUES: list = []  # filas dos workers da rota, para destravar o gerador se o teste estourar
 
 
 def _frames(raw: str) -> list[tuple[str, dict]]:
@@ -55,8 +56,29 @@ async def _next_event(it) -> tuple[str, dict]:
 
 async def _collect(resp) -> list[tuple[str, dict]]:
     out: list[tuple[str, dict]] = []
-    async for chunk in resp.body_iterator:
-        out.extend(_frames(chunk.decode() if isinstance(chunk, bytes) else chunk))
+
+    async def drain() -> None:
+        async for chunk in resp.body_iterator:
+            out.extend(_frames(chunk.decode() if isinstance(chunk, bytes) else chunk))
+
+    # Teto de espera (nao e assert de relogio). O gerador sincrono roda numa thread que o anyio nao
+    # abandona ao cancelar: so cortar a espera nao basta. O watchdog injeta `error` nas filas
+    # (o gerador encerra) e marca o estouro; worker morto vira falha de teste, nao travamento.
+    expired = threading.Event()
+
+    def release() -> None:
+        expired.set()
+        for q in _QUEUES:
+            q.put(("error", {"detail": "teto de espera do teste"}))
+
+    timer = threading.Timer(WAIT_S, release)
+    timer.start()
+    try:
+        await drain()
+    finally:
+        timer.cancel()
+    if expired.is_set():
+        raise TimeoutError(f"stream sem `scenario` em {WAIT_S}s: worker morreu sem postar evento?")
     return out
 
 
@@ -87,6 +109,14 @@ def env(monkeypatch):
 
     monkeypatch.setenv("RPG_PROLOGUE_STREAM", "on")
     monkeypatch.setattr(opening, "_SSE_PING_S", 0.2)
+    _QUEUES.clear()
+    real_worker = opening._prologue_worker
+
+    def tracked_worker(q, *args):
+        _QUEUES.append(q)
+        return real_worker(q, *args)
+
+    monkeypatch.setattr(opening, "_prologue_worker", tracked_worker)
     calls = {"budget": 0, "meter_in": 0, "meter_out": 0}
     done = threading.Event()
 
