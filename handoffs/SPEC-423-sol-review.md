@@ -1,7 +1,28 @@
 # SPEC-423 — revisão sol (review)
 
 > **Veredito:** `CHANGES_REQUIRED`
-> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-11-22 · **Commit revisado:** `de79ea02`
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-11-23 · **Commit revisado:** `52fc823c`
+
+## Re-revisão (2026-11-23, topo `52fc823c`)
+
+Em andamento: esta seção é gravada aos poucos. Enquanto ela disser "em andamento", vale o
+veredito da 1ª rodada.
+
+Commits revisados (rebaseados na `main`): `09c56a51` (P1-1), `45794da4` (P2-1 + P2-2 + spec),
+`262c94c9` (tipo do modo em `api.ts`), `bb57280a` (P3a: worker antes do `accepted`), `e72d8831`
+(P3b: basedpyright), `61c1ccac` (P3c: asserção), `52fc823c` (P3d: `_thread_context`).
+
+### Já verificado
+
+- **Oráculo P3d/P2-1(a)** (gravado em 22/11 às 19:03). Usei dois worktrees descartáveis, merge-base
+  `db936479` × `52fc823c`, MockLLM, `uuid4` fixo e o mesmo teste avulso.
+  - `POST /game/prologue` com 3 fichas × `RPG_OPENING_THREAD` ∈ {on, off, shadow}: status, JSON
+    (nonce/slot do token incluídos) e eventos de log, sem o `prologue.timing`, ficaram
+    **idênticos** (`cmp`). Foram 9/9 respostas 200. A divisão em `_thread_context` não mudou o POST.
+  - `GET /data/options` com `RPG_PROLOGUE_STREAM` ausente, `off`, `1`, `true` e `lixo`: os bytes da
+    resposta ficaram **idênticos** aos da merge-base nos 5 casos.
+- **P2-1(f).** `git diff --stat main...HEAD` não toca nenhum caminho de `evals/protected-paths.txt`
+  (lista de `3aae9333` relida). `web/e2e/contracts` não existe na árvore.
 
 ## Escopo
 
