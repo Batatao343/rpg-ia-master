@@ -832,7 +832,7 @@ RPG_PROLOGUE_STREAM:
   default: "off"
   spec: SPEC-423
   expires: 2027-02-22
-  note: "prólogo ao vivo em /game/prologue/stream (off|shadow|on); off = 404 sem custo"
+  note: "prólogo ao vivo em /game/prologue/stream (off|shadow|on); off = 404 sem custo; a leitura ignora caixa e espaços nas pontas (\" ON \" vale on), como nas outras flags de stream; qualquer outro valor é off"
 RPG_PROTECTED_PROJECT_REFS:
   kind: config
   default: null
