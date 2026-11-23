@@ -1,12 +1,87 @@
 # SPEC-423 — revisão sol (review)
 
-> **Veredito:** `CHANGES_REQUIRED`
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
 > **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-11-23 · **Commit revisado:** `52fc823c`
 
 ## Re-revisão (2026-11-23, topo `52fc823c`)
 
-Em andamento: esta seção é gravada aos poucos. Enquanto ela disser "em andamento", vale o
-veredito da 1ª rodada.
+Re-revisão concluída. Os achados P1-1, P2-1 e P2-2 da 1ª rodada estão corrigidos e provados por
+mutação. Os P3 de 1 a 4 também estão resolvidos. Ficam 3 follow-ups P3, nenhum bloqueia o pouso
+com as flags `off`.
+
+### Estado dos achados da 1ª rodada
+
+| ID | Estado | Prova |
+|---|---|---|
+| P1-1 | corrigido | os dois mutantes do revisor agora reprovam `test_prologue_stream_route_holds_leak_sentence` e `..._risk_build_failure_holds_all`; sem mutante, verdes |
+| P2-1 | corrigido de verdade | `/data/options` anuncia o modo; com `off` o cliente faz 0 pedidos ao stream (e2e "servidor off", unit `requestPrologue`; o mutante "cliente sempre tenta" reprova a unit) |
+| P2-2 | corrigido | `expectedConsoleAt` só casa a URL `/game/prologue/stream`, e só com `prologueStreamGone`. Com a URL esperada mutada, o teste do 404 tardio reprova com `console.error: ... 404` |
+| P3-1 (P3a) | corrigido | o worker nasce antes do `accepted`; os dois mutantes do revisor (worker tardio e worker ansioso) reprovam |
+| P3-2 (P3b) | corrigido | `type_gate --check` OK, sem entrada nova na baseline |
+| P3-3 (P3c) | corrigido | asserção agora prova que a frase acusada ficou retida |
+| P3-4 (P3d) | corrigido | `_thread_context` extraída; oráculo do POST idêntico à merge-base |
+
+### Os 8 pontos pedidos
+
+1. **P1-1.**
+   - **Mutantes:** reprovam os dois testes novos, como mostra a tabela de mutações abaixo.
+   - **Helper `_next_event`:** só pula pedaços sem nenhum frame (`: ping`); um evento real nunca
+     chega num pedaço sem frame (cada `yield` é um frame ou um ping).
+   - **`_collect`:** já ignorava ping, e as asserções de sequência (`[k for k, _ in frames]`) seguem
+     sobre todos os eventos. Nada fica escondido.
+2. **P2-1.**
+   - **(a)** Com `off`, os bytes de `/data/options` ficaram idênticos aos da merge-base
+     (oráculo abaixo).
+   - **(b)** Com `off`, uma abertura faz 0 pedidos a `/game/prologue/stream`:
+     - e2e "servidor off: o cliente nem chama a rota…" com `count == 0` e o POST 1×;
+     - a unit `requestPrologue` repete 3× em cada modo, e o mutante "sempre tenta" reprova;
+     - `test_opening_with_off_costs_one_llm_aux_slot`: `/data/options` não gasta slot e o POST gasta
+       1, igual a hoje.
+   - **(c)** `1`, `true` e `lixo` dão `off` (bytes idênticos aos da merge-base). `"ON "` dá **`on`**,
+     de propósito e com teste (`test_options_off_or_invalid_omits_field`). É a mesma convenção
+     `strip().lower()` de `RPG_MEDIATED_STREAM` e `RPG_TOKEN_STREAM`. Ver P3-6.
+   - **(d)** Cliente novo contra servidor sem o campo: `prologueStreamEnabled(undefined)` dá falso e
+     cai no POST (unit). Cliente antigo contra servidor com o campo: o `CreateScreen` da merge-base
+     chama `api.postPrologue` direto e ignora o campo extra do JSON.
+   - **(e)** Em `shadow`, o cliente chama só a rota do stream:
+     - custo: 1 slot `llm_aux` por minuto, 1 `_enforce_owner_budget` diário, 1 medição e 1 SMART,
+       igual a hoje;
+     - o que o jogador vê: `accepted`, depois o `scenario`. O corpo é o do POST mais `replace: true`,
+       sem nenhum delta, e a tela é a mesma do POST (carregando, depois o cenário);
+     - diferença de origem: o cenário vem de `stream_structured`, não do `invoke`. Com MockLLM é
+       igual ao POST (`test_prologue_stream_mock_equals_post`); com provider real é o que a spec quer
+       medir em `shadow`;
+     - se falhar antes do `accepted` (429, rede), o cliente cai no POST e paga mais 1 slot. É raro e
+       igual à rota nova em `on`.
+   - **(f)** `git diff --stat main...HEAD` não toca nenhum caminho de `evals/protected-paths.txt`
+     (lista de `3aae9333`). `web/e2e/contracts` não existe.
+3. **P2-2.** Conferido com mutação. Fora do teste do 404 tardio, a fixture devolve 404 sem
+   tolerância nenhuma.
+4. **P3a.** Ordem do código:
+   - `off` → 404 e `_enforce_owner_budget` rodam na thread da requisição, antes de existir o
+     `StreamingResponse`;
+   - o gerador só cria o worker no 1º `next()`, e só então vêm o `accepted` e o LLM.
+
+   Não há corrida entre o worker e a cota ou o `off`. Desconexão logo após o `accepted` e após o 1º
+   trecho medem exatamente 1× (`budget 1, meter_in 1, meter_out 1`). Um gerador nunca iterado não
+   cria worker. Worker órfão não fica preso: a fila é ilimitada e o worker termina sozinho. Os
+   mutantes do revisor sobre a ordem reprovam.
+5. **P3d.** Oráculo refeito no topo novo: idêntico (abaixo).
+6. **P3b.** `type_gate --check` OK; `.basedpyright/` sem diff.
+7. **Balde `llm_aux` do dono.** Aceitável para pousar com `off`: o cliente faz 0 pedidos à rota, então
+   nenhum balde (IP ou dono) vê requisição a mais, seja qual for o tipo. Mas **não exige Postgres**.
+   A fixture `env` de `tests/test_abuse_policy.py:196-217` já roda o perfil com banco com
+   `MemoryRateLimiter` e identidade falsa (`test_chronicle_search_is_limited_per_owner` usa o balde
+   do dono). Ver P3-7.
+8. **Regressão.** As mutações antigas seguem mortas e os gates passam (abaixo).
+
+### Achados restantes (follow-ups)
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P3-5 | P3 | `tests/test_prologue_stream_route.py` (`_collect`, `asyncio.run(_collect(...))` em vários testes) | Algumas esperas não têm teto. Se o worker morrer sem postar `scenario`/`error`, o gerador fica em `: ping` para sempre e o teste pendura em vez de falhar. Os mutantes "medição 0×" e "medição no gerador" penduraram `..._error_after_accepted_...` e `..._disconnect_meters_once` (morto por timeout de 40 s meu, não pelo teste). No produto, `_prologue_worker` captura `Exception` e posta `error`, então o risco real fica só em `BaseException`. CASOS § concorrência: "espera em teste sempre com teto". | Envolver `_collect` em `asyncio.wait_for(..., WAIT_S)` (por exemplo `async def _collect(resp): return await asyncio.wait_for(_drain(resp), WAIT_S)`). |
+| P3-6 | P3 | `services/prologue_stream.py:48-51`; `config/flags.yaml` (`RPG_PROLOGUE_STREAM`) | `"ON "` e `"On"` valem `on`. É consistente com as outras flags de stream e tem teste, mas a `note` da flag diz só `off\|shadow\|on`. | Acrescentar "(sem diferença de caixa/espaço)" na `note` da flag, ou nada. |
+| P3-7 | P3 | `tests/test_prologue_stream_options.py:53-65` | Só o balde de IP (`_rate_hits`) é medido. O argumento "o do dono exige Postgres" (spec §7) não procede. | Antes de promover a `shadow`: com a fixture `env` de `test_abuse_policy.py`, afirmar que `GET /data/options` não consome `user:<id>:llm_aux` e que `POST /game/prologue/stream` com `off` consome 1 (custo da sondagem); corrigir a frase da §7. |
 
 Commits revisados (rebaseados na `main`): `09c56a51` (P1-1), `45794da4` (P2-1 + P2-2 + spec),
 `262c94c9` (tipo do modo em `api.ts`), `bb57280a` (P3a: worker antes do `accepted`), `e72d8831`
@@ -54,6 +129,21 @@ Commits revisados (rebaseados na `main`): `09c56a51` (P1-1), `45794da4` (P2-1 + 
     verdes nos dois lados por desenho: `test_prologue_post_unchanged`,
     `test_options_without_flag_has_no_stream_field` e `test_opening_with_off_costs_one_llm_aux_slot`.
     O pouso precisa de `--allow-green` para esses 3 nodeids.
+- **Front (23/11):**
+  - `npm run typecheck`, `typecheck:e2e` e `lint`: rc 0.
+  - `node --test tests/streamSse.test.mjs`: 11 pass, 0 fail.
+  - `e2e/opening-stream.spec.ts --workers=1`: **5 passed**.
+  - Mesmo arquivo com a URL esperada da tolerância mutada para `/game/outra-rota` (P2-2): **1 failed**
+    (`console.error: ... status of 404`). Restaurado com `git checkout -- web/e2e/fixtures.ts`.
+  - Mutante "cliente sempre tenta o stream" (`prologueStreamEnabled → true`): reprova
+    `requestPrologue: servidor sem o campo ou em off nunca chama a rota do stream`. Restaurado.
+  - `critical-journeys.spec.ts -g F02 --workers=1`: 1 passed.
+  - `git status --short` vazio ao fim.
+
+A tabela `red_green` da 1ª rodada segue abaixo. A da re-revisão (29/32) está resumida acima: os 29 OK
+são os 23 da 1ª rodada mais 4 da rota (`..._disconnect_right_after_accepted_...`,
+`..._never_iterated_...`, `..._route_holds_leak_sentence`, `..._route_risk_build_failure_holds_all`)
+e 3 de `test_prologue_stream_options.py`. Todos vermelhos na `main` e verdes na branch.
 
 ## Escopo
 
