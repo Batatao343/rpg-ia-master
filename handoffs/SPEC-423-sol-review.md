@@ -40,6 +40,21 @@ Commits revisados (rebaseados na `main`): `09c56a51` (P1-1), `45794da4` (P2-1 + 
 | P3a: worker de volta para depois do `accepted` | morto (`test_prologue_stream_disconnect_right_after_accepted_meters_once`) |
 | P3a: worker criado na thread da requisição (ansioso) | morto (`test_prologue_stream_never_iterated_starts_no_worker`) |
 
+- **Regressão e gates (23/11):**
+  - `pt.sh` com os gates (`test_ruff_counts`, `test_clock_asserts`, `test_size_budget`,
+    `test_flag_registry`, `test_log_event_registry`, `test_abuse_policy`) mais `test_mediated_stream`,
+    `test_streaming`, `test_prologue_stream_options`, `test_prologue` e `test_opening_stream`:
+    **252 passed**.
+  - `test_mediated_stream.py`, `test_streaming.py` e `test_hardening_persistencia_sse.py` sem edição
+    (`git diff main...HEAD` vazio).
+  - `baseline_growth.py --base main`: "nenhum baseline cresceu", rc 0.
+  - `type_gate.py --check`: "OK types: nenhum erro novo, baseline justa", e `.basedpyright/` sem
+    diff, ou seja, `prologue_stream.py` entrou no `include` sem entrada nova na baseline (P3b).
+  - `red_green.sh 423`: **29/32 OK**, rc 1. Os 3 "FAIL: nao prova a mudanca" são testes de equivalência,
+    verdes nos dois lados por desenho: `test_prologue_post_unchanged`,
+    `test_options_without_flag_has_no_stream_field` e `test_opening_with_off_costs_one_llm_aux_slot`.
+    O pouso precisa de `--allow-green` para esses 3 nodeids.
+
 ## Escopo
 
 Branch `spec-423`, `git diff 11208374...de79ea02` (merge-base com a `main` = `11208374`): Etapa 0
