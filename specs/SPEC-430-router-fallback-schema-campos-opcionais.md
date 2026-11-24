@@ -1,10 +1,10 @@
 # SPEC-430 — router-fallback-schema-campos-opcionais
 
-> **Status:** `draft`
-> **Criada:** 2026-11-23 · **Atualizada:** 2026-11-23
+> **Status:** `approved` (24/11, pelo coordenador, por delegação do dono de 22/11: "eu autorizo a fazer tudo que vc pode fazer"; correção de defeito, sem decisão de produto)
+> **Criada:** 2026-11-23 · **Atualizada:** 2026-11-24
 > **Depende de:** nada (SPEC-346 `done` já trata o 400 `tool_use_failed` como falha semântica; esta spec não mexe nisso)
 > **Desbloqueia:** fallback Groq do tier `classify` utilizável quando o DeepSeek cai (achado 2 da SPEC-422, `specs/SPEC-422-latencia-arquivista-sem-llm-fatos-canonicos.md:423-425`)
-> **Risco:** `médio` (proposto; ver §7 e Decisões do dono). Muda o schema de dois modelos de structured output; não muda `GameState`, save, rota HTTP nem eval. Revisor Sonnet.
+> **Risco:** `médio` (ver §7 e Decisões do dono). Muda o schema de dois modelos de structured output; não muda `GameState`, save, rota HTTP nem eval. Revisão com `spec-reviewer` (Opus), pela regra do dono de 28/10 (revisão com Opus).
 > **EXECUTOR_MODEL:** `Terra` (`spec-executor`, Sonnet) · **EVAL_AUTHORING_REQUIRED:** `false`
 > **Requer:** nada de web. Smoke §6 local com a chave Groq (gratuita) e a do DeepSeek, as mesmas do smoke da SPEC-422.
 > **Domínios de revisão:** `llm-structured`
@@ -271,11 +271,11 @@ próximo smoke de staging de outra spec, sem gatilho próprio aqui).
 
 ## Decisões do dono
 
-1. **Risco:** `médio` (revisor Sonnet) ou `alto` (`spec-reviewer` Opus).
-2. **`EntityMatch` nesta spec (R5)** ou como achado separado. Recomendo nesta: uma linha, mesma causa, mesmo turno.
-3. **Completude do gate (R6):** lista fixa no teste (recomendado; sem ler código-fonte, mas pode envelhecer) ou
-   também um teste AST que exija que todo nome passado a `with_structured_output` esteja na lista (lê código-fonte,
-   precisa caber no caso (c) de `docs/guias/TESTES.md:71-73`; `tests/test_structured_output_guards.py` já faz AST
-   parecido para a SPEC-230).
-4. **Critério do item 3 do smoke:** aceitar "≥ 3 de 4 com alvo nomeado e não pior que a referência da `main`", ou
-   exigir mais turnos antes de `done`.
+Tomadas pelo coordenador em 24/11, por delegação do dono (22/11), seguindo a recomendação da spec. O dono pode rever.
+
+1. **Risco:** `médio`. A revisão é feita com `spec-reviewer` (Opus) mesmo assim.
+2. **`EntityMatch` entra nesta spec (R5):** uma linha, mesma causa, mesmo turno.
+3. **Gate (R6):** só a lista fixa no teste. Sem teste AST nesta spec.
+4. **Item 3 do smoke:** vale "≥ 3 de 4 com alvo nomeado e não pior que a referência da `main`". Abaixo da referência,
+   a spec não fecha e o caso volta ao dono.
+5. **Quem roda o smoke §6:** o coordenador (precisa das chaves reais); o executor entrega as Etapas 1 e 2.
