@@ -43,6 +43,7 @@ export const MESSAGES: Record<string, string> = {
   payload_too_large: "O conteúdo enviado é grande demais.",
   network_error: "Não consegui falar com o servidor. Verifique sua conexão.",
   stream_error: "A narração foi interrompida. Tente de novo.",
+  stream_disabled: "O prólogo ao vivo não está disponível agora. O jogo segue pelo caminho normal.",
   // jogo / turno
   game_not_found: "Não encontramos esta campanha.", no_saved_game: "Nenhum jogo salvo encontrado.",
   save_not_found: "Não encontramos este save.", game_id_invalid: "Identificador de campanha inválido.",

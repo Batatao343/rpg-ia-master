@@ -608,3 +608,7 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   termina em `/game/prologue/stream` (`expectedConsoleAt`), e só quando a fixture simula o servidor que
   desligou depois das opções (`prologueStreamGone`). (4) P3: worker antes de `accepted`; `prologue_stream.py`
   no basedpyright; asserção tautológica trocada; `_prologue_messages` dividida.
+- **23/11, executor (npm test inteiro):** `web/src/lib/errorMessages.ts` ganhou `stream_disabled` (pt-BR);
+  o `errorMessages.test.mjs` falhava por falta dela. O jogador nao a ve: `requestPrologue` so tenta o stream
+  em `shadow`/`on` e, sem `accepted`, o 404 e engolido (`StreamFailure` -> `onFallback` -> POST); a mensagem
+  e so rede de seguranca do catalogo.
