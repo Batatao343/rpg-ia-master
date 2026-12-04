@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from decimal import Decimal
 
@@ -127,7 +128,13 @@ def test_canary_e_um_retrato_com_teto_025(tmp_path, monkeypatch):
 
 def test_canary_verdict_faixa_de_tokens_e_hamming():
     base = [
-        {"model": NEW, "format": "portrait", "cost_usd": "0.03", "usage": {"output_tokens": 1000}}
+        {
+            "model": NEW,
+            "format": "portrait",
+            "cost_usd": "0.03",
+            "cost_basis": "rate_card",
+            "usage": {"output_tokens": 1000},
+        }
     ]
     ok = {"model": NEW, "usage": {"output_tokens": 1200}, "canon_min_hamming": 20}
     assert mim.canary_verdict(ok, base, hamming_min=14) == []
@@ -179,6 +186,11 @@ class Seq(Fake):
 @pytest.fixture
 def no_hash(monkeypatch):
     monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: None)
+
+
+@pytest.fixture
+def hash_ok(monkeypatch):
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: 20)
 
 
 def _identity_preamble() -> str:
@@ -270,7 +282,7 @@ def test_retrato_de_outra_complexidade_nao_serve_de_referencia(tmp_path, no_hash
 
 def _baseline(tokens=1000):
     row = {"model": NEW, "format": "portrait", "label": "elfo", "complexity": "high"}
-    row["cost_usd"] = "0.03"
+    row["cost_usd"], row["cost_basis"] = "0.03", "rate_card"
     return {"calls": [{**row, "usage": {"output_tokens": tokens}}]}
 
 
@@ -326,7 +338,7 @@ def test_baseline_sem_usage_nao_perde_o_registro_pago(tmp_path, monkeypatch, no_
     assert len(data["calls"]) == 1 and data["baseline"] is True
 
 
-def test_round_trip_medicao_e_canario(tmp_path, monkeypatch, no_hash):
+def test_round_trip_medicao_e_canario(tmp_path, monkeypatch, hash_ok):
     monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
     monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
     monkeypatch.setattr(mim, "default_plan", lambda: mim.case_plan(NEW, "high"))
@@ -401,7 +413,7 @@ def _seed_baseline(tmp_path, monkeypatch):
     (tmp_path / "medicao.json").write_text(json.dumps(_baseline()), encoding="utf-8")
 
 
-def test_canario_feliz_avaliou_sem_divergencia_sai_0(tmp_path, monkeypatch, capsys, no_hash):
+def test_canario_feliz_avaliou_sem_divergencia_sai_0(tmp_path, monkeypatch, capsys, hash_ok):
     monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
     _seed_baseline(tmp_path, monkeypatch)
     assert mim.main(_canary_args(tmp_path)) == 0
@@ -508,6 +520,12 @@ CANARY_STATES = {
     "unknown_stop_kind": (3, {"report": {"stopped": "weird", "stop_kind": "alien"}}),
     "stopped_without_kind": (3, {"report": {"stopped": "weird", "stop_kind": None}}),
     "empty_report": (3, {"report": {}}),
+    "hamming_null": (3, {"calls": [_good_call(canon_min_hamming=None)]}),
+    "hamming_absent": (3, {"calls": [{**_good_call(), "canon_min_hamming": None}]}),
+    "hamming_wrong_type": (3, {"calls": [_good_call(canon_min_hamming="20")]}),
+    "output_tokens_absent": (3, {"calls": [_good_call(usage={})]}),
+    "output_tokens_wrong_type": (3, {"calls": [_good_call(usage={"output_tokens": "1000"})]}),
+    "cost_not_numeric": (3, {"calls": [_good_call(cost_usd="abc")]}),
     "estimated_cost_basis": (
         1,
         {
@@ -554,6 +572,11 @@ def _decide_state(name):
     if "report" in spec and name != "empty_report":
         report = _good_report(**spec["report"])
     return _decide(report, spec.get("calls"), spec.get("baseline", "default"))[0]
+
+
+def test_comparable_exige_rate_card_e_preco_numerico():
+    base = [_good_call(cost_basis="estimated"), _good_call(cost_usd="abc")]
+    assert mim._comparable(_good_call(), base) == []
 
 
 def test_comparable_exige_preco():
@@ -603,3 +626,155 @@ def test_modo_normal_outras_paradas_sao_rc_de_erro(tmp_path, monkeypatch, kind):
         monkeypatch.setattr(mim, "_price", lambda model, usage: 1 / 0)
     rc, data = _run_normal(tmp_path, monkeypatch, plan, gen)
     assert rc == mim.EXIT_RUN_STOPPED and data["complete"] is False and data["stop_kind"]
+
+
+# --- Opus review round 4: invariant A (paid call on disk first) and B (unmeasured != ok) -- #
+def _disk(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _plan3():
+    return [_case(0), _case(1), _case(2)]
+
+
+def test_relatorio_e_gravado_depois_de_cada_chamada(tmp_path):
+    target = tmp_path / "medicao.json"
+    seen = []
+
+    class Spy(Seq):
+        def generate(self, request):
+            if target.exists():
+                seen.append(len(_disk(target)["calls"]))
+            return super().generate(request)
+
+    mim.measure(_plan3(), Spy(), max_usd=Decimal("2"), out_dir=tmp_path / "o", target=target)
+    assert seen == [1, 2]  # before call 2 and 3 the earlier calls were already on disk
+    final = _disk(target)
+    assert final["complete"] is True and final["finished"] is True and len(final["calls"]) == 3
+
+
+class _Boom(BaseException):
+    pass
+
+
+def _inject(monkeypatch, point, n):
+    """Make ``point`` fail on paid call number ``n`` (1-based), after the provider answered."""
+    state = {"i": 0}
+    real_record, real_price = mim._record, mim._price
+
+    def counted(fn, exc):
+        def wrapper(*args, **kwargs):
+            state["i"] += 1
+            if state["i"] == n:
+                raise exc
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    if point == "record_exception":
+        monkeypatch.setattr(mim, "_record", counted(real_record, ValueError("x")))
+    elif point == "record_interrupt":
+        monkeypatch.setattr(mim, "_record", counted(real_record, KeyboardInterrupt()))
+    elif point == "record_base_exception":
+        monkeypatch.setattr(mim, "_record", counted(real_record, _Boom()))
+    elif point == "price":
+        monkeypatch.setattr(mim, "_price", counted(real_price, ZeroDivisionError()))
+    elif point == "png":
+        monkeypatch.setattr(mim, "_write_png", counted(mim._write_png, OSError("disk full")))
+    elif point == "hash":
+        monkeypatch.setattr(mim, "_canon_hamming", counted(lambda o, c: 20, RuntimeError("x")))
+    elif point == "provider_next":
+        pass  # handled by the generator below
+
+
+@pytest.mark.parametrize("n", [1, 2])
+@pytest.mark.parametrize(
+    "point",
+    [
+        "record_exception", "record_interrupt", "record_base_exception", "price", "png",
+        "hash", "provider_next",
+    ],
+)  # fmt: skip
+def test_propriedade_n_chamadas_pagas_n_registros_em_disco(tmp_path, monkeypatch, point, n):
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: 20)
+    _inject(monkeypatch, point, n)
+    gen = Seq()
+    if point == "provider_next":
+        real = gen.generate
+
+        def generate(request):
+            if len(gen.calls) == n:
+                raise RuntimeError("down")
+            return real(request)
+
+        gen.generate = generate
+    target = tmp_path / "medicao.json"
+    with contextlib.suppress(BaseException):  # the process dying is part of the scenario
+        mim.measure(_plan3(), gen, max_usd=Decimal("2"), out_dir=tmp_path / "o", target=target)
+    paid = len(gen.calls) if point != "provider_next" else n
+    assert len(_disk(target)["calls"]) == paid == n
+
+
+def test_processo_morto_apos_a_segunda_chamada_deixa_as_duas_em_disco(tmp_path, monkeypatch):
+    _inject(monkeypatch, "record_interrupt", 2)
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: None)
+    target = tmp_path / "medicao.json"
+    with pytest.raises(KeyboardInterrupt):
+        mim.measure(_plan3(), Seq(), max_usd=Decimal("2"), out_dir=tmp_path / "o", target=target)
+    data = _disk(target)
+    assert len(data["calls"]) == 2 and data["finished"] is False and data["complete"] is False
+
+
+def _main_args(tmp_path, *extra):
+    return ["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend", *extra]
+
+
+def test_falha_ao_gravar_png_nao_perde_o_registro_no_modo_normal(tmp_path, monkeypatch, no_hash):
+    monkeypatch.setattr(mim, "_write_png", lambda path, payload: (_ for _ in ()).throw(OSError()))
+    rc, data = _run_normal(tmp_path, monkeypatch, [_case(0), _case(1)], Seq())
+    assert rc == mim.EXIT_RUN_STOPPED and len(data["calls"]) == 1
+    assert data["stop_kind"] == "record_error" and data["calls"][0]["cost_usd"] is not None
+
+
+def test_canario_hamming_threshold_que_levanta_grava_canario_e_sai_3(
+    tmp_path, monkeypatch, hash_ok
+):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    _seed_baseline(tmp_path, monkeypatch)
+    monkeypatch.setattr(mim, "_hamming_threshold", lambda: 1 / 0)
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_NOT_EVALUATED
+    data = _disk(tmp_path / "canario.json")
+    assert data["evaluated"] is False and "decision_error" in data["not_evaluated_reason"]
+    assert len(data["calls"]) == 1
+
+
+def test_canario_decision_que_levanta_grava_canario_e_sai_3(tmp_path, monkeypatch, hash_ok):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    _seed_baseline(tmp_path, monkeypatch)
+    monkeypatch.setattr(mim, "canary_decision", lambda *a, **k: 1 / 0)
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_NOT_EVALUATED
+    data = _disk(tmp_path / "canario.json")
+    assert "decision_error" in data["not_evaluated_reason"] and len(data["calls"]) == 1
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"model": NEW, "usage": {"output_tokens": "abc"}},
+        {"model": NEW, "usage": {"output_tokens": True}},
+        {"model": NEW, "cost_usd": "abc"},
+        {"model": NEW, "cost_usd": True},
+        {"model": 7},
+        {"label": ["x"]},
+        {"cost_basis": 3},
+        {"complexity": 3},
+        {"usage": [1]},
+    ],
+)
+def test_baseline_com_tipo_errado_recusa_antes_de_gastar(tmp_path, monkeypatch, row):
+    monkeypatch.setattr(mim, "_build_generator", lambda: pytest.fail("generator built"))
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    (tmp_path / "medicao.json").write_text(json.dumps({"calls": [row]}), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        mim.main(_canary_args(tmp_path))
+    assert exc.value.code == 2

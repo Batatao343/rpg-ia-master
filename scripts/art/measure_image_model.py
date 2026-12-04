@@ -215,9 +215,9 @@ def _output_key(case: Case, label: str) -> tuple[str, str | None, str]:
 
 
 def _unpriced_record(
-    case: Case, generated: Any, latency_ms: int, refs: int, exc: Exception
+    case: Case, generated: Any, latency_ms: int, refs: int, exc: Exception | None = None
 ) -> dict:
-    """Paid call whose price/hash failed: keeps what is known; the cost stays unknown."""
+    """Raw record of a paid call (cost unknown): written first, replaced when priced."""
     try:
         usage = safe_provider_usage(generated.usage, image_generated=True)
     except Exception:  # noqa: BLE001  # silent-ok: usage unreadable, recorded as empty
@@ -234,7 +234,7 @@ def _unpriced_record(
         "usage": usage,
         "cost_usd": None,
         "cost_basis": "unknown",
-        "record_error": type(exc).__name__,
+        "record_error": type(exc).__name__ if exc else "pending",
     }
 
 
@@ -244,6 +244,95 @@ def _complete(plan: list[Case], calls: list[dict], stopped: str | None, unpriced
     return stopped is None and unpriced == 0 and priced and len(calls) == len(plan)
 
 
+def _write_png(path: Path, payload: bytes) -> None:
+    path.write_bytes(payload)
+
+
+def _atomic_write_json(target: Path, data: dict) -> None:
+    """Temp file + ``os.replace``: a reader (or a dead process) never sees half a file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(tmp, target)
+
+
+class _Run:
+    """State of a measurement round. INVARIANT A: ``persist`` runs right after every paid call,
+    before PNG, price or hash, so no later failure (or a dead process) can lose a paid call."""
+
+    def __init__(self, plan: list[Case], max_usd: Decimal, target: Path | None) -> None:
+        self.plan, self.max_usd, self.target = plan, max_usd, target
+        self.calls: list[dict] = []
+        self.spent, self.unpriced = Decimal(0), 0
+        self.stopped: str | None = None
+        self.kind: str | None = None
+        self.finished = False
+
+    def stop(self, kind: str, message: str) -> None:
+        self.kind, self.stopped = kind, message
+
+    def snapshot(self) -> dict:
+        return {
+            "spent_usd": str(self.spent),
+            "max_usd": str(self.max_usd),
+            "stopped": self.stopped,
+            "stop_kind": self.kind,
+            "planned_calls": len(self.plan),
+            "complete": _complete(self.plan, self.calls, self.stopped, self.unpriced),
+            "finished": self.finished,
+            "unpriced_calls": self.unpriced,
+            "spent_upper_bound_usd": str(self.spent + PER_CALL_CEILING * self.unpriced),
+        }
+
+    def persist(self) -> None:
+        if self.target is not None:
+            _atomic_write_json(self.target, {**self.snapshot(), "calls": self.calls})
+
+
+def _reference_payloads(
+    case: Case, outputs: dict[tuple[str, str | None, str], bytes]
+) -> tuple[bytes, ...] | None:
+    """References as sent: the round portrait goes where production puts it; ``None`` = missing."""
+    if not case.portrait_from:
+        return case.references
+    portrait = outputs.get(_output_key(case, case.portrait_from))
+    if portrait is None:
+        return None
+    pos, refs = case.portrait_pos, case.references
+    return (*refs[:pos], portrait, *refs[pos:])
+
+
+def _finish_call(
+    run: _Run, case: Case, index: int, generated: Any, latency_ms: int, refs: int, out_dir: Path
+) -> None:
+    """After the paid answer: raw record -> persist -> price/hash -> persist -> PNG -> persist."""
+    run.calls.append(_unpriced_record(case, generated, latency_ms, refs, None))
+    run.unpriced += 1
+    run.persist()  # the paid call is on disk before anything below can fail
+    try:
+        record = _record(case, generated, latency_ms, refs)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
+        run.calls[-1]["record_error"] = type(exc).__name__
+        run.stop("record_error", f"record_error: {type(exc).__name__}")
+        run.persist()
+        return
+    run.calls[-1] = record
+    run.unpriced -= 1
+    run.spent += Decimal(record["cost_usd"])
+    run.persist()
+    try:
+        name = f"{index:02d}_{case.fmt}_{case.label or 'x'}_{case.model}.png"
+        _write_png(out_dir / name, generated.payload)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
+        record["record_error"] = type(exc).__name__
+        run.stop("record_error", f"record_error: {type(exc).__name__}")
+        run.persist()
+        return
+    reason = _stop_reason(record)
+    if reason:
+        run.stop("unsafe_cost", reason)
+
+
 def measure(
     plan: list[Case],
     generator: ImageGenerator,
@@ -251,29 +340,29 @@ def measure(
     max_usd: Decimal,
     out_dir: Path,
     report: dict | None = None,
+    target: Path | None = None,
 ) -> list[dict]:
-    """Roda o plano; para ao primeiro sinal de perigo. ``report`` recebe ``spent_usd``/``stopped``."""
+    """Roda o plano; para ao primeiro sinal de perigo. ``report`` recebe o resumo; ``target``
+    recebe o JSON completo depois de CADA chamada paga (escrita atômica)."""
     if max_usd > MAX_USD_CEILING:
         raise ValueError(f"max_usd above {MAX_USD_CEILING}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    calls: list[dict] = []
     outputs: dict[tuple[str, str | None, str], bytes] = {}
-    spent, stopped, unpriced, kind = Decimal(0), None, 0, None
+    run = _Run(plan, max_usd, target)
     for index, case in enumerate(plan):
-        if spent + PER_CALL_CEILING > max_usd:
-            stopped = (
-                f"budget: {spent} spent, next call may cost {PER_CALL_CEILING} (max {max_usd})"
+        if run.spent + PER_CALL_CEILING > max_usd:
+            run.stop(
+                "budget",
+                f"budget: {run.spent} spent, next call may cost {PER_CALL_CEILING} (max {max_usd})",
             )
-            kind = "budget"
             break
-        refs = case.references
-        if case.portrait_from:
-            portrait = outputs.get(_output_key(case, case.portrait_from))
-            if portrait is None:
-                stopped = f"missing_reference: portrait {case.portrait_from!r} for {case.label!r}"
-                kind = "missing_reference"
-                break
-            refs = (*refs[: case.portrait_pos], portrait, *refs[case.portrait_pos :])
+        refs = _reference_payloads(case, outputs)
+        if refs is None:
+            run.stop(
+                "missing_reference",
+                f"missing_reference: portrait {case.portrait_from!r} for {case.label!r}",
+            )
+            break
         started = time.perf_counter()
         try:
             generated = generator.generate(
@@ -283,47 +372,43 @@ def measure(
             )
         except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
             status = getattr(exc, "http_status", None)
-            stopped = f"provider_error: {type(exc).__name__}" + (
-                f" http {status}" if status else ""
+            run.stop(
+                "provider_error",
+                f"provider_error: {type(exc).__name__}" + (f" http {status}" if status else ""),
             )
-            kind = "provider_error"
             break
         latency_ms = int((time.perf_counter() - started) * 1000)
         outputs[_output_key(case, case.label or str(index))] = generated.payload
-        name = f"{index:02d}_{case.fmt}_{case.label or 'x'}_{case.model}.png"
-        (out_dir / name).write_bytes(generated.payload)
-        try:  # a paid call must never vanish from the record: failure here only stops the run
-            record = _record(case, generated, latency_ms, len(refs))
-        except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
-            stopped, kind = f"record_error: {type(exc).__name__}", "record_error"
-            calls.append(_unpriced_record(case, generated, latency_ms, len(refs), exc))
-            unpriced += 1
+        _finish_call(run, case, index, generated, latency_ms, len(refs), out_dir)
+        if run.stopped:
             break
-        calls.append(record)
-        spent += Decimal(record["cost_usd"])
-        stopped = _stop_reason(record)
-        if stopped:
-            kind = "unsafe_cost"
-            break
+    run.finished = True
+    run.persist()
     if report is not None:
-        report.update(
-            spent_usd=str(spent),
-            max_usd=str(max_usd),
-            stopped=stopped,
-            stop_kind=kind,
-            planned_calls=len(plan),
-            complete=_complete(plan, calls, stopped, unpriced),
-            unpriced_calls=unpriced,
-            spent_upper_bound_usd=str(spent + PER_CALL_CEILING * unpriced),
-        )
-    return calls
+        report.update(run.snapshot())
+    return run.calls
 
 
 # --------------------------------------------------------------------------- #
 # Canary check, SPEC-425 R15
 # --------------------------------------------------------------------------- #
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _as_decimal(value: Any) -> Decimal | None:
+    """A cost as ``Decimal``, or ``None`` when absent or not a number (never raises)."""
+    if value is None or isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    try:
+        number = Decimal(str(value))
+    except ArithmeticError:
+        return None
+    return number if number.is_finite() else None
+
+
 def _comparable(call: dict, baseline: list[dict]) -> list[dict]:
-    """Baseline rows of the same model, label and complexity that carry output tokens."""
+    """Baseline rows of the same model, label and complexity, exactly priced, with tokens."""
     return [
         c
         for c in baseline
@@ -331,8 +416,9 @@ def _comparable(call: dict, baseline: list[dict]) -> list[dict]:
         and c.get("format") == "portrait"
         and c.get("label") == call.get("label")
         and c.get("complexity") == call.get("complexity")
-        and c.get("cost_usd") is not None
-        and "output_tokens" in (c.get("usage") or {})
+        and c.get("cost_basis") == "rate_card"
+        and _as_decimal(c.get("cost_usd")) is not None
+        and _is_int((c.get("usage") or {}).get("output_tokens"))
     ]
 
 
@@ -340,13 +426,13 @@ def canary_verdict(call: dict, baseline: list[dict], *, hamming_min: int) -> lis
     """Divergências do canário contra a mediana de ``medicao.json``; vazio = dentro da faixa."""
     same = [(c.get("usage") or {})["output_tokens"] for c in _comparable(call, baseline)]
     problems: list[str] = []
-    if same:
+    got = (call.get("usage") or {}).get("output_tokens")
+    if same and _is_int(got):
         median = statistics.median(same)
-        got = (call.get("usage") or {}).get("output_tokens", 0)
         if abs(got - median) > median * CANARY_TOKEN_BAND:
             problems.append(f"output_tokens {got} outside ±30% of median {median}")
     hamming = call.get("canon_min_hamming")
-    if hamming is not None and hamming < hamming_min:
+    if _is_int(hamming) and hamming < hamming_min:
         problems.append(f"canon_min_hamming {hamming} below profile threshold {hamming_min}")
     return problems
 
@@ -354,6 +440,23 @@ def canary_verdict(call: dict, baseline: list[dict], *, hamming_min: int) -> lis
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
+def _row_type_problem(row: dict) -> str | None:
+    """Types of a baseline row (a key may be absent, never of the wrong type)."""
+    for key in ("model", "label", "format", "cost_basis"):
+        if key in row and not isinstance(row[key], str):
+            return key
+    if row.get("complexity") is not None and not isinstance(row["complexity"], str):
+        return "complexity"
+    if row.get("cost_usd") is not None and _as_decimal(row["cost_usd"]) is None:
+        return "cost_usd"
+    usage = row.get("usage")
+    if usage is not None and not isinstance(usage, dict):
+        return "usage"
+    if usage and "output_tokens" in usage and not _is_int(usage["output_tokens"]):
+        return "usage.output_tokens"
+    return None
+
+
 def _load_baseline() -> list[dict] | None:
     """``medicao.json`` calls, ``None`` if absent; ``ValueError`` if malformed (checked pre-spend)."""
     if not _PROJECT_OUT.exists():
@@ -365,6 +468,10 @@ def _load_baseline() -> list[dict] | None:
     calls = data.get("calls") if isinstance(data, dict) else None
     if not isinstance(calls, list) or not all(isinstance(c, dict) for c in calls):
         raise ValueError("medicao.json must be an object with a list of call objects")
+    for row in calls:
+        problem = _row_type_problem(row)
+        if problem:
+            raise ValueError(f"medicao.json row has a wrong type: {problem}")
     return calls
 
 
@@ -373,12 +480,22 @@ def _call_problems(call: dict) -> list[str]:
     problems = []
     if call.get("cost_basis") != "rate_card":
         problems.append(f"cost_basis {call.get('cost_basis')!r} is not rate_card")
-    cost = call.get("cost_usd")
-    if cost is None:
-        problems.append("call without a price")
-    elif Decimal(cost) > PER_CALL_CEILING:
-        problems.append(f"image cost {cost} above {PER_CALL_CEILING}")
+    cost = _as_decimal(call.get("cost_usd"))
+    if cost is not None and cost > PER_CALL_CEILING:
+        problems.append(f"image cost {call.get('cost_usd')} above {PER_CALL_CEILING}")
     return problems
+
+
+def _unmeasured(call: dict) -> list[str]:
+    """INVARIANT B: every quantity the decision compares must be present and of the right type."""
+    missing = []
+    if _as_decimal(call.get("cost_usd")) is None:
+        missing.append("cost_usd not measured")
+    if not _is_int((call.get("usage") or {}).get("output_tokens")):
+        missing.append("output_tokens not measured")
+    if not _is_int(call.get("canon_min_hamming")):
+        missing.append("hamming not measured")
+    return missing
 
 
 def canary_decision(
@@ -391,7 +508,8 @@ def canary_decision(
     3. each call has ``cost_basis == "rate_card"`` and a ``cost_usd`` <= ``PER_CALL_CEILING``;
     4. ``unpriced_calls == 0``;
     5. a comparable baseline row exists (same model/label/complexity, with a price);
-    6. tokens and canon hamming are inside the band.
+    6. tokens and canon hamming are present, of the right type, and inside the band
+       (INVARIANT B: a quantity that was not measured never counts as satisfied).
     Divergences (rc 1) are measured problems; anything not measured or not recognized is
     "not evaluated" (rc 3). Nothing else can reach rc 0."""
     divergences: list[str] = []
@@ -414,9 +532,10 @@ def canary_decision(
     priced = [c for c in calls if c.get("cost_usd") is not None]
     for call in calls:
         divergences.extend(_call_problems(call) if call.get("cost_usd") is not None else [])
+        reasons.extend(_unmeasured(call))
     if baseline is None:
         reasons.append("no medicao.json baseline to compare against")
-    elif not priced or not all(_comparable(c, baseline) for c in priced):
+    elif not calls or not all(_comparable(c, baseline) for c in calls):
         reasons.append("no comparable priced baseline row (same model, label and complexity)")
     if baseline is not None:
         for call in priced:
@@ -492,18 +611,18 @@ def main(argv: list[str] | None = None) -> int:
             baseline = _load_baseline()
         except ValueError as exc:
             parser.error(str(exc))
+    target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
     report: dict = {}
     calls = measure(
-        plan, _build_generator(), max_usd=args.max_usd, out_dir=args.out_dir, report=report
+        plan,
+        _build_generator(),
+        max_usd=args.max_usd,
+        out_dir=args.out_dir,
+        report=report,
+        target=target,  # already persisted after every paid call; rewritten below with the verdict
     )
-    target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
-    target.parent.mkdir(parents=True, exist_ok=True)
-    extra = (
-        canary_decision(report, calls, baseline, hamming_min=_hamming_threshold())
-        if args.canary
-        else {}
-    )
-    target.write_text(json.dumps({**report, **extra, "calls": calls}, indent=2), encoding="utf-8")
+    extra = _decide_canary(report, calls, baseline) if args.canary else {}
+    _atomic_write_json(target, {**report, **extra, "calls": calls})
     print(f"{len(calls)} calls, spent {report['spent_usd']} USD, stopped: {report['stopped']}")
     if args.canary:
         _print_canary(extra)
@@ -511,6 +630,19 @@ def main(argv: list[str] | None = None) -> int:
     if report["complete"]:
         return 0
     return EXIT_BUDGET if report["stop_kind"] == "budget" else EXIT_RUN_STOPPED
+
+
+def _decide_canary(report: dict, calls: list[dict], baseline: list[dict] | None) -> dict:
+    """The verdict never raises: any failure becomes "not evaluated" (rc 3) with its type."""
+    try:
+        return canary_decision(report, calls, baseline, hamming_min=_hamming_threshold())
+    except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as decision_error (type only)
+        return {
+            "baseline": baseline is not None,
+            "evaluated": False,
+            "not_evaluated_reason": f"decision_error: {type(exc).__name__}",
+            "divergences": [],
+        }
 
 
 if __name__ == "__main__":
