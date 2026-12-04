@@ -5,7 +5,10 @@
 > tem de ser review, independent-review, eval-authoring ou port-review) e quebraria
 > `tests/test_handoff_names.py`. `SPEC-425-sol-review.md` (Etapa 0) ficou intocado.
 > **Veredito:** `CHANGES_REQUIRED`
-> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** `cecff72b` (`3f5b9f50` + `cecff72b` sobre a `main`)
+> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`)
+>
+> Rodada 2: o veredito continua `CHANGES_REQUIRED`. P1-1, P3-1, P3-2, P3-3 e P3-5 estão fechados.
+> Ficam abertos um P1 novo (P1-2) e a metade restante do P2-1. Detalhe em "Rodada 2 (2026-12-04)".
 
 ## Escopo
 
@@ -63,7 +66,86 @@ O que está certo:
 | P3-4 | P3 | `tests/test_image_model_measure.py` (`test_falha_no_primeiro_retrato_nao_dispara_dependentes`) | Fica verde na `main` também (`red_green`: "nao prova a mudanca"). É guarda de regressão, não prova do diff. | Declarar assim no hand-back, ou `--allow-green` com essa justificativa. |
 | P3-5 | P3 | `specs/SPEC-425-…md:194-209` | O bloco novo entrou entre os itens 3 e 4 da lista numerada (no Markdown a lista reinicia), e o cabeçalho ainda diz `Atualizada: 2026-11-22`. A frase "só GARANTE 8 chamadas" está certa, mas vale dizer que uma chamada acima de 0,25 só é detectada depois de paga: o excesso sobre `--max-usd` fica limitado ao custo dessa chamada. | Mover o bloco para depois do item 4 (ou recuar), atualizar a data e acrescentar essa ressalva. |
 
+## Rodada 2 (2026-12-04)
+
+Revisei só `d1914edd..HEAD`: `3ff56412` (script e testes) e `c8a1e417` (spec).
+
+### Achados da rodada 1
+
+- **P1-1 fechado.** `_load_baseline()` roda em `main` antes de `measure()` e de `_build_generator()`.
+  JSON inválido, JSON que não é objeto, `calls` que não é lista e registro que não é objeto levam a
+  `parser.error`, antes de qualquer gasto. O teste parametrizado troca o gerador por `pytest.fail`,
+  então a prova é real. `canary_verdict` usa `.get` em todos os campos. A rodada não abriu caminho
+  de gasto novo: a recusa vem antes da construção do gerador real.
+- **P2-1 pela metade.** Erro em `_record` agora vira `stopped: record_error: <Tipo>`, e as chamadas
+  anteriores ficam no `medicao.json`. Mas a chamada que falhou (já paga) **não entra em `calls`**, o
+  custo dela não entra em `spent_usd`, e o relatório não diz que houve uma chamada paga sem preço:
+  sobra só o PNG em `--out-dir`. Reproduzi com o gerador falso (`probe_r2.py`, caso "record"):
+  `calls: 0`, `spent_usd: 0`, 1 PNG gravado. O mínimo que falta está em P2-1b, abaixo.
+- **P3-1 fechado.** O campo `portrait_pos` põe o retrato na posição que ele ocupa no brief de produção:
+  na `elfo_rep` vai raça e depois retrato, nas imagens e nos preâmbulos; no épico, retrato e depois
+  local. O plano continua com 16 chamadas e `refs=2` nos dependentes.
+- **P3-2 fechado.** Cada registro leva `label` e `portrait_from`.
+- **P3-3 fechado.** A mediana do canário compara só registros com o mesmo `label` e a mesma
+  `complexity`.
+- **P3-4.** O teste foi documentado como guarda de regressão. Continua verde-verde, o que é aceitável.
+- **P3-5 fechado.** O bloco saiu do meio da lista numerada, `Atualizada` passou a 2026-12-04 e a spec
+  ganhou a nota "parada, não prevenção". O bloco descreve o comportamento atual sem exagero, com uma
+  ressalva: ele admite que "o gasto dela não entra em `spent_usd`", o que é justamente o P2-1b.
+
+### Achados novos
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-2 | P1 | `scripts/art/measure_image_model.py:315-336` e `:383-392` | **O canário passa sem ter medido nada.** Se `calls` volta vazio (parada pelo teto, por exemplo `--max-usd 0.1`; `provider_error`; ou `record_error`), `_canary_report` devolve `divergences: []`, o CLI imprime `canary: 0 divergences (inside the measured band)` e sai com rc 0. Reproduzi os três casos (`probe_r2.py`): `budget`, `provider` e `record` deram rc 0, 0 calls e "0 divergences". No caso `record`, 1 PNG foi pago. O canário (R15) decide o go/no-go da troca em produção, e um falso verde aqui libera a troca às cegas. O defeito já existia na rodada 1 e eu não o apontei; é do escopo desta branch, que criou o canário no CLI. | Em `_canary_report`, quando `not calls` ou `report["stopped"]`, devolver `evaluated: false` com o motivo. `_print_canary` imprime `canary: NOT evaluated (stopped: …)`. `main` sai com código ≠ 0 quando o canário não foi avaliado ou tem divergências. Testes: os três casos acima esperam `evaluated: false` e rc ≠ 0, e a saída não pode conter "0 divergences". |
+| P2-1b | P2 | `scripts/art/measure_image_model.py:257-261` | A chamada paga cujo `_record` falhou some de `calls`, e `spent_usd` subestima o gasto real. | No `except`: (1) acrescentar a `calls` um registro mínimo com `model`, `label`, `format`, `complexity`, `refs`, `endpoint`, `latency_ms`, `usage` (via `safe_provider_usage` num `try` próprio, senão `{}`), `cost_usd: null`, `cost_basis: "unknown"` e `record_error: <Tipo>`; (2) gravar no relatório `unpriced_calls: 1` e `spent_upper_bound_usd = spent + PER_CALL_CEILING`. O teste `test_falha_no_registro_…` passa a exigir `len(calls) == 2`, com o segundo registro sem preço. Com P1-2, um canário com `record_error` sai como não avaliado. |
+
 ## Evidência verificada
+
+### Rodada 2
+
+`bash scripts/dev/red_green.sh 425` no worktree, em 04/12, sobre `c8a1e417`:
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_image_model_measure.py::test_baseline_invalida_recusa_antes_de_gastar | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_baseline_sem_usage_nao_perde_o_registro_pago | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canary_compara_com_medicao_e_grava_divergencias | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canary_sem_medicao_nao_inventa_divergencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_dependente_sem_o_retrato_nao_roda_sem_referencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_epico_envia_retrato_do_elfo_primeiro_e_prompt_na_mesma_ordem | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_falha_no_primeiro_retrato_nao_dispara_dependentes | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_image_model_measure.py::test_falha_no_registro_de_chamada_paga_grava_o_que_ja_foi_pago | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_mediana_do_canario_so_compara_mesmo_label_e_complexidade | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_plano_16_casos_na_ordem_de_prioridade | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_plano_padrao_nao_loga_reference_missing | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_registro_leva_label_e_portrait_from | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_repeticao_do_elfo_manda_raca_e_depois_retrato | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_retrato_de_outra_complexidade_nao_serve_de_referencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_round_trip_medicao_e_canario | vermelho | verde | OK |
+
+red_green: 14/15 OK (o verde-verde é a guarda de regressão de P3-4)
+
+**Prova independente do vermelho (sem falso verde).** Rodei a suíte de `tests/test_image_model_measure.py`
+da branch contra o script de `d1914edd`, a versão anterior às correções. Um plugin pytest em
+`scratchpad/plug/oldmim.py` injeta o módulo antigo em `sys.modules`, sem tocar no worktree. Os 9
+testes de correção da rodada 2 ficaram vermelhos pelo motivo certo:
+
+- `baseline_invalida` (4 casos): o gerador era construído antes de ler a baseline (`pytest.fail`).
+- `baseline_sem_usage`: `KeyError: 'usage'` em `canary_verdict`.
+- `falha_no_registro`: `ValueError: boom` propagado.
+- `repeticao_do_elfo`: o retrato ia antes da raça.
+- `registro_leva_label`: `KeyError: 'label'`.
+- `mediana`: a mediana 5000 misturava o Vrel.
+
+O `round_trip` passa no script antigo. É um teste de regressão pedido, não prova da correção. O
+`red_green` o mostra vermelho na `main` só porque a `main` não tem o canário.
+
+Testes focados, processo único (`pt.sh` com `test_image_model_measure`, `test_dynamic_art_brief`,
+`test_openai_images` e `test_image_pricing`): **99 passed** (rc=0). `ruff check` limpo. O modo plano
+continua com 16 chamadas e `refs=2` no épico e na `elfo_rep`. `measure()` tem cerca de 58 linhas.
+
+### Rodada 1
 
 `bash scripts/dev/red_green.sh 425` no worktree, em 04/12:
 
@@ -98,13 +180,14 @@ tests/test_dynamic_art_brief.py tests/test_openai_images.py tests/test_image_pri
 
 ## Correções aplicadas
 
-(a preencher pelo executor: commit por item)
+- `3ff56412`: P1-1, P2-1 (parcial), P3-1, P3-2, P3-3, P3-4 (docstring).
+- `c8a1e417`: P3-5 (spec).
 
 ## Pendências
 
-- P1-1 e P2-1: corrigir nesta branch antes da Etapa 1 paga (executor Terra, SPEC-425).
-- P3-1 a P3-5: podem ir junto. P3-2 e P3-3 valem mais antes da medição, porque mudam o que o
-  `medicao.json` permite concluir.
+- Rodada 2: P1-2 (o canário não pode passar sem chamada medida, e precisa sair com rc ≠ 0) e P2-1b
+  (registro mínimo da chamada paga que ficou sem preço, mais `unpriced_calls` e
+  `spent_upper_bound_usd`). Os dois nesta branch, antes da Etapa 1 paga (executor Terra).
 
 ## Comandos rodados
 
@@ -118,4 +201,12 @@ bash scripts/dev/red_green.sh 425 → red_green: 7/8 OK (1 verde-verde, P3-4)
 bash scripts/dev/pt.sh <4 arquivos> → 89 passed
 scripts/dev/dup_helpers.py --diff main...HEAD → nenhuma função nova com nome já usado
 ruff check (script + teste) → All checks passed
+# rodada 2
+git diff d1914edd..HEAD --stat → 3 arquivos, +161 −31
+probe_r2.py (Fake/Boom, _PROJECT_OUT em tmp) → budget/provider/record: rc 0, 0 calls, "canary: 0 divergences"; record: 1 PNG pago, spent 0
+pytest -p oldmim (script de d1914edd + testes da branch) → 9 testes da rodada 2 vermelhos pelo motivo certo
+bash scripts/dev/red_green.sh 425 → red_green: 14/15 OK
+bash scripts/dev/pt.sh <4 arquivos> → 99 passed
+ruff check (script + teste) → All checks passed
+python -m scripts.art.measure_image_model --max-usd 2 --out-dir <scratch> → plan: 16 calls
 ```
