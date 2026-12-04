@@ -61,11 +61,11 @@ def test_failed_attempt_costs_zero():
         operation_id=OPERATION,
     )
     failed, ok = events
-    assert [e.cost_usd for e in events] == [D("0"), D("0.000330000")]
+    assert [e.cost_usd for e in events] == [D("0"), D("0.000543000")]
     assert failed.cost_basis == "failed_no_usage" and failed.billing_exact is False
     assert failed.counts_as_spend is False and failed.pricing_version == "failed-no-usage-v1"
     assert ok.counts_as_spend is True and ok.cost_basis == "token_priced"
-    assert operation_cost(events) == D("0.000330000")
+    assert operation_cost(events) == D("0.000543000")
     # a failure is not billing-exact: wallet settlement still refuses to treat it as known
     assert exact_billable_cost(events) is None
 
@@ -188,7 +188,7 @@ def test_turn_cost_log_excludes_failed_attempts():
             },
         ],
     )
-    assert fields["cost_usd_est"] == pytest.approx(0.00033)
+    assert fields["cost_usd_est"] == pytest.approx(0.000543)
     assert fields["llm_failed_no_usage"] == 1 and fields["cost_basis"] == "normalized"
 
 

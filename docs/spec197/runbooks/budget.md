@@ -97,6 +97,8 @@ log do Postgres. **Ninguém é notificado ativamente** sem o envio de logs exter
 chega a alguém é o CI vermelho/e-mail de T-10; a linha em `cron_health_alerts`/`finops_evaluations` entra na rotina
 diária. Push de verdade é decisão futura (SPEC-409 D5).
 
+**Próximo vencimento:** 2027-01-03; guarda vermelha a partir de 2026-12-24 (renovação vigente: SPEC-431, ids de staging `spec431-staging-2026-12-04*`, evidência em `docs/spec431/`).
+
 `scripts/finops_margin_sim.py` (preços "live" do relatório de margem) **não** lê esses cards e não faz parte da renovação.
 
 ## Falhas de provider e retencoes (SPEC-236)

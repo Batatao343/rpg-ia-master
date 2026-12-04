@@ -105,9 +105,10 @@ def _with_extra(monkeypatch, extra):
     monkeypatch.setattr(image_pricing, "_CARD", {**image_pricing._CARD, "extra_models": extra})
 
 
-def test_card_sem_extra_models_so_cobre_o_modelo_do_card():
+def test_card_sem_extra_models_so_cobre_o_modelo_do_card(monkeypatch):
     from services.image_pricing import priced_models
 
+    _with_extra(monkeypatch, [])  # SPEC-431: the installed card now lists the 2.6 models
     assert priced_models() == frozenset({MODEL})
 
 

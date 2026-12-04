@@ -11,24 +11,24 @@ REF = "abcdefghijklmnopqrst"
 
 
 def test_profile_ids_follow_the_pricing_version():
-    ids = publish_rate_card.profile_ids("spec409-staging-2026-11-13")
+    ids = publish_rate_card.profile_ids("spec431-staging-2026-12-04")
     assert ids == {
-        "portrait": "spec409-staging-2026-11-13-portrait",
-        "scene": "spec409-staging-2026-11-13-scene",
+        "portrait": "spec431-staging-2026-12-04-portrait",
+        "scene": "spec431-staging-2026-12-04-scene",
     }
 
 
 def test_profile_statements_copy_model_and_ceiling_from_the_old_profiles():
-    stmts = publish_rate_card.profile_statements("spec409-staging-2026-11-13")
+    stmts = publish_rate_card.profile_statements("spec431-staging-2026-12-04")
     assert len(stmts) == 2
     for sql, params in stmts:
         assert "insert into app.image_price_profiles" in sql
         assert "from app.image_price_profiles" in sql  # copies model/size/ceiling, never invents
         assert "on conflict (profile_id) do nothing" in sql
-        assert params[1] == "spec409-staging-2026-11-13"
+        assert params[1] == "spec431-staging-2026-12-04"
     assert [p[0] for _, p in stmts] == [
-        "spec409-staging-2026-11-13-portrait",
-        "spec409-staging-2026-11-13-scene",
+        "spec431-staging-2026-12-04-portrait",
+        "spec431-staging-2026-12-04-scene",
     ]
     assert [p[3] for _, p in stmts] == ["staging-326-portrait", "staging-326-scene"]
 
@@ -39,7 +39,7 @@ def test_dry_run_prints_the_plan_without_touching_anything(capsys, monkeypatch):
     out = capsys.readouterr().out
     assert shard_pricing.INSTALLED_RATE_CARD_SHA256 in out
     assert usage_metering.RATE_CARD_VERSION in out
-    assert "spec409-staging-2026-11-13-portrait" in out
+    assert "spec431-staging-2026-12-04-portrait" in out
 
 
 def test_live_run_requires_matching_staging_confirmation(monkeypatch):
@@ -52,7 +52,7 @@ def test_live_run_requires_matching_staging_confirmation(monkeypatch):
         publish_rate_card.main(["--confirm-staging", REF])  # DSN of another project
 
 
-PRICING_ID = "spec409-staging-2026-11-13"
+PRICING_ID = "spec431-staging-2026-12-04"
 
 
 def _installed_row() -> tuple:

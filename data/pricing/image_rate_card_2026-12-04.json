@@ -1,0 +1,19 @@
+{
+  "version": "openai-image-standard-2026-12-04",
+  "observed_at": "2026-12-04T00:00:00+00:00",
+  "provider": "openai",
+  "model": "gpt-image-2-2026-04-21",
+  "extra_models": ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare"],
+  "api": "direct_images",
+  "processing": "standard",
+  "text_input_per_million": "5.00",
+  "image_input_per_million": "8.00",
+  "image_output_per_million": "30.00",
+  "cached_input_discount": false,
+  "sources": [
+    "https://developers.openai.com/api/docs/pricing",
+    "https://developers.openai.com/api/docs/models/gpt-image-2",
+    "https://developers.openai.com/api/docs/deprecations"
+  ],
+  "derivation": "Read on 2026-12-04. The Standard tab of the pricing page lists GPT Image 2 and the 2.6 models at the same rates (Image: input $8.00, output $30.00; Text: input $5.00); no price moved since 2026-11-13. Direct Images API does not receive cached input discounts. The pinned snapshot gpt-image-2-2026-04-21 is marked Deprecated (notice 2026-11-10, shutdown 2027-02-10); it is still served under the same id with the same published price, so this card keeps it as model. extra_models lists gpt-image-2.6-sunburst and gpt-image-2.6-flare at the same rates: there is no dated snapshot for 2.6, so the card prices the undated ids. Replacing the model is a product decision (SPEC-425, before 2027-02-10). These are provider technical rates, not a commercial SKU or activation."
+}

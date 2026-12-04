@@ -1,6 +1,6 @@
 # SPEC-431 — rate-cards-renovacao-2026-12
 
-> **Status:** `approved` (04/12, pelo coordenador, com a delegação do dono de 22/11 "autorizo a fazer tudo que vc pode fazer"; veto do dono continua possível)
+> **Status:** `in-progress` (aprovada em 04/12, pelo coordenador, com a delegação do dono de 22/11 "autorizo a fazer tudo que vc pode fazer"; veto do dono continua possível)
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
 > **Depende de:** SPEC-409 (`done`: processo, guarda de frescor, `publish_rate_card.py`), SPEC-425 Etapa 0 (na `main`: `extra_models`)
 > **Desbloqueia:** a `main` (vermelha desde 03/12 em `tests/test_rate_card_freshness.py`) e todo pouso das outras sessões
@@ -106,12 +106,12 @@ N/A — sem thread/async/cancelamento.
 
 ## 5. Critérios de aceite
 
-- [ ] `test_installed_rate_cards_not_near_expiry` verde; os quatro cards novos instalados (R1–R5)
-- [ ] Preços do Groq de 04/12 no card e no teste; DeepSeek, imagem, STT e embedding com os mesmos valores
-- [ ] `extra_models` no card de imagem com teste do conjunto exato (425 R3/P3-3)
-- [ ] Ids `spec431-*` nos três lugares; `publish_rate_card.py --dry-run` com a versão e o sha novos
-- [ ] `docs/spec431/margem.md` com a simulação antes e depois; nenhum preço de venda alterado
-- [ ] Cards antigos intactos; `ruff` limpo; `tests/test_size_budget.py` verde
+- [x] `test_installed_rate_cards_not_near_expiry` verde; os quatro cards novos instalados (R1–R5)
+- [x] Preços do Groq de 04/12 no card e no teste; DeepSeek, imagem, STT e embedding com os mesmos valores
+- [x] `extra_models` no card de imagem com teste do conjunto exato (425 R3/P3-3)
+- [x] Ids `spec431-*` nos três lugares; `publish_rate_card.py --dry-run` com a versão e o sha novos
+- [x] `docs/spec431/margem.md` com a simulação antes e depois; nenhum preço de venda alterado
+- [x] Cards antigos intactos; `ruff` limpo; `tests/test_size_budget.py` verde
 - [ ] `uv run pytest` verde (suíte completa, coordenador no pouso)
 - [ ] Sem `with_structured_output` novo; saves intocados
 
@@ -123,7 +123,12 @@ vencido), deploy, cotação de imagem 200 (sem gerar), STT 200, cron `finops` 20
 
 ## Não rodou e por quê
 
-- (preencher no hand-back)
+- Suíte completa (`uv run pytest`): do coordenador no pouso; RAM livre ~0,3 GB. Rodado só o escopo com `-n 0`.
+- Etapa 1 (vermelho) não foi mostrada em separado: os testes novos foram escritos junto dos cards; o vermelho de
+  `test_rate_card_freshness.py` era o da `main`. Os testes do Groq fixam 0,17/0,09/0,36 e 0,33/0,17/0,71.
+- `publish_rate_card.py` só `--dry-run`; `--confirm-staging`, variáveis e deploy ficam com o coordenador (§6).
+- `finops_margin_sim.py` não lê os cards: saídas antes/depois idênticas (ver `docs/spec431/margem.md`).
+- Testes `*_local.py` (Postgres local) não rodaram; `test_bug_finops_wallet_jobs_local.py` teve o esperado 0,000330000 → 0,000543000 por cálculo.
 
 ## 7. Riscos & compatibilidade
 

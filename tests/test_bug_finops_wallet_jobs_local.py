@@ -216,7 +216,7 @@ def test_failed_attempt_is_persisted_at_zero_outside_turn_cost(db_case):
     ).fetchall()
     assert [(r["cost_usd"], r["counts_as_spend"]) for r in rows] == [
         (Decimal("0"), False),
-        (Decimal("0.000330000"), True),
+        (Decimal("0.000543000"), True),
     ]
     from infrastructure.finops_reader import PostgresFinopsReader
 

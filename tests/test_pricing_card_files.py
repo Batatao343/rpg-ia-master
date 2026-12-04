@@ -22,12 +22,17 @@ OLD_CARD_SHA256 = {
     "image_rate_card_2026-10-12.json": "0e1c3d4bea9f865b13a58b070540b58f8cef0fc2eb9a85d4623de5e19faefcb6",
     "speech_rate_card_2026-10-12.json": "103f6069b645695f6ffde3a3b722e5f4ba8e2b8c5117ee02480c1ca9c0781b59",
     "embedding_rate_card_2026-10-17.json": "8e04a9bb33e8be9b0c8a0c068c527c217ee8af1b73f9d9baa643b83fd68a55a7",
+    # SPEC-431: the 13/11 cards became history when the 04/12 ones were installed
+    "rate_card_2026-11-13.json": "bd1d2942c1cb4ca248481f6854f4d857e0f9dd727dff4ea8f8646dfa28dc2fe7",
+    "image_rate_card_2026-11-13.json": "d25f1a5dcd7442e99538b94c201dd221e753506aa751b328559b2d5f8b0926ae",
+    "speech_rate_card_2026-11-13.json": "8a931b35f05455bc5a9003a96bf5d22e27ff04de2483da5d6a9e788791af0798",
+    "embedding_rate_card_2026-11-13.json": "b49eb940cb0821e857a2e78f8d878074667a82df4d0d4538dd8f566725fbb93e",
 }
 NEW_CARDS = {
-    "llm": "rate_card_2026-11-13.json",
-    "image": "image_rate_card_2026-11-13.json",
-    "speech": "speech_rate_card_2026-11-13.json",
-    "embedding": "embedding_rate_card_2026-11-13.json",
+    "llm": "rate_card_2026-12-04.json",
+    "image": "image_rate_card_2026-12-04.json",
+    "speech": "speech_rate_card_2026-12-04.json",
+    "embedding": "embedding_rate_card_2026-12-04.json",
 }
 _QUANTUM = Decimal("0.000000001")
 
@@ -79,11 +84,13 @@ def test_new_card_version_observed_at_and_source(kind):
 
 def test_image_card_same_model_and_positive_decimals():
     card, old = _load(NEW_CARDS["image"]), _load("image_rate_card_2026-10-12.json")
+    assert card["extra_models"] == ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare"]  # 425 R3
     assert card["model"] == old["model"] == "gpt-image-2-2026-04-21"
     for key in ("text_input_per_million", "image_input_per_million", "image_output_per_million"):
-        assert _positive(card[key]) == Decimal(old[key])  # SPEC-409: no price moved on 13/11
+        assert _positive(card[key]) == Decimal(old[key])  # no price moved on 13/11 nor 04/12
     assert card["cached_input_discount"] is False
-    assert "2026-11-10" in card["derivation"] and "2027-02-10" in card["derivation"]
+    for needle in ("2026-12-04", "no dated snapshot for 2.6", "2026-11-10", "2027-02-10"):
+        assert needle in card["derivation"]
 
 
 def test_speech_card_max_cost_matches_the_ceilings():
@@ -118,17 +125,37 @@ def test_readers_point_at_the_new_cards():
     assert embedding_pricing._CARD["version"] == _load(NEW_CARDS["embedding"])["version"]
 
 
-def test_llm_card_keeps_prices_and_cites_both_groq_pages():
-    card, old = _load(NEW_CARDS["llm"]), _load("rate_card_2026-10-08.json")
+GROQ_PRICES_2026_12_04 = {  # input, cached input, output per 1M (docs/spec431/fontes.md)
+    "groq:openai/gpt-oss-20b": ("0.17", "0.09", "0.36"),
+    "groq:openai/gpt-oss-120b": ("0.33", "0.17", "0.71"),
+}
+
+
+def test_llm_card_has_the_groq_prices_of_2026_12_04_and_keeps_the_rest():
+    card, old = _load(NEW_CARDS["llm"]), _load("rate_card_2026-11-13.json")
     assert card["models"].keys() == old["models"].keys()
+    keys = ("input_per_million", "cached_input_per_million", "output_per_million")
     for name, model in card["models"].items():
-        for key in ("input_per_million", "cached_input_per_million", "output_per_million"):
-            assert _positive(model[key]) == Decimal(old["models"][name][key])  # no price moved
         for key in ("max_input_units", "max_output_units", "pricing_mode"):
             assert model[key] == old["models"][name][key]
         if name.startswith("groq:"):
+            got = tuple(str(_positive(model[key])) for key in keys)
+            assert got == GROQ_PRICES_2026_12_04[name]
             assert "https://console.groq.com/docs/models " in model["source"] + " "
             assert "https://console.groq.com/docs/model/" in model["source"]
+        else:  # DeepSeek: peak rate, unchanged
+            for key in keys:
+                assert _positive(model[key]) == Decimal(old["models"][name][key])
+            assert "peak" in model["source"]
+    assert "legacy" in card["models"]["deepseek:deepseek-v4-flash"]["source"]
+
+
+def test_stt_card_notes_the_openai_deprecation_and_embedding_the_reading():
+    speech = _load(NEW_CARDS["speech"])["models"]
+    assert "2027-02-26" in speech["openai:gpt-4o-mini-transcribe"]["source"]
+    assert (
+        "2026-12-04" in _load(NEW_CARDS["embedding"])["models"]["jina:jina-embeddings-v3"]["source"]
+    )
 
 
 def test_both_llm_card_readers_resolve_the_same_file():

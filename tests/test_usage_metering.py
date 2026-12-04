@@ -141,7 +141,7 @@ def test_versioned_rate_card_and_cached_units_are_retained() -> None:
     )
     assert events[0].cached_units == 800
     assert events[0].pricing_version == RATE_CARD_VERSION  # installed card, survives renewals
-    assert events[0].cost_usd == Decimal("0.00007460")
+    assert events[0].cost_usd == Decimal("0.000142000")
 
 
 def test_operation_id_and_ordinal_change_event_identity() -> None:

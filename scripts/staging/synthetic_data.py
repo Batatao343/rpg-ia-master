@@ -44,10 +44,10 @@ def build_manifest(users: list[dict]) -> dict:
     }
 
 
-# SPEC-409: the LLM rate card was renewed on 2026-11-13, so the immutable pricing row is a new one
+# SPEC-431: the LLM rate card was renewed on 2026-12-04, so the immutable pricing row is a new one
 # (the old spec197-restore-b rows stay as history; publish with scripts/staging/publish_rate_card.py).
-WALLET_PRICING = "spec409-staging-2026-11-13"
-WALLET_SKU = "spec409-staging-2026-11-13-sku"
+WALLET_PRICING = "spec431-staging-2026-12-04"
+WALLET_SKU = "spec431-staging-2026-12-04-sku"
 WALLET_SHARDS = 311
 SPENT_MILLI = 200
 DEBT_MILLI = 75
