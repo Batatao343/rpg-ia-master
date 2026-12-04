@@ -225,6 +225,26 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
 - **Chamada paga sem preço (rodada 2):** se `_record` falha depois de paga, entra em `calls` um registro com `cost_usd: null`,
   `cost_basis: "unknown"` e `record_error: <Tipo>`; o relatório traz `unpriced_calls` e `spent_upper_bound_usd` = `spent_usd` + 0,25 por
   chamada sem preço. O canário e a mediana ignoram esses registros.
+- **Veredito do canário, fechado por construção (rodada 3):** `canary_decision` só devolve OK (rc 0) se TODAS valem: (1) a rodada não parou
+  (`stopped` nulo); (2) rodaram exatamente as `planned_calls` (≥ 1); (3) toda chamada tem `cost_basis == "rate_card"` e `cost_usd` ≤ 0,25;
+  (4) `unpriced_calls == 0`; (5) há linha de baseline comparável (mesmo `model`/`label`/`complexity`, com preço); (6) tokens (±30 % da
+  mediana) e `canon_min_hamming` dentro da faixa. Parada por custo não exato ou acima do teto (`stop_kind: unsafe_cost`) vira divergência
+  `run stopped: …`; o que não foi medido ou não é reconhecido cai em "não avaliado". A mediana (`_comparable`) ignora registro sem preço.
+- **Códigos de saída:**
+
+  | Modo | rc | Significado |
+  |---|---|---|
+  | `--canary` | 0 | avaliou, todas as condições acima, zero divergência |
+  | `--canary` | 1 | divergência (inclui parada por custo inexato/acima do teto) |
+  | `--canary` | 3 | não avaliou (teto de orçamento, `provider_error`, `record_error`, `missing_reference`, baseline ausente ou sem linha comparável, chamadas a menos, `stop_kind` desconhecido) |
+  | normal | 0 | `complete: true` (todas as planejadas rodaram, com preço, sem parada) |
+  | normal | 4 | parou pelo teto de orçamento (`complete: false`) |
+  | normal | 5 | parou por custo inexato/acima do teto, erro do provider, `record_error` ou `missing_reference` (`complete: false`) |
+  | ambos | 2 | erro de argumento ou baseline inválida (recusa antes de gastar) |
+
+- **Campos do relatório (`medicao.json`/`canario.json`):** `planned_calls`, `complete`, `stop_kind` (`budget`, `provider_error`,
+  `record_error`, `missing_reference`, `unsafe_cost` ou nulo), `unpriced_calls`, `spent_upper_bound_usd`. Quem ler `medicao.json` na Etapa 2
+  confere `complete` sem interpretar o resto.
 - **Correções da revisão Opus (04/12):** a baseline do `--canary` é validada em `main` ANTES da chamada paga; JSON inválido ou formato
   errado RECUSA a rodada (`parser.error`, nada é gasto), e `canary_verdict` tolera registro sem `usage`. Falha ao precificar/registrar uma
   chamada já paga (`_record`) vira `stopped: record_error: <tipo>` e `medicao.json` mantém as chamadas anteriores (o PNG dessa chamada
