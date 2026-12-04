@@ -5,11 +5,17 @@
 > tem de ser review, independent-review, eval-authoring ou port-review) e quebraria
 > `tests/test_handoff_names.py`. `SPEC-425-sol-review.md` (Etapa 0) ficou intocado.
 > **Veredito:** `CHANGES_REQUIRED`
-> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`); rodada 3 `07c19518..0df84362` (`b1cf8eba` + `0df84362`)
+> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`); rodada 3 `07c19518..0df84362` (`b1cf8eba` + `0df84362`); rodada 4 `7e3d930e..9ac8b3c7` (`aef05306` + `9ac8b3c7`)
 >
-> Rodada 3: o veredito continua `CHANGES_REQUIRED`. P1-2 e P2-1b fecharam. Fica aberto o P1-3: o
-> canário sai com rc 0 ("0 divergences") numa rodada que parou porque `cost_basis` não é `rate_card`
-> (ou porque o custo passou de US$ 0,25). Detalhe em "Rodada 3 (2026-12-04)".
+> Rodada 4: o veredito continua `CHANGES_REQUIRED`. P1-3, P3-6 e P3-7 fecharam, e a decisão do canário
+> agora está fechada por construção para todo estado que chega a ela. Ficam abertos:
+>
+> - **P1-4:** três exceções depois da chamada paga matam o processo sem gravar nenhum JSON. São PNG
+>   que falha ao gravar, limiar do perfil que levanta e baseline com tipo errado. Dão rc ≠ 0, mas a
+>   chamada paga fica sem registro.
+> - **P2-2:** `canon_min_hamming` nulo passa como "dentro da faixa" e o canário sai com rc 0.
+>
+> Detalhe em "Rodada 4 (2026-12-04)".
 
 ## Escopo
 
@@ -134,7 +140,111 @@ Revisei só `07c19518..HEAD`: `b1cf8eba` (script e testes) e `0df84362` (spec).
 | P3-6 | P3 | `scripts/art/measure_image_model.py:308-318` (`_comparable`) e a spec (linha "O canário e a mediana ignoram esses registros") | A mediana **não** ignora registro sem preço que tenha `usage.output_tokens`: no caso `baseline_only_unpriced`, uma baseline feita só desse registro deu `evaluated: true`. O teste `test_veredito_ignora_registro_sem_preco_ou_sem_usage` usa `usage: None`, então prova só a parte "sem usage". Os tokens dessa chamada são reais, logo não é um falso verde de gasto, mas a spec afirma algo que o código não faz. | Filtrar `c.get("cost_usd") is not None` em `_comparable` (é o que a spec promete) e acrescentar ao teste uma linha sem preço que tenha `output_tokens`. A outra saída é corrigir o texto da spec. |
 | P3-7 | P3 | `scripts/art/measure_image_model.py:448-451` (modo normal) | Fora do canário, `main` sai com rc 0 mesmo com `stopped` de `cost_basis`, `provider_error`, `record_error` ou `missing_reference` (caso `normal_stop`), e o `medicao.json` não registra quantas chamadas o plano tinha. Quem ler o arquivo na Etapa 2 vê `stopped` e `unpriced_calls`, mas não tem um campo direto que diga "rodada completa". A parada pelo teto é esperada (a matriz é cortada no fim), mas as outras invalidam a medição. | Gravar `planned_calls` e `complete` (`stopped is None`) no relatório. Sair com rc ≠ 0 quando `stopped` não começa com `budget:` ou quando `unpriced_calls > 0`. |
 
+## Rodada 4 (2026-12-04)
+
+Revisei só `7e3d930e..HEAD`: `aef05306` (script e testes) e `9ac8b3c7` (spec). Desta vez não
+conferi a lista do executor. Tentei quebrar a propriedade "só o caminho feliz sai 0", olhando
+principalmente para o que acontece **antes** de `canary_decision` e **entre** a chamada paga e a
+gravação do JSON.
+
+### O que se sustenta
+
+- **A decisão é fechada.** `canary_decision` só chega a `evaluated: true` sem motivo e sem divergência
+  quando todas estas condições valem:
+  - a rodada não parou, sem `stop_kind`;
+  - rodaram exatamente as `planned_calls`, e são ≥ 1;
+  - `unpriced_calls == 0`;
+  - toda chamada é `rate_card` com custo ≤ 0,25;
+  - cada chamada com preço tem uma linha comparável na baseline, com preço;
+  - `canary_verdict` não acusa nada.
+
+  `_canary_exit` usa `.get` e só devolve 0 com `evaluated is True` e sem motivo. Relatório vazio,
+  `stop_kind` desconhecido e `stopped` sem `kind` caem em rc 3.
+- **`planned_calls` é `len(plan)` do plano inteiro,** calculado em `measure`. Não depende de onde a
+  rodada foi cortada.
+- **Baseline de outra variante não é aceita:** `--variant flare` contra uma baseline de sunburst sai com
+  rc 3.
+- **O rc não é sobrescrito:** `main` retorna `_canary_exit` direto. No modo normal, rc 0 só com
+  `complete` (cuja definição está certa), 4 para parada pelo teto e 5 para as demais.
+- **Teto e gasto não mudaram:** o diff só acrescenta `kind = …` nas paradas. Nenhuma parada mudou e
+  nenhum caminho novo chama o gerador.
+- **A tabela da spec bate com o código,** com uma imprecisão: a linha "ambos | 2 | baseline inválida"
+  vale só para `--canary`, porque o modo normal não lê baseline. Ver P3-10.
+- **`probe_r2.py` e `probe_r3.py`, reexecutados:**
+  - `budget`, `provider` e `record` saem com rc 3;
+  - `basis_not_rate_card` sai com **rc 1** e 3 divergências (P1-3 fechado);
+  - `baseline_only_unpriced` sai com rc 3 (P3-6 fechado);
+  - `normal_stop` sai com rc 5 (P3-7 fechado).
+
+### Ataques que ainda passam (`probe_r4.py`, gerador falso)
+
+| caso | resultado | leitura |
+|---|---|---|
+| `happy_h20` (hamming 20, baseline comparável) | rc 0 | caminho feliz, correto |
+| `happy_hamming_none` (`canon_min_hamming: null`) | **rc 0** | P2-2 |
+| `other_variant_baseline` | rc 3 | correto |
+| `baseline_estimated_row` (linha da baseline `estimated`, custo 1,0) | rc 0 | P3-8 |
+| `baseline_cost_str_bad` (`cost_usd: "xx"` na baseline) | rc 0 | P3-8 |
+| `baseline_tokens_str` (`output_tokens: "abc"` na baseline) | **TypeError depois da chamada paga, sem `canario.json`, 1 PNG** | P1-4 |
+| `png_write_fails` (`write_bytes` levanta `OSError`) | **OSError depois da chamada paga, sem JSON, sem PNG** | P1-4 |
+| `threshold_raises_after_paid_call` (`_hamming_threshold` levanta) | **KeyError depois da chamada paga, sem `canario.json`** | P1-4 |
+
+### Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-4 | P1 | `scripts/art/measure_image_model.py:291-293` (`write_bytes` fora do `try`), `:500-506` (`canary_decision`/`_hamming_threshold` sem proteção, antes do `write_text`) e `:357-368` (`_load_baseline` não valida os tipos de cada linha) | **Chamada paga sem registro.** O JSON só é gravado no fim de `main`. Qualquer exceção depois da 1ª chamada paga perde o registro de **todas** as chamadas da rodada: até 16 chamadas, ou US$ 2,00, no modo normal. O rc é ≠ 0, então não é um falso verde, mas o dono teria de gastar de novo para medir. Este é o último resto da classe P1-1/P2-1, e consertar o sintoma de novo não resolve. | Fechar por construção, como foi feito com o veredito. (a) `measure` grava o relatório (`report` + `calls` até ali) em disco **depois de cada chamada paga**, e o `write_bytes` do PNG entra no mesmo `try` do `_record` (falha vira `record_error` com o registro sem preço). (b) Em `main`, `canary_decision` e `_hamming_threshold` rodam dentro de `try`; uma exceção vira `{"evaluated": false, "not_evaluated_reason": "decision_error: <Tipo>", …}` e rc 3, e o `canario.json` é gravado de qualquer jeito. (c) `_load_baseline` recusa antes de gastar uma linha com `usage.output_tokens` que não seja inteiro ou com `cost_usd` que não seja `null` nem um decimal válido. Testes: os três ataques acima exigem um JSON gravado com a chamada paga e rc ≠ 0. |
+| P2-2 | P2 | `scripts/art/measure_image_model.py:291-296` (`canary_verdict`, `if hamming is not None`) e `canary_decision` | A condição (6) da spec diz "`canon_min_hamming` dentro da faixa", mas `null` passa e o canário sai com rc 0. `null` aparece quando o caso não levou referência canônica, por exemplo se o arquivo canônico da raça sumir: a referência vira `reference_missing`, `refs=0`, a rota passa a ser `/generations` e o guard de cópia do canon deixa de ser testado. É um verde sem ter medido uma das condições. | Em `canary_decision`, chamada com preço e `canon_min_hamming` que não seja inteiro gera o motivo "hamming not measured" (rc 3). Acrescentar o estado à tabela de testes. |
+| P3-8 | P3 | `_comparable` (`:327-336`) | Uma linha da baseline com `cost_basis` diferente de `rate_card`, ou com `cost_usd` inválido, conta como comparável. Os tokens dela são reais, então o risco é baixo, mas uma baseline de uma rodada com `unsafe_cost` entra na mediana. | Exigir `c.get("cost_basis") == "rate_card"` em `_comparable`. A validação do custo fica junto com P1-4 (c). |
+| P3-9 | P3 | — | Risco residual que nenhum teste cobre: Ctrl-C ou o processo morto depois de uma chamada paga. Com (a) de P1-4, perde-se no máximo a chamada em curso. | Basta a gravação incremental de P1-4 (a). |
+| P3-10 | P3 | spec, tabela de códigos de saída | A linha "ambos \| 2 \| baseline inválida" vale só para `--canary`. | Trocar "ambos" por "`--canary`" nessa causa. |
+
 ## Evidência verificada
+
+### Rodada 4
+
+`bash scripts/dev/red_green.sh 425` no worktree, em 04/12, sobre `9ac8b3c7`:
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_image_model_measure.py::test_baseline_ausente_nao_e_avaliacao | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_baseline_invalida_recusa_antes_de_gastar | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_baseline_sem_usage_nao_perde_o_registro_pago | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_com_divergencia_sai_diferente_de_0 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_estimated_na_cli_nao_sai_0 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_feliz_avaliou_sem_divergencia_sai_0 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_sem_chamada_medida_nao_vira_verde | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canary_compara_com_medicao_e_grava_divergencias | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canary_sem_medicao_nao_inventa_divergencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_comparable_exige_preco | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_dependente_sem_o_retrato_nao_roda_sem_referencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_epico_envia_retrato_do_elfo_primeiro_e_prompt_na_mesma_ordem | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_falha_no_primeiro_retrato_nao_dispara_dependentes | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_image_model_measure.py::test_falha_no_registro_de_chamada_paga_grava_o_que_ja_foi_pago | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_mediana_do_canario_so_compara_mesmo_label_e_complexidade | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_modo_normal_completo_sai_0 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_modo_normal_outras_paradas_sao_rc_de_erro | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_modo_normal_teto_de_orcamento_tem_rc_proprio | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_plano_16_casos_na_ordem_de_prioridade | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_plano_padrao_nao_loga_reference_missing | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_registro_leva_label_e_portrait_from | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_repeticao_do_elfo_manda_raca_e_depois_retrato | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_retrato_de_outra_complexidade_nao_serve_de_referencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_round_trip_medicao_e_canario | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_so_o_caminho_feliz_sai_0 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_tabela_de_estados_do_canario | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_veredito_ignora_registro_sem_preco_ou_sem_usage | vermelho | verde | OK |
+
+red_green: 26/27 OK (o verde-verde é a guarda de regressão de P3-4)
+
+**Prova independente do vermelho.** Rodei os testes da branch contra o script de `7e3d930e`, a versão
+da rodada 3, injetado pelo plugin `scratchpad/plug/oldmim.py`, sem tocar no worktree. Ficaram 30
+vermelhos: os 18 estados da tabela, `so_o_caminho_feliz`, `comparable_exige_preco`,
+`canario_estimated_na_cli_nao_sai_0` (o P1-3 na CLI) e os testes de rc do modo normal.
+
+Testes focados, processo único (`pt.sh` com `test_image_model_measure`, `test_dynamic_art_brief`,
+`test_openai_images` e `test_image_pricing`): **134 passed** (rc=0). `ruff check` limpo.
+`canary_decision` tem cerca de 53 linhas, e o arquivo tem 517.
 
 ### Rodada 3
 
@@ -277,7 +387,10 @@ tests/test_dynamic_art_brief.py tests/test_openai_images.py tests/test_image_pri
 
 ## Pendências
 
-- Rodada 3, bloqueia: P1-3. Qualquer `stopped` de `_stop_reason` numa rodada de canário vira
+- Rodada 4, bloqueia: P1-4, com gravação incremental do relatório depois de cada chamada paga,
+  `write_bytes` dentro do `try`, decisão do canário protegida e validação de tipos da baseline antes
+  do gasto. Também bloqueia o P2-2 (hamming nulo leva a rc 3). P3-8, P3-9 e P3-10 podem ir junto.
+- (histórico) Rodada 3, bloqueava: P1-3 (fechado na rodada 4). Qualquer `stopped` de `_stop_reason` numa rodada de canário vira
   divergência e sai com rc 1. Nesta branch, antes da Etapa 1 paga.
 - Rodada 3, pode ir junto ou depois: P3-6 (a mediana ignorar o registro sem preço, como a spec diz) e
   P3-7 (`planned_calls`, `complete` e rc ≠ 0 do modo normal em parada que não seja de teto).
@@ -308,5 +421,13 @@ probe_r3.py (Fake/Boom, _PROJECT_OUT em tmp) → budget/provider/record rc 3; ba
 pytest -p oldmim (script de 07c19518 + testes da branch) → 10 vermelhos (testes da rodada 3 e asserções novas)
 bash scripts/dev/red_green.sh 425 → red_green: 19/20 OK
 bash scripts/dev/pt.sh <4 arquivos> → 106 passed
+ruff check (script + teste) → All checks passed
+# rodada 4
+git diff 7e3d930e..HEAD --stat → 3 arquivos, +270 −29
+probe_r2.py / probe_r3.py → budget/provider/record rc 3; basis_not_rate_card rc 1; baseline_only_unpriced rc 3; normal_stop rc 5
+probe_r4.py → happy rc 0; hamming null rc 0 (P2-2); TypeError/OSError/KeyError depois da chamada paga sem JSON (P1-4)
+pytest -p oldmim (script de 7e3d930e + testes da branch) → 30 vermelhos
+bash scripts/dev/red_green.sh 425 → red_green: 26/27 OK
+bash scripts/dev/pt.sh <4 arquivos> → 134 passed
 ruff check (script + teste) → All checks passed
 ```
