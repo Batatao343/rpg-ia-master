@@ -953,9 +953,15 @@ from routes.art import router as _art_router
 
 _mount_router(_art_router)
 
-from routes.opening import router as _opening_router
 
-_mount_router(_opening_router)
+def _mount_opening() -> None:
+    """SPEC-423: rota de stream do prologo (import local: nao soma E402 nem entra no bloco de reexports)."""
+    from routes.opening import router
+
+    _mount_router(router)
+
+
+_mount_opening()
 
 
 from routes.turn import router as _turn_router
