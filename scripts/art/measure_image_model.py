@@ -35,6 +35,9 @@ VARIANTS = ("gpt-image-2.6-sunburst", "gpt-image-2.6-flare")
 BASE_MODEL = "gpt-image-2-2026-04-21"
 EXIT_DIVERGED = 1  # canary: measured and outside the band (argparse errors use 2)
 EXIT_NOT_EVALUATED = 3  # canary: nothing was compared, so it must not look green
+EXIT_BUDGET = 4  # normal mode: stopped by the budget ceiling (incomplete, "complete": false)
+EXIT_RUN_STOPPED = 5  # normal mode: stopped by anything else (cost, provider, record, reference)
+KNOWN_STOP_KINDS = ("budget", "provider_error", "record_error", "missing_reference", "unsafe_cost")
 
 
 @dataclass(frozen=True)
@@ -235,6 +238,12 @@ def _unpriced_record(
     }
 
 
+def _complete(plan: list[Case], calls: list[dict], stopped: str | None, unpriced: int) -> bool:
+    """True only if every planned call ran, priced, with no stop."""
+    priced = all(c.get("cost_usd") is not None for c in calls)
+    return stopped is None and unpriced == 0 and priced and len(calls) == len(plan)
+
+
 def measure(
     plan: list[Case],
     generator: ImageGenerator,
@@ -249,18 +258,20 @@ def measure(
     out_dir.mkdir(parents=True, exist_ok=True)
     calls: list[dict] = []
     outputs: dict[tuple[str, str | None, str], bytes] = {}
-    spent, stopped, unpriced = Decimal(0), None, 0
+    spent, stopped, unpriced, kind = Decimal(0), None, 0, None
     for index, case in enumerate(plan):
         if spent + PER_CALL_CEILING > max_usd:
             stopped = (
                 f"budget: {spent} spent, next call may cost {PER_CALL_CEILING} (max {max_usd})"
             )
+            kind = "budget"
             break
         refs = case.references
         if case.portrait_from:
             portrait = outputs.get(_output_key(case, case.portrait_from))
             if portrait is None:
                 stopped = f"missing_reference: portrait {case.portrait_from!r} for {case.label!r}"
+                kind = "missing_reference"
                 break
             refs = (*refs[: case.portrait_pos], portrait, *refs[case.portrait_pos :])
         started = time.perf_counter()
@@ -275,6 +286,7 @@ def measure(
             stopped = f"provider_error: {type(exc).__name__}" + (
                 f" http {status}" if status else ""
             )
+            kind = "provider_error"
             break
         latency_ms = int((time.perf_counter() - started) * 1000)
         outputs[_output_key(case, case.label or str(index))] = generated.payload
@@ -283,7 +295,7 @@ def measure(
         try:  # a paid call must never vanish from the record: failure here only stops the run
             record = _record(case, generated, latency_ms, len(refs))
         except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
-            stopped = f"record_error: {type(exc).__name__}"
+            stopped, kind = f"record_error: {type(exc).__name__}", "record_error"
             calls.append(_unpriced_record(case, generated, latency_ms, len(refs), exc))
             unpriced += 1
             break
@@ -291,12 +303,16 @@ def measure(
         spent += Decimal(record["cost_usd"])
         stopped = _stop_reason(record)
         if stopped:
+            kind = "unsafe_cost"
             break
     if report is not None:
         report.update(
             spent_usd=str(spent),
             max_usd=str(max_usd),
             stopped=stopped,
+            stop_kind=kind,
+            planned_calls=len(plan),
+            complete=_complete(plan, calls, stopped, unpriced),
             unpriced_calls=unpriced,
             spent_upper_bound_usd=str(spent + PER_CALL_CEILING * unpriced),
         )
@@ -315,6 +331,7 @@ def _comparable(call: dict, baseline: list[dict]) -> list[dict]:
         and c.get("format") == "portrait"
         and c.get("label") == call.get("label")
         and c.get("complexity") == call.get("complexity")
+        and c.get("cost_usd") is not None
         and "output_tokens" in (c.get("usage") or {})
     ]
 
@@ -351,35 +368,74 @@ def _load_baseline() -> list[dict] | None:
     return calls
 
 
-def _canary_report(calls: list[dict], baseline: list[dict] | None) -> dict:
-    """R15: compara o canário com ``medicao.json``. ``evaluated`` só é True quando houve uma
-    chamada medida (com preço) E uma baseline comparável; "não medi" nunca pode parecer "passou"."""
-    measured = [c for c in calls if c.get("cost_usd") is not None]
-    reason = None
+def _call_problems(call: dict) -> list[str]:
+    """Per-call positive conditions: exact rate-card cost, present and within the ceiling."""
+    problems = []
+    if call.get("cost_basis") != "rate_card":
+        problems.append(f"cost_basis {call.get('cost_basis')!r} is not rate_card")
+    cost = call.get("cost_usd")
+    if cost is None:
+        problems.append("call without a price")
+    elif Decimal(cost) > PER_CALL_CEILING:
+        problems.append(f"image cost {cost} above {PER_CALL_CEILING}")
+    return problems
+
+
+def canary_decision(
+    report: dict, calls: list[dict], baseline: list[dict] | None, *, hamming_min: int
+) -> dict:
+    """R15, closed by construction: OK only when ALL positive conditions hold.
+
+    1. the run did not stop (``stopped is None``);
+    2. exactly the planned calls ran (``len(calls) == planned_calls`` > 0);
+    3. each call has ``cost_basis == "rate_card"`` and a ``cost_usd`` <= ``PER_CALL_CEILING``;
+    4. ``unpriced_calls == 0``;
+    5. a comparable baseline row exists (same model/label/complexity, with a price);
+    6. tokens and canon hamming are inside the band.
+    Divergences (rc 1) are measured problems; anything not measured or not recognized is
+    "not evaluated" (rc 3). Nothing else can reach rc 0."""
+    divergences: list[str] = []
+    reasons: list[str] = []
+    stopped, kind = report.get("stopped"), report.get("stop_kind")
+    if stopped is not None:
+        if kind == "unsafe_cost":
+            divergences.append(f"run stopped: {stopped}")
+        elif kind in KNOWN_STOP_KINDS:
+            reasons.append(f"run stopped without a full measurement ({kind})")
+        else:
+            reasons.append(f"run stopped for an unrecognized reason ({kind!r})")
+    elif kind is not None:
+        reasons.append(f"unrecognized stop kind {kind!r} on a run that did not stop")
+    planned = report.get("planned_calls")
+    if not isinstance(planned, int) or planned < 1 or len(calls) != planned:
+        reasons.append(f"{len(calls)} call(s) ran, planned {planned!r}")
+    if report.get("unpriced_calls") != 0:
+        reasons.append(f"unpriced_calls is {report.get('unpriced_calls')!r}, expected 0")
+    priced = [c for c in calls if c.get("cost_usd") is not None]
+    for call in calls:
+        divergences.extend(_call_problems(call) if call.get("cost_usd") is not None else [])
     if baseline is None:
-        reason = "no medicao.json baseline to compare against"
-    elif not measured:
-        reason = "no measured call (budget stop, provider error or record error)"
-    elif not any(_comparable(c, baseline) for c in measured):
-        reason = "no comparable baseline row (same model, label and complexity)"
-    found = [
-        problem
-        for call in measured
-        for problem in canary_verdict(call, baseline or [], hamming_min=_hamming_threshold())
-    ]
+        reasons.append("no medicao.json baseline to compare against")
+    elif not priced or not all(_comparable(c, baseline) for c in priced):
+        reasons.append("no comparable priced baseline row (same model, label and complexity)")
+    if baseline is not None:
+        for call in priced:
+            divergences.extend(canary_verdict(call, baseline, hamming_min=hamming_min))
     return {
         "baseline": baseline is not None,
-        "evaluated": reason is None,
-        "not_evaluated_reason": reason,
-        "divergences": found,
+        "evaluated": not reasons and not divergences,
+        "not_evaluated_reason": "; ".join(reasons) or None,
+        "divergences": divergences,
     }
 
 
 def _canary_exit(extra: dict) -> int:
-    """0 = evaluated, no divergence; 1 = divergence; 3 = not evaluated (2 is argparse)."""
-    if extra["divergences"]:
+    """0 = OK (only when evaluated and clean); 1 = divergence; 3 = not evaluated (2 = argparse)."""
+    if extra.get("divergences"):
         return EXIT_DIVERGED
-    return 0 if extra["evaluated"] else EXIT_NOT_EVALUATED
+    if extra.get("evaluated") is True and extra.get("not_evaluated_reason") is None:
+        return 0
+    return EXIT_NOT_EVALUATED
 
 
 def _print_canary(extra: dict) -> None:
@@ -387,7 +443,7 @@ def _print_canary(extra: dict) -> None:
         print(f"canary: {len(extra['divergences'])} divergence(s)")
         for item in extra["divergences"]:
             print(f"  - {item}")
-    if not extra["evaluated"]:
+    if extra["not_evaluated_reason"]:
         print(f"canary: NOT evaluated: {extra['not_evaluated_reason']}")
     elif not extra["divergences"]:
         print("canary: 0 divergences (inside the measured band)")
@@ -442,13 +498,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
     target.parent.mkdir(parents=True, exist_ok=True)
-    extra = _canary_report(calls, baseline) if args.canary else {}
+    extra = (
+        canary_decision(report, calls, baseline, hamming_min=_hamming_threshold())
+        if args.canary
+        else {}
+    )
     target.write_text(json.dumps({**report, **extra, "calls": calls}, indent=2), encoding="utf-8")
     print(f"{len(calls)} calls, spent {report['spent_usd']} USD, stopped: {report['stopped']}")
     if args.canary:
         _print_canary(extra)
         return _canary_exit(extra)
-    return 0
+    if report["complete"]:
+        return 0
+    return EXIT_BUDGET if report["stop_kind"] == "budget" else EXIT_RUN_STOPPED
 
 
 if __name__ == "__main__":

@@ -126,7 +126,9 @@ def test_canary_e_um_retrato_com_teto_025(tmp_path, monkeypatch):
 
 
 def test_canary_verdict_faixa_de_tokens_e_hamming():
-    base = [{"model": NEW, "format": "portrait", "usage": {"output_tokens": 1000}}]
+    base = [
+        {"model": NEW, "format": "portrait", "cost_usd": "0.03", "usage": {"output_tokens": 1000}}
+    ]
     ok = {"model": NEW, "usage": {"output_tokens": 1200}, "canon_min_hamming": 20}
     assert mim.canary_verdict(ok, base, hamming_min=14) == []
     far = {**ok, "usage": {"output_tokens": 1400}, "canon_min_hamming": 3}
@@ -146,7 +148,10 @@ def test_falha_na_segunda_chamada_grava_json_parcial(tmp_path, monkeypatch):
     monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
     monkeypatch.setattr(mim, "default_plan", lambda: [_case(0), _case(1)])
     out = tmp_path / "out"
-    assert mim.main(["--max-usd", "1", "--out-dir", str(out), "--confirm-spend"]) == 0
+    assert (
+        mim.main(["--max-usd", "1", "--out-dir", str(out), "--confirm-spend"])
+        == mim.EXIT_RUN_STOPPED
+    )
     data = json.loads((tmp_path / "medicao.json").read_text(encoding="utf-8"))
     assert len(data["calls"]) == 1
     assert data["stopped"] == "provider_error: RuntimeError"
@@ -265,6 +270,7 @@ def test_retrato_de_outra_complexidade_nao_serve_de_referencia(tmp_path, no_hash
 
 def _baseline(tokens=1000):
     row = {"model": NEW, "format": "portrait", "label": "elfo", "complexity": "high"}
+    row["cost_usd"] = "0.03"
     return {"calls": [{**row, "usage": {"output_tokens": tokens}}]}
 
 
@@ -347,7 +353,7 @@ def test_falha_no_registro_de_chamada_paga_grava_o_que_ja_foi_pago(tmp_path, mon
     monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
     monkeypatch.setattr(mim, "default_plan", lambda: mim.case_plan(NEW, "high"))
     args = ["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"]
-    assert mim.main(args) == 0
+    assert mim.main(args) == mim.EXIT_RUN_STOPPED
     data = json.loads((tmp_path / "medicao.json").read_text(encoding="utf-8"))
     assert len(data["calls"]) == 2 and Decimal(data["spent_usd"]) > 0
     assert data["stopped"] == "record_error: ValueError"
@@ -444,3 +450,156 @@ def test_veredito_ignora_registro_sem_preco_ou_sem_usage():
     ]  # fmt: skip
     call = {"model": NEW, "label": "elfo", "complexity": "high", "usage": {"output_tokens": 10}}
     assert mim.canary_verdict(call, base, hamming_min=14) == []
+
+
+# --- Opus review round 3: the canary verdict is closed by construction -------------- #
+def _good_call(**over):
+    call = {
+        "model": NEW, "label": "elfo", "complexity": "high", "format": "portrait",
+        "cost_usd": "0.03", "cost_basis": "rate_card", "usage": {"output_tokens": 1000},
+        "canon_min_hamming": 20,
+    }  # fmt: skip
+    return {**call, **over}
+
+
+def _good_report(**over):
+    report = {"stopped": None, "stop_kind": None, "unpriced_calls": 0, "planned_calls": 1}
+    return {**report, **over}
+
+
+def _decide(report=None, calls=None, baseline="default"):
+    report = _good_report() if report is None else report
+    calls = [_good_call()] if calls is None else calls
+    baseline = [_good_call()] if baseline == "default" else baseline
+    extra = mim.canary_decision(report, calls, baseline, hamming_min=14)
+    return mim._canary_exit(extra), extra
+
+
+CANARY_STATES = {
+    "ok": (0, {}),
+    "budget_stop": (3, {"report": {"stopped": "budget: x", "stop_kind": "budget"}, "calls": []}),
+    "provider_error": (
+        3,
+        {"report": {"stopped": "provider_error: X", "stop_kind": "provider_error"}, "calls": []},
+    ),
+    "record_error": (
+        3,
+        {
+            "report": {
+                "stopped": "record_error: X",
+                "stop_kind": "record_error",
+                "unpriced_calls": 1,
+            },
+            "calls": [_good_call(cost_usd=None, cost_basis="unknown")],
+        },
+    ),  # fmt: skip
+    "missing_reference": (
+        3,
+        {
+            "report": {"stopped": "missing_reference: x", "stop_kind": "missing_reference"},
+            "calls": [],
+        },
+    ),  # fmt: skip
+    "baseline_absent": (3, {"baseline": None}),
+    "baseline_not_comparable": (3, {"baseline": [_good_call(label="vrel")]}),
+    "baseline_row_without_price": (3, {"baseline": [_good_call(cost_usd=None)]}),
+    "fewer_calls_than_planned": (3, {"report": {"planned_calls": 2}}),
+    "unpriced_reported": (3, {"report": {"unpriced_calls": 1}}),
+    "unknown_stop_kind": (3, {"report": {"stopped": "weird", "stop_kind": "alien"}}),
+    "stopped_without_kind": (3, {"report": {"stopped": "weird", "stop_kind": None}}),
+    "empty_report": (3, {"report": {}}),
+    "estimated_cost_basis": (
+        1,
+        {
+            "report": {
+                "stopped": "cost_basis 'estimated' is not billable exactly",
+                "stop_kind": "unsafe_cost",
+            },
+            "calls": [_good_call(cost_basis="estimated", cost_usd="1.000")],
+        },
+    ),  # fmt: skip
+    "cost_above_ceiling_in_band": (
+        1,
+        {
+            "report": {"stopped": "image cost 0.30 above 0.25", "stop_kind": "unsafe_cost"},
+            "calls": [_good_call(cost_usd="0.30")],
+        },
+    ),
+    "cost_above_ceiling_unreported": (1, {"calls": [_good_call(cost_usd="0.30")]}),
+    "tokens_out_of_band": (1, {"calls": [_good_call(usage={"output_tokens": 3000})]}),
+    "hamming_below_threshold": (1, {"calls": [_good_call(canon_min_hamming=1)]}),
+}
+
+
+@pytest.mark.parametrize("name", list(CANARY_STATES))
+def test_tabela_de_estados_do_canario(name):
+    expected, spec = CANARY_STATES[name]
+    report = _good_report(**spec.get("report", {})) if "report" in spec else None
+    if name == "empty_report":
+        report = {}
+    rc, extra = _decide(report, spec.get("calls"), spec.get("baseline", "default"))
+    assert rc == expected, extra
+    if rc == mim.EXIT_NOT_EVALUATED:
+        assert extra["evaluated"] is False and extra["not_evaluated_reason"]
+
+
+def test_so_o_caminho_feliz_sai_0():
+    rcs = {name: _decide_state(name) for name in CANARY_STATES}
+    assert [n for n, rc in rcs.items() if rc == 0] == ["ok"]
+
+
+def _decide_state(name):
+    expected, spec = CANARY_STATES[name]
+    report = {} if name == "empty_report" else None
+    if "report" in spec and name != "empty_report":
+        report = _good_report(**spec["report"])
+    return _decide(report, spec.get("calls"), spec.get("baseline", "default"))[0]
+
+
+def test_comparable_exige_preco():
+    base = [_good_call(cost_usd=None), _good_call(cost_usd=None, usage={"output_tokens": 9999})]
+    assert mim._comparable(_good_call(), base) == []
+
+
+def test_canario_estimated_na_cli_nao_sai_0(tmp_path, monkeypatch, no_hash):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(usage={"output_tokens": 1000}))
+    _seed_baseline(tmp_path, monkeypatch)
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_DIVERGED
+
+
+# --- normal mode: the file says, without interpretation, whether the run was complete -- #
+def _run_normal(tmp_path, monkeypatch, plan, generator):
+    monkeypatch.setattr(mim, "_build_generator", lambda: generator)
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "default_plan", lambda: plan)
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: None)
+    args = ["--max-usd", "0.40", "--out-dir", str(tmp_path / "m"), "--confirm-spend"]
+    rc = mim.main(args)
+    return rc, json.loads((tmp_path / "medicao.json").read_text(encoding="utf-8"))
+
+
+def test_modo_normal_completo_sai_0(tmp_path, monkeypatch):
+    rc, data = _run_normal(tmp_path, monkeypatch, [_case(0), _case(1)], Fake())
+    assert rc == 0 and data["complete"] is True and data["planned_calls"] == 2
+
+
+def test_modo_normal_teto_de_orcamento_tem_rc_proprio(tmp_path, monkeypatch):
+    rc, data = _run_normal(tmp_path, monkeypatch, [_case(i) for i in range(20)], Fake())
+    assert rc == mim.EXIT_BUDGET and data["complete"] is False and data["stop_kind"] == "budget"
+
+
+@pytest.mark.parametrize("kind", ["provider", "estimated", "ceiling", "missing", "record"])
+def test_modo_normal_outras_paradas_sao_rc_de_erro(tmp_path, monkeypatch, kind):
+    plan, gen = [_case(0), _case(1)], Fake()
+    if kind == "provider":
+        gen = _Down()
+    elif kind == "estimated":
+        gen = Fake(usage={"input_tokens": 5})
+    elif kind == "ceiling":
+        gen = Fake(out_tokens=9000)
+    elif kind == "missing":
+        plan = [mim.case_plan(NEW, "high")[1]]
+    else:
+        monkeypatch.setattr(mim, "_price", lambda model, usage: 1 / 0)
+    rc, data = _run_normal(tmp_path, monkeypatch, plan, gen)
+    assert rc == mim.EXIT_RUN_STOPPED and data["complete"] is False and data["stop_kind"]
