@@ -1,6 +1,6 @@
 # SPEC-430 — router-fallback-schema-campos-opcionais
 
-> **Status:** `approved` (24/11, pelo coordenador, por delegação do dono de 22/11: "eu autorizo a fazer tudo que vc pode fazer"; correção de defeito, sem decisão de produto)
+> **Status:** `done` (aprovada em 24/11 pelo coordenador, por delegação do dono de 22/11; implementada e revisada em 04/12, revisão Sol `APPROVED_WITH_FOLLOWUPS`; smoke local com modelo real e suíte completa verdes)
 > **Criada:** 2026-11-23 · **Atualizada:** 2026-11-24
 > **Depende de:** nada (SPEC-346 `done` já trata o 400 `tool_use_failed` como falha semântica; esta spec não mexe nisso)
 > **Desbloqueia:** fallback Groq do tier `classify` utilizável quando o DeepSeek cai (achado 2 da SPEC-422, `specs/SPEC-422-latencia-arquivista-sem-llm-fatos-canonicos.md:423-425`)
@@ -226,7 +226,7 @@ Roteiro de §6; anotar o resultado nesta spec (§6 e "Não rodou e por quê") no
 - [x] Nenhum caminho de `evals/protected-paths.txt` no diff
 - [x] Suítes `routing` e `action_contracts` de evals com o mesmo placar antes e depois
 - [x] Smoke §6 itens 1–3 com o critério de R8 e o do item 3
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador)
+- [x] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador): 04/12, `FULL_N=2 full.sh` sobre a `main` `54680551`, 12103 passed, 330 skipped, 1 xfailed, rc 0
 - [x] Guard de FallbackLLM: nenhum `with_structured_output` novo (só schema muda)
 - [x] Saves antigos continuam carregando (nada de save muda; sem teste novo)
 
@@ -281,7 +281,7 @@ Observação fora desta spec: nas rodadas de combate houve `llm.attempt` `invoke
 - **Evals `routing` e `action_contracts` (04/12, coordenador, offline com MockLLM):** `main` e branch com `passed: true`,
   sem `hard_failures`; matriz de rotas idêntica (21 casos: 5 `combat_agent`, 7 `loot`, 3 `npc_actor`, 6 `storyteller`).
 - **Staging:** nenhum item nesta spec. O efeito aparece no próximo smoke de staging em que o DeepSeek falhar.
-- **Suíte completa:** roda no pouso, pelo coordenador.
+- **Revisão Sol (04/12):** `APPROVED_WITH_FOLLOWUPS` em `45bb8e7c` (`handoffs/SPEC-430-sol-review.md`), 3 mutações reprovando. Ficam abertos: P3-1 (laço sobre `$defs` no teste nunca executa) e P3-2 (amostra pequena do smoke; conferir `provider=groq http_status=400` no próximo smoke de staging em que o DeepSeek cair).
 
 ## 7. Riscos & compatibilidade
 
