@@ -137,6 +137,7 @@ Um processo de pytest por vez, no máximo `-n 2` (`bash scripts/dev/pt.sh …`).
 1. Conferir as linhas citadas em §1/§2 no worktree (se a `main` andou, atualizar as citações na spec).
 2. `SPEC382_DUMP=.tmp/spec382-pre bash scripts/dev/pt.sh tests/test_spec382_node_golden.py`: verde, 66 casos.
 3. Script descartável em `.tmp/` que aplica `_ID_VALUE_RE`, `_ID_PREFIX_RE` e a regra R1.3 a todos os `.tmp/spec382-pre/*.txt` e conta casamentos **sem dígito** (os com dígito já viram `<hex>`). Esperado: 0. Diferente de 0 é id determinístico sem dígito: o digest daquele caso mudaria → parar e devolver ao coordenador (D5). Registrar a contagem na spec.
+   - **Medido (executor, 04/12):** 406 dumps (`SPEC382_DUMP`, 66 casos verdes), 0 casamentos de `_ID_VALUE_RE`/`_ID_PREFIX_RE`/R1.3 em qualquer forma (nem com dígito: os dumps já saem mascarados) → 0 sem dígito; D5 não acionada.
 
 ### Etapa 1 — R1
 
@@ -169,6 +170,7 @@ Um processo de pytest por vez, no máximo `-n 2` (`bash scripts/dev/pt.sh …`).
    - `test_rpg_propaga_no_inicio_de_cada_teste`: `logging.getLogger("rpg").propagate is True` e nenhum handler de `_pytest.logging` em `rpg` (falha antes se rodado depois de um dos 11 arquivos no mesmo processo; a prova estável é a Etapa 4.3).
 2. **Implementação:** `tests/logger_isolation.py`; R3.3 e R3.4 em `tests/conftest.py`.
 3. **Verificação:** `bash scripts/dev/pt.sh tests/test_logger_isolation.py tests/test_logging_setup.py`; `bash scripts/dev/pt.sh tests/test_spec382_node_golden.py -n 0 --setup-show -k rusher_off | head -40` mostra `SETUP F _a_restore_rpg_loggers` antes de `SETUP F monkeypatch` (registrar na spec).
+   - **Medido (executor):** `SETUP F _a_restore_rpg_loggers` → `SETUP F monkeypatch` → `_force_request_rls` → … → `_no_real_embeddings`; teardown em ordem inversa (`monkeypatch` desmonta antes do restaurador).
 
 ### Etapa 4 — Escopo completo (um comando por vez)
 
@@ -178,15 +180,15 @@ Um processo de pytest por vez, no máximo `-n 2` (`bash scripts/dev/pt.sh …`).
 4. `bash scripts/dev/pt.sh tests/test_card_sim_v2.py -k imune_a_log`
 5. Vazamento seguido do golden no mesmo processo (a ordem que produzia o 2×): `bash scripts/dev/py.sh -m pytest -n 0 -p no:cacheprovider tests/test_abuse_logging.py tests/test_mechanics_trace.py tests/test_spec382_node_golden.py -q 2>&1 | tail -5` verde.
 6. `bash scripts/dev/py.sh -m ruff check tests/spec382_node_golden.py tests/test_spec382_node_golden.py tests/logger_isolation.py tests/test_logger_isolation.py tests/conftest.py` limpo; `bash scripts/dev/pt.sh tests/test_size_budget.py` verde (nenhum arquivo do escopo passa de 1.000 linhas; `conftest.py` tem 236).
-7. Custo do fixture: `<MEDIR: duração de bash scripts/dev/pt.sh tests/test_logging_setup.py tests/test_log_correlation.py antes (main) e depois (branch)>`; aceito se a diferença for < 5 %.
+7. Custo do fixture: duração de `tests/test_logging_setup.py tests/test_log_correlation.py` (16 testes, `-n 0`, 3 rodadas com cache quente): antes (conftest da `main`) 2,40 s em média, depois (branch) 2,42 s (+1 %); aceito (< 5 %). A primeira rodada fria do "depois" deu 2,84 s por ruído de cache.
 
 ## 5. Critérios de aceite
 
-- [ ] Etapa 0.3 com 0 casamentos sem dígito (ou D5 decidido pelo coordenador)
-- [ ] Testes novos de R1, R2 e R3 verdes; os marcados "falha antes" foram vistos falhando
-- [ ] 66 casos do golden verdes sem `SPEC382_REGEN`; `git diff --exit-code main -- tests/fixtures/spec382_node_golden.json` limpo
-- [ ] Etapa 4 (itens 1-5) verde, um comando por vez; saída do `--setup-show` registrada
-- [ ] `ruff check` limpo nos cinco arquivos
+- [x] Etapa 0.3 com 0 casamentos sem dígito (ou D5 decidido pelo coordenador)
+- [x] Testes novos de R1, R2 e R3 verdes; os marcados "falha antes" foram vistos falhando
+- [x] 66 casos do golden verdes sem `SPEC382_REGEN`; `git diff --exit-code main -- tests/fixtures/spec382_node_golden.json` limpo
+- [x] Etapa 4 (itens 1-5) verde, um comando por vez; saída do `--setup-show` registrada
+- [x] `ruff check` limpo nos cinco arquivos
 - [ ] Revisão Sonnet (`spec-reviewer`, `model: sonnet`) sem bloqueio
 - [ ] Suíte completa (coordenador, `full.sh` no pouso) verde
 - Guard de FallbackLLM / saves antigos: não se aplica (só código de teste).
