@@ -5,17 +5,13 @@
 > tem de ser review, independent-review, eval-authoring ou port-review) e quebraria
 > `tests/test_handoff_names.py`. `SPEC-425-sol-review.md` (Etapa 0) ficou intocado.
 > **Veredito:** `CHANGES_REQUIRED`
-> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`); rodada 3 `07c19518..0df84362` (`b1cf8eba` + `0df84362`); rodada 4 `7e3d930e..9ac8b3c7` (`aef05306` + `9ac8b3c7`)
+> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`); rodada 3 `07c19518..0df84362` (`b1cf8eba` + `0df84362`); rodada 4 `7e3d930e..9ac8b3c7` (`aef05306` + `9ac8b3c7`); rodada 5 `668a4733..af6b5f32` (`6fa79f32`, `af702b3d`, `18071cdd`, `af6b5f32`)
 >
-> Rodada 4: o veredito continua `CHANGES_REQUIRED`. P1-3, P3-6 e P3-7 fecharam, e a decisão do canário
-> agora está fechada por construção para todo estado que chega a ela. Ficam abertos:
->
-> - **P1-4:** três exceções depois da chamada paga matam o processo sem gravar nenhum JSON. São PNG
->   que falha ao gravar, limiar do perfil que levanta e baseline com tipo errado. Dão rc ≠ 0, mas a
->   chamada paga fica sem registro.
-> - **P2-2:** `canon_min_hamming` nulo passa como "dentro da faixa" e o canário sai com rc 0.
->
-> Detalhe em "Rodada 4 (2026-12-04)".
+> Rodada 5: o veredito continua `CHANGES_REQUIRED`. P1-4 e P2-2 fecharam, e dentro de uma rodada valem
+> as duas invariantes (I6 "N pagas, N em disco" e I7 "não medido não passa"). Fica aberto o **P1-5**:
+> uma rodada nova **apaga a medição paga anterior** sem aviso. Reproduzi assim: a 1ª rodada gravou 2
+> chamadas pagas; uma 2ª rodada que caiu em `provider_error` na 1ª chamada (chave errada, por exemplo,
+> e portanto sem gastar nada) deixou `medicao.json` com 0 chamadas. Detalhe em "Rodada 5 (2026-12-04)".
 
 ## Escopo
 
@@ -199,7 +195,114 @@ gravação do JSON.
 | P3-9 | P3 | — | Risco residual que nenhum teste cobre: Ctrl-C ou o processo morto depois de uma chamada paga. Com (a) de P1-4, perde-se no máximo a chamada em curso. | Basta a gravação incremental de P1-4 (a). |
 | P3-10 | P3 | spec, tabela de códigos de saída | A linha "ambos \| 2 \| baseline inválida" vale só para `--canary`. | Trocar "ambos" por "`--canary`" nessa causa. |
 
+## Rodada 5 (2026-12-04)
+
+Revisei só `668a4733..HEAD`: `6fa79f32` e `18071cdd` (script e testes), `af702b3d` e `af6b5f32`
+(spec). Ataquei as duas invariantes, sem seguir a lista do executor.
+
+### Invariante A (I6), dentro de uma rodada: se sustenta
+
+- **Entre a resposta do provider e a 1ª gravação** só rodam a latência, a guarda de `outputs` e
+  `_unpriced_record`. Este último sanitiza o usage dentro de `try` e só lê campos de `Case`, então
+  nada ali levanta de forma realista. Um usage com objeto não serializável (`probe_r5`
+  `weird_usage`) passa: `safe_provider_usage` filtra o campo, o resultado é rc 0 e as 2 chamadas
+  ficam em disco.
+- **A 1ª gravação falha** (`persist_fail`): sai `UNSAVED PAID CALL: {…}` no stderr, só com metadados,
+  usage e `prompt_hash` ausente (sem prompt nem bytes), seguido de `PersistenceError` e rc 5. O
+  gerador foi chamado **uma** vez só, então nenhuma chamada nova acontece depois da falha.
+- **Escrita atômica:** o `.tmp` é escrito inteiro e só então `os.replace` troca o arquivo. Se a
+  escrita do `.tmp` falha, o arquivo bom fica intacto. Um `.tmp` órfão é inofensivo.
+- **`KeyboardInterrupt` no dHash** (`kbint`): fica 1 chamada em disco, com preço, `finished: false`.
+- **`Decimal(record["cost_usd"])`** (`:339`) está fora de `try`, mas só roda depois da gravação do
+  registro bruto. Se levantasse, o disco ficaria com o registro `pending` e o rc seria ≠ 0. O
+  `price_image_event` real não devolve custo nulo.
+- **Teto:** usa `run.spent`. Uma chamada sem preço ou com falha de dHash/PNG vira `record_error` e para
+  a rodada na hora, então não existe "próxima chamada" decidida com um gasto subestimado. Os valores
+  de `MAX_USD_CEILING`, `PER_CALL_CEILING` e a parada `spent + 0,25 > max` não mudaram. Também não há
+  caminho novo de gasto: o gerador só é construído com `--confirm-spend`, depois da validação da
+  baseline.
+- Reexecutei `probe_r2.py`, `probe_r3.py` e `probe_r4.py`. Todos os estados saem com o rc esperado:
+  - `happy_hamming_none` agora sai com rc 3 (P2-2 fechado);
+  - baseline com tipo errado é recusada antes de gastar (rc 2);
+  - `png_write_fails` e `threshold_raises` saem com rc 3, com o JSON gravado (P1-4 fechado).
+
+### Invariante B (I7): se sustenta
+
+- `_unmeasured` exige `cost_usd` decimal finito, `output_tokens` inteiro (bool não conta) e
+  `canon_min_hamming` inteiro.
+- `_comparable` exige `cost_basis == "rate_card"`, custo numérico e tokens inteiros.
+- Os `or {}` e os `.get` que sobraram só levam a "não medido" (rc 3), nunca a um default que satisfaça
+  a condição.
+- `report.get("unpriced_calls") != 0` trata a chave ausente como motivo.
+- `_decide_canary` transforma qualquer exceção em `decision_error`, com rc 3.
+- Único default silencioso que encontrei: `_hamming_threshold` usa `.get(…, 10)` se o perfil perder a
+  chave. É o mesmo default da produção (`dynamic_art_jobs.py:235`) e hoje o valor é 14. Ver P3-12.
+
+### Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-5 | P1 | `scripts/art/measure_image_model.py:634-644` (`target` fixo) e `:405-406` (a gravação final roda mesmo com 0 chamadas) | **Uma rodada nova sobrescreve a medição paga anterior sem aviso.** `medicao.json` e `canario.json` têm caminho fixo e ainda não estão versionados. No `probe_r5` caso `overwrite`, a 1ª rodada saiu com rc 0 e 2 chamadas pagas. A 2ª rodada caiu em `provider_error` na 1ª chamada (é o que acontece com uma chave errada) e, sem gastar nada, deixou `medicao.json` com **0 chamadas**: as 2 pagas sumiram. O mesmo vale para uma 2ª rodada que pare no teto. Em `--out-dir`, os PNG também saem com o mesmo nome (`00_portrait_elfo_<model>.png`) e são sobrescritos. Além disso, a baseline que o canário lê é justamente esse arquivo. | Recusar (`parser.error`, antes de construir o gerador) quando o alvo já existe, a menos que se passe `--overwrite`. Melhor ainda: na 1ª gravação, renomear o anterior para `medicao.<UTC AAAAMMDDTHHMMSS>.json` e deixar no lugar só o mais recente. Teste: duas rodadas seguidas, a 2ª com `provider_error`, e as 2 chamadas da 1ª continuam em disco. Para os PNG, recusar `--out-dir` não vazio ou prefixar com um id da rodada. |
+| P3-11 | P3 | `:332-336` | Quando o preço falha, o PNG daquela chamada paga **não** é gravado: `_finish_call` retorna antes do passo do PNG (`probe_r2` `record`: 0 PNG). O registro fica, mas a imagem paga se perde, e a Etapa 1 precisa das imagens para a rubrica. | Gravar o PNG em `try` próprio também no ramo em que o preço falha (ou antes do preço). A spec já diz que o PNG é independente. |
+| P3-12 | P3 | `:164-167` | `_hamming_threshold` cai para 10 sem aviso se o perfil perder `canon_similarity_min_hamming`. | No canário, chave ausente deveria dar `decision_error` (rc 3). Pode ir junto ou depois. |
+| P3-13 | P3 | spec, "Ordem de persistência" | A spec diz "dHash → grava → PNG", mas o código só grava depois do dHash quando ele falha (`_note_error`). No caminho feliz, a gravação seguinte vem depois do PNG. A diferença só importa se o processo morrer entre o dHash e o PNG, e nesse caso perde-se o hamming, não o preço. | Ajustar o texto ou gravar depois do dHash. |
+
+O risco residual que os testes não cobrem, além do P1-5, é pequeno: um processo morto entre a
+resposta do provider e a 1ª gravação (janela de microssegundos) e uma falha de disco que também
+impeça o stderr.
+
 ## Evidência verificada
+
+### Rodada 5
+
+`bash scripts/dev/red_green.sh 425` no worktree, em 04/12, sobre `af6b5f32`: **red_green: 37/38 OK**.
+O único verde-verde continua sendo `test_falha_no_primeiro_retrato_nao_dispara_dependentes` (guarda de
+regressão de P3-4). Os testes novos desta rodada saíram vermelho na `main` e verde na branch:
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_image_model_measure.py::test_baseline_com_tipo_errado_recusa_antes_de_gastar | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_hamming_threshold_que_levanta_grava_canario_e_sai_3 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_falha_ao_gravar_o_json_imprime_a_chamada_e_para | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_falha_ao_gravar_png_nao_perde_o_registro_no_modo_normal | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_falha_no_primeiro_retrato_nao_dispara_dependentes | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_image_model_measure.py::test_processo_morto_apos_a_segunda_chamada_deixa_as_duas_em_disco | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_propriedade_n_chamadas_pagas_n_registros_em_disco | vermelho | verde | OK |
+
+Os outros 31 testes da tabela de 38 são os das rodadas 1 a 4, todos vermelho→verde.
+
+**Prova independente do vermelho.** Rodei os testes da branch contra o script de `668a4733`, a versão
+da rodada 4, injetado pelo plugin `scratchpad/plug/oldmim.py`. Ficaram vermelhos:
+
+- os 14 casos de `test_propriedade_n_chamadas_pagas_n_registros_em_disco` (7 pontos de falha × N ∈ {1, 2});
+- `processo_morto_apos_a_segunda_chamada`;
+- `falha_ao_gravar_o_json`;
+- `canario_hamming_threshold_que_levanta`;
+- `baseline_com_tipo_errado`;
+- os estados `hamming_null`, `hamming_absent` e `hamming_wrong_type` da tabela.
+
+**Probes com gerador falso** (`_PROJECT_OUT` em tmp, nenhum `--confirm-spend` real):
+
+- `probe_r2.py`: budget, provider e record saem com rc 3.
+- `probe_r3.py`:
+  - budget, provider, record e `baseline_only_unpriced` saem com rc 3;
+  - `basis_not_rate_card` sai com rc 1;
+  - `normal_stop` sai com rc 5.
+- `probe_r4.py`:
+  - o caminho feliz sai com rc 0;
+  - hamming nulo, outra variante, linha `estimated`, PNG que falha e limiar que levanta saem com rc 3;
+  - tokens e custo de tipo errado são recusados antes de gastar (`SystemExit` 2).
+- `probe_r5.py`:
+  - `overwrite`: a 1ª rodada sai com rc 0 e 2 chamadas; a 2ª, com `provider_error`, sai com rc 5 e
+    **0 chamadas em disco** (P1-5);
+  - `kbint`: 1 chamada em disco, `finished: false`;
+  - `weird_usage`: rc 0, 2 chamadas;
+  - `persist_fail`: `UNSAVED PAID CALL` no stderr, rc 5, 1 chamada ao gerador.
+
+Testes focados, processo único (`pt.sh` com `test_image_model_measure`, `test_dynamic_art_brief`,
+`test_openai_images` e `test_image_pricing`): **173 passed** (rc=0). `ruff check` limpo. O arquivo
+tem 673 linhas, abaixo do teto de 1000. As funções novas têm todas menos de 60 linhas
+(`canary_decision` tem cerca de 48, `_finish_call` cerca de 30 e `measure` cerca de 54).
 
 ### Rodada 4
 
@@ -387,7 +490,10 @@ tests/test_dynamic_art_brief.py tests/test_openai_images.py tests/test_image_pri
 
 ## Pendências
 
-- Rodada 4, bloqueia: P1-4, com gravação incremental do relatório depois de cada chamada paga,
+- Rodada 5, bloqueia: P1-5. Uma rodada nova não pode apagar a medição paga anterior: recusar sem
+  `--overwrite` ou renomear o arquivo anterior com timestamp, e o mesmo para os PNG em `--out-dir`.
+  P3-11 a P3-13 podem ir junto ou depois.
+- (histórico) Rodada 4, bloqueava (fechados na rodada 5): P1-4, com gravação incremental do relatório depois de cada chamada paga,
   `write_bytes` dentro do `try`, decisão do canário protegida e validação de tipos da baseline antes
   do gasto. Também bloqueia o P2-2 (hamming nulo leva a rc 3). P3-8, P3-9 e P3-10 podem ir junto.
 - (histórico) Rodada 3, bloqueava: P1-3 (fechado na rodada 4). Qualquer `stopped` de `_stop_reason` numa rodada de canário vira
@@ -429,5 +535,13 @@ probe_r4.py → happy rc 0; hamming null rc 0 (P2-2); TypeError/OSError/KeyError
 pytest -p oldmim (script de 7e3d930e + testes da branch) → 30 vermelhos
 bash scripts/dev/red_green.sh 425 → red_green: 26/27 OK
 bash scripts/dev/pt.sh <4 arquivos> → 134 passed
+ruff check (script + teste) → All checks passed
+# rodada 5
+git diff 668a4733..HEAD --stat → 3 arquivos, +470 −76
+probe_r2/r3/r4.py → todos os estados com o rc esperado (hamming nulo rc 3; tipos errados rc 2; PNG/limiar rc 3 com JSON)
+probe_r5.py → overwrite: 2 chamadas pagas → 0 em disco após rodada com provider_error (P1-5); kbint 1 em disco; persist_fail UNSAVED + rc 5 + 1 chamada
+pytest -p oldmim (script de 668a4733 + testes da branch) → testes de I6/I7 vermelhos
+bash scripts/dev/red_green.sh 425 → red_green: 37/38 OK
+bash scripts/dev/pt.sh <4 arquivos> → 173 passed
 ruff check (script + teste) → All checks passed
 ```
