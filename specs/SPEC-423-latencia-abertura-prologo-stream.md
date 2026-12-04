@@ -46,11 +46,11 @@ cada uma com flag própria e `off` byte a byte igual ao HEAD.
 
 | # | Etapa | Onde | Custo |
 |---|---|---|---|
-| P1 | cota diária `llm_aux` (DB) | `routes/art.py:48` | `<MEDIR: Etapa 0, campo budget_ms do log prologue.timing (6 aberturas no staging)>` |
+| P1 | cota diária `llm_aux` (DB) | `routes/art.py:48` | **62 ms** (37–129 ms; 6 aberturas no staging, 04/12) |
 | P2 | menu de tramas (dados locais) | `services/prologue.py:441-449` | CPU, desprezível (sem medir) |
-| P3 | **1 consulta RAG pública (embedding externo)** | `services/opening_threads.py:371-391`, chamada em `prologue.py:465` | `<MEDIR: Etapa 0, campo rag_ms do log prologue.timing>`; no pior caso é o timeout de embedding de 30 s ×2 (`rag.py:474-475`, achado 2 da L0) |
-| P4 | sorteio da semente do NPC pessoal (até `MAX_REROLLS+1` consultas `signature_taken` ao pool) | `prologue.py:401-421,456` | `<MEDIR: Etapa 0, campo seed_ms do log prologue.timing>` |
-| P5 | **SMART estruturado `StartScenario`** (DeepSeek primário, `llm_setup.py:391-396`) | `prologue.py:518` | domina a espera: o restante de 8,5–11,3 s. TTFT: `<MEDIR: Etapa 0, ttft_shadow_ms do log prologue.stream_shadow com RPG_PROLOGUE_STREAM=shadow>` |
+| P3 | **1 consulta RAG pública (embedding externo)** | `services/opening_threads.py:371-391`, chamada em `prologue.py:465` | **347 ms** (303–987 ms; 04/12); no pior caso é o timeout de embedding de 30 s ×2 (`rag.py:474-475`, achado 2 da L0) |
+| P4 | sorteio da semente do NPC pessoal (até `MAX_REROLLS+1` consultas `signature_taken` ao pool) | `prologue.py:401-421,456` | **29 ms** (16–95 ms; 04/12) |
+| P5 | **SMART estruturado `StartScenario`** (DeepSeek primário, `llm_setup.py:391-396`) | `prologue.py:518` | domina a espera: o restante de 8,5–11,3 s. TTFT: **0,99 s** (0,81–1,10 s; 6 chamadas à rota de stream em `shadow`, 04/12, `would_replace` falso nas 6; `llm_ms` total 6,3 s) |
 | P6 | `_normalize` + guard de vazamento + assinatura do token | `prologue.py:251-311,562-568` | CPU |
 
 `prologue` é o **1º campo** de `StartScenario` (`prologue.py:62`). O texto que o jogador lê sai primeiro no
@@ -68,9 +68,9 @@ mudar o tempo total. Estimativa (não medida): 1º trecho ≈ TTFT + 1ª frase. 
 | N4 | cenário: `thread_menu` (de novo, **sem** RAG), `revalidate_scenario`, `verified_seed` (HMAC + sorteio), `scenario_to_state_seed` | `routes/turn.py:253-286` | CPU/dados |
 | N5 | grafo: `action_guard → turn_prepare → [campaign_manager] → dm_router → dispatch → storyteller [→ combat_agent → loot] → enrich → archivist → turn_finalizer` | `main.py:69-169` | ver abaixo |
 | N5a | `campaign_manager` **SMART** só sem cenário (`campaign_plan` vazio) | `main.py:103-111`, `agents/campaign_manager.py:430-433` | o fluxo clássico paga 1 SMART. Com cenário, o plano já vem semeado (`routes/turn.py:282`) |
-| N5b | `dm_router`: no clássico, "Descreva o cenário…" (`routes/turn.py:211-213`) casa `descrev` (`services/interlocutor.py:191,505-506`) e não chama LLM. Com cenário, a mensagem vira "Comece minha história. Cena de abertura: …" (`prologue.py:805`), que **não** casa os atalhos (`agents/router.py:480-489`) e provavelmente paga 1 **CLASSIFY** | | `<MEDIR: Etapa 0, contagem de tentativas tier=classify no log new_game.timing>` |
+| N5b | `dm_router`: no clássico, "Descreva o cenário…" (`routes/turn.py:211-213`) casa `descrev` (`services/interlocutor.py:191,505-506`) e não chama LLM. Com cenário, a mensagem vira "Comece minha história. Cena de abertura: …" (`prologue.py:805`), que **não** casa os atalhos (`agents/router.py:480-489`) e provavelmente paga 1 **CLASSIFY** | | **1 `classify` em 6 de 6 aberturas** (1,0–1,2 s cada; 04/12): confirmado |
 | N5c | `storyteller`: contexto/RAG + **FAST estruturado** (`StoryUpdate`) | `agents/storyteller.py` | 1ª narração. No turno: 2,1 s até a 1ª palavra + ~470 car/s (L0 linha 40) |
-| N5d | `enrich` + `archivist` (LLM só com `archive_due`) | `main.py:167-168` | `<MEDIR: Etapa 0, tentativas tier=smart/fast depois do storyteller no log new_game.timing>` |
+| N5d | `enrich` + `archivist` (LLM só com `archive_due`) | `main.py:167-168` | em 6 aberturas (04/12): um `fast` a mais em 5 de 6 (4,3–5,8 s) e um `smart` a mais em 3 de 6 (2,8–3,5 s) |
 | N6 | `mark_checkpoint`, visual, `format_response`, `record_history` | `routes/turn.py:292-305` | CPU |
 | N7 | **`commit_create`**: 1 transação com `games` + efeitos/memória + eventos + checkpoint + recibo | `routes/turn.py:310-317`, `infrastructure/postgres_turns.py:454-533` | DB. Medido no turno: 0,25 s (0,8–1,3 s no início de combate) |
 | N8 | `submit_personal_npc` (escritas no pool; o juiz CLASSIFY roda no job, `services/shared_pool.py:470`) | `routes/turn.py:330-339`, `prologue.py:647-691` | DB |
@@ -465,7 +465,7 @@ Confirmar com `bash scripts/dev/py.sh scripts/dev/size_budget.py` em cada pouso 
 
 ## 5. Critérios de aceite
 
-- [ ] Etapa 0 pousada e marcadores de medição da §2.1 trocados por valores do staging antes da B2.
+- [ ] Etapa 0 pousada e marcadores de medição da §2.1 trocados por valores do staging antes da B2. (Marcadores trocados em 04/12; falta o pouso.)
 - [ ] I1–I10 com os testes nomeados verdes (escopo pelo executor, suíte completa 1× pelo coordenador em cada pouso).
 - [ ] Evidência: `test_prologue_stream_first_chunk_before_llm_returns` e `test_opening_stream_narrative_before_commit` falham no HEAD e passam na branch.
 - [ ] B1: goldens de equivalência iguais; testes de stream existentes sem edição; `routes/turn.py` menor.
@@ -483,7 +483,7 @@ Confirmar com `bash scripts/dev/py.sh scripts/dev/size_budget.py` em cada pouso 
 
 Staging, DeepSeek, preset atual. Teto de **US$ 0,40** para o §6 inteiro: ~30 aberturas, que é orçamento e
 não medição. O custo por abertura sai da Etapa 0:
-`<MEDIR: Etapa 0, soma de usage por operação new_game + prologue no log new_game.timing/prologue.timing>`.
+**US$ 0,0078 por abertura** (04/12, `app.usage_events` do staging, 6 aberturas: prólogo ≈ US$ 0,0022, com ~2.900 tokens de entrada e ~1.200 de saída; criação da partida ≈ US$ 0,0055; os logs `*.timing` não trazem `usage`, a soma veio da tabela).
 O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
 `docs/auditorias/latencia-l0-2026-11-13/l0_measure.py:137-162` e mede, por abertura: `prologue_first_chunk_ms`,
 `prologue_scenario_ms`, `new_first_chunk_ms`, `new_state_ms`, `replace` e `games_before/after`.
@@ -509,8 +509,11 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
 - `test_commit_create_same_operation_once` (`infra_local`): precisa de Postgres. Pelo D-36 não se instala
   Postgres local; o teste roda onde houver `RPG_TEST_DATABASE_URL`. Até lá, o I1 local se apoia no
   coordenador falso com cerca e no §6.5.
-- Decomposição real da §2.1: os campos a medir dependem da instrumentação da Etapa 0 (hoje não existe
-  log por etapa na abertura; `provider.attempt` só registra falha acima de debug, `observability/telemetry.py:169`).
+- **Decomposição real da §2.1 (Etapa 0): medida em 04/12** com a branch `1ce70c34` publicada no staging e
+  `RPG_PROLOGUE_STREAM=shadow` (12 prólogos, 6 criações de partida; `docs/auditorias/latencia-staging-2026-12-04.md`
+  na `main`). Prólogo no servidor: mediana 7,3 s (LLM 6,3 s); 1ª palavra em `shadow`: 0,99 s; criação da partida:
+  mediana 15,8 s. Depois da medição o staging voltou ao HEAD da `main` e a variável foi removida.
+- **Fase A com `on` no staging e fases B1/B2:** não rodaram.
 
 ## 7. Riscos & compatibilidade
 
