@@ -125,6 +125,9 @@ A troca precisa ser reversível até 10/02/2027 e não pode atrapalhar a renova�
 - **I6 (script de medição, invariante A)** — Toda chamada paga está em disco antes que qualquer outra coisa possa falhar: `measure`
   grava o JSON completo (escrita atômica, temp + `os.replace`) logo depois de cada resposta do provider; para qualquer ponto de falha
   depois de N chamadas pagas, o arquivo tem N registros.
+  Preço e dHash são passos separados (falha só no dHash mantém `cost_usd`/`cost_basis` e soma em `spent_usd`; o registro leva
+  `record_error: hamming:<Tipo>` e `canon_min_hamming: null`). Se a própria gravação do JSON falha (disco cheio, permissão), o script
+  imprime `UNSAVED PAID CALL: {registro}` no stderr (sem prompt nem bytes), propaga e não faz nenhuma chamada nova (rc 5).
 - **I7 (script de medição, invariante B)** — Condição não medida não conta como satisfeita: toda grandeza que o veredito do canário compara
   (`cost_usd`, `output_tokens`, `canon_min_hamming`) tem de estar presente e do tipo certo; senão é "não avaliado" (rc 3).
 
@@ -251,8 +254,8 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
   `record_error`, `missing_reference`, `unsafe_cost` ou nulo), `unpriced_calls`, `spent_upper_bound_usd`. Quem ler `medicao.json` na Etapa 2
   confere `complete` sem interpretar o resto.
 - **Ordem de persistência por chamada (rodada 4, I6):** chamar o gerador → registro bruto (`model`, `label`, `latency_ms`, `usage`
-  sanitizado, `cost_usd: null`, `record_error: "pending"`) → grava `medicao.json`/`canario.json` → preço e dHash (`_record`; falha vira
-  `record_error` e o registro bruto fica) → grava de novo → PNG (falha vira `record_error`, o registro com preço fica) → para por custo
+  sanitizado, `cost_usd: null`, `record_error: "pending"`) → grava `medicao.json`/`canario.json` → preço (`_record`; falha vira
+  `record_error` e o registro bruto fica) → grava → dHash (falha vira `record_error: hamming:<Tipo>`, o preço fica) → grava → PNG (falha vira `record_error`, o registro com preço fica) → para por custo
   inexato/acima do teto se for o caso. O relatório ganha `finished` (falso enquanto a rodada está em andamento ou se o processo morreu).
   `KeyboardInterrupt` depois da resposta do provider deixa a chamada no arquivo. No `--canary`, a decisão roda em `try`: exceção vira
   `decision_error` (não avaliado, rc 3) e `canario.json` sai mesmo assim. Tipos da baseline são validados antes de gastar.
