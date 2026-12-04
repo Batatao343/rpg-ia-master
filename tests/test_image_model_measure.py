@@ -953,3 +953,100 @@ def test_relatorio_registra_o_limiar_usado(tmp_path, monkeypatch, hash_ok):
     _seed_baseline(tmp_path, monkeypatch)
     assert mim.main(_canary_args(tmp_path)) == 0
     assert isinstance(_disk(tmp_path / "canario.json")["hamming_threshold"], int)
+
+
+# --- Opus review round 6: one process at a time per --out-dir (and per report target) ----- #
+def _locks(tmp_path):
+    return sorted(str(p) for p in tmp_path.rglob("*.lock"))
+
+
+def test_rodada_simultanea_e_recusada_e_nao_destroi_a_primeira(tmp_path, monkeypatch, capsys):
+    built, outcome = [], {}
+
+    class Reentrant(Seq):
+        def generate(self, request):
+            if not outcome:  # B starts while A is mid-round
+                monkeypatch.setattr(mim, "_build_generator", lambda: built.append("B") or Seq())
+                with pytest.raises(SystemExit) as exc:
+                    mim.main(
+                        ["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"]
+                    )
+                outcome["rc"] = exc.value.code
+            return super().generate(request)
+
+    gen = Reentrant()
+    monkeypatch.setattr(mim, "_build_generator", lambda: built.append("A") or gen)
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "default_plan", lambda: [_case(0), _case(1)])
+    monkeypatch.setattr(mim, "_canon_hamming", lambda o, c: 20)
+    assert mim.main(["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"]) == 0
+    assert outcome["rc"] == 2 and built == ["A"]
+    assert len(_disk(tmp_path / "medicao.json")["calls"]) == 2 and _archived(tmp_path) == []
+    assert "held by" in capsys.readouterr().err and _locks(tmp_path) == []
+
+
+@pytest.mark.parametrize("how", ["ok", "provider_error", "interrupt"])
+def test_lock_e_liberado_depois_da_rodada(tmp_path, monkeypatch, how):
+    class Interrupt(Fake):
+        def generate(self, request):
+            raise KeyboardInterrupt
+
+    gen = {"ok": Seq(), "provider_error": _Down(), "interrupt": Interrupt()}[how]
+    if how == "interrupt":
+        with pytest.raises(KeyboardInterrupt):
+            _round(tmp_path, monkeypatch, gen)
+    else:
+        _round(tmp_path, monkeypatch, gen)
+    assert _locks(tmp_path) == []
+
+
+@pytest.mark.parametrize("where", ["out_dir", "target"])
+def test_lock_preexistente_recusa_sem_gastar_nem_arquivar(tmp_path, monkeypatch, capsys, where):
+    (tmp_path / "medicao.json").write_text(json.dumps({"calls": []}), encoding="utf-8")
+    lock = (
+        (tmp_path / "m" / "measure.lock") if where == "out_dir" else tmp_path / "medicao.json.lock"
+    )
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(json.dumps({"pid": 4242, "host": "h", "utc": "20261204T000000Z"}))
+    monkeypatch.setattr(mim, "_build_generator", lambda: pytest.fail("generator built"))
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "default_plan", lambda: [_case(0)])
+    with pytest.raises(SystemExit) as exc:
+        mim.main(["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"])
+    assert exc.value.code == 2 and _archived(tmp_path) == [] and lock.exists()
+    err = capsys.readouterr().err
+    assert "4242" in err and "remove" in err.lower()
+
+
+def test_modo_plano_nao_cria_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    assert mim.main(["--max-usd", "1", "--out-dir", str(tmp_path / "m")]) == 0
+    assert _locks(tmp_path) == [] and not (tmp_path / "m").exists()
+
+
+def test_tmp_orfao_e_arquivado_nunca_apagado(tmp_path, monkeypatch):
+    (tmp_path / "medicao.json.tmp").write_text("old", encoding="utf-8")
+    (tmp_path / "medicao.json.999.tmp").write_text("dead", encoding="utf-8")
+    assert _round(tmp_path, monkeypatch, Seq()) == 0
+    orphans = sorted(tmp_path.glob("medicao.*.orphan*.json"))
+    assert len(orphans) == 2
+    assert {o.read_text(encoding="utf-8") for o in orphans} == {"old", "dead"}
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_tmp_tem_nome_unico_por_processo(tmp_path, monkeypatch):
+    seen = []
+    real = mim.os.replace
+    monkeypatch.setattr(mim.os, "getpid", lambda: 4242)
+    monkeypatch.setattr(mim.os, "replace", lambda a, b: (seen.append(str(a)), real(a, b))[1])
+    mim._atomic_write_json(tmp_path / "x.json", {})
+    assert seen and "4242" in seen[0]
+
+
+def test_erro_generico_na_decisao_nao_vira_limiar_ausente(tmp_path, monkeypatch, hash_ok):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    _seed_baseline(tmp_path, monkeypatch)
+    monkeypatch.setattr(mim, "canary_decision", lambda *a, **k: {}["x"])
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_NOT_EVALUATED
+    reason = _disk(tmp_path / "canario.json")["not_evaluated_reason"]
+    assert reason == "decision_error: KeyError" and "threshold" not in reason

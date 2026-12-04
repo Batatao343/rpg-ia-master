@@ -11,12 +11,15 @@ repo); o JSON guarda ``prompt_hash``, nunca o prompt.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
+import platform
 import statistics
 import sys
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -255,7 +258,7 @@ def _write_png(path: Path, payload: bytes) -> None:
 def _atomic_write_json(target: Path, data: dict) -> None:
     """Temp file + ``os.replace``: a reader (or a dead process) never sees half a file."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(target.name + ".tmp")
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
     os.replace(tmp, target)
 
@@ -624,6 +627,55 @@ def _archive_existing(target: Path, stamp: str) -> Path | None:
     return archive
 
 
+def _archive_orphans(target: Path, stamp: str) -> None:
+    """A ``.tmp`` left by a dead round is set aside (``<name>.<UTC>.orphan.json``), never lost."""
+    for tmp in sorted(target.parent.glob(f"{target.name}.*tmp")):
+        archive = _free_path(target.with_name(f"{target.stem}.{stamp}.orphan.json"))
+        try:
+            os.rename(tmp, archive)
+        except OSError as exc:
+            raise ArchiveError(f"cannot archive {tmp.name} ({type(exc).__name__})") from exc
+
+
+class LockError(RuntimeError):
+    """Another round holds the lock (or a dead one left it); refused before any spend."""
+
+
+def _acquire(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        try:
+            who = path.read_text(encoding="utf-8").strip() or "unknown holder"
+        except OSError:
+            who = "unknown holder"
+        raise LockError(
+            f"{path} is held by {who}. If that process is dead, remove the file by hand "
+            f"(delete {path}); the script never steals a lock on its own"
+        ) from None
+    try:
+        info = {"pid": os.getpid(), "host": platform.node(), "utc": _utc_stamp()}
+        os.write(fd, json.dumps(info).encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
+def _locked(*paths: Path) -> Iterator[None]:
+    """Exclusive locks (``O_EXCL``), released in ``finally`` (also on KeyboardInterrupt)."""
+    held: list[Path] = []
+    try:
+        for path in paths:
+            _acquire(path)
+            held.append(path)
+        yield
+    finally:
+        for path in held:
+            with contextlib.suppress(OSError):
+                path.unlink()
+
+
 def _inside_repo(path: Path) -> bool:
     return path.resolve().is_relative_to(ROOT)
 
@@ -661,15 +713,27 @@ def main(argv: list[str] | None = None) -> int:
                 f"  {case.model} {case.label} {case.fmt} complexity={case.complexity} refs={sent}"
             )
         return 0
+    target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
+    locks = (args.out_dir / "measure.lock", target.with_name(target.name + ".lock"))
+    try:  # one process at a time per --out-dir and per report target: before anything else
+        with _locked(*locks):
+            return _run_confirmed(parser, args, plan, target)
+    except LockError as exc:
+        parser.error(str(exc))
+
+
+def _run_confirmed(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, plan: list[Case], target: Path
+) -> int:
     baseline = None
     if args.canary:  # validated BEFORE the paid call: a bad baseline refuses the run
         try:
             baseline = _load_baseline()
         except ValueError as exc:
             parser.error(str(exc))
-    target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
     stamp = _utc_stamp()
     try:  # before the generator exists: nothing is spent if the old report cannot be kept
+        _archive_orphans(target, stamp)
         _archive_existing(target, stamp)
     except ArchiveError as exc:
         parser.error(str(exc))
@@ -698,6 +762,10 @@ def main(argv: list[str] | None = None) -> int:
     return EXIT_BUDGET if report["stop_kind"] == "budget" else EXIT_RUN_STOPPED
 
 
+class _ThresholdMissing(Exception):
+    """The art profile has no ``canon_similarity_min_hamming``."""
+
+
 def _threshold_field() -> dict:
     try:
         return {"hamming_threshold": _hamming_threshold()}
@@ -711,10 +779,11 @@ def _decide_canary(report: dict, calls: list[dict], baseline: list[dict] | None)
     try:
         threshold = _hamming_threshold()
         if threshold is None:
-            raise LookupError("hamming threshold missing")
+            raise _ThresholdMissing("hamming threshold missing")
         extra = canary_decision(report, calls, baseline, hamming_min=threshold)
     except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as decision_error (type only)
-        why = str(exc) if isinstance(exc, LookupError) else f"decision_error: {type(exc).__name__}"
+        missing = isinstance(exc, _ThresholdMissing)
+        why = str(exc) if missing else f"decision_error: {type(exc).__name__}"
         extra = {
             "baseline": baseline is not None,
             "evaluated": False,
