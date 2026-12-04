@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import statistics
+import sys
 import time
 from dataclasses import dataclass
 from decimal import Decimal
@@ -194,7 +195,7 @@ def _record(case: Case, generated: Any, latency_ms: int, refs: int) -> dict:
         "usage": safe_provider_usage(generated.usage, image_generated=True),
         "cost_usd": cost,
         "cost_basis": basis,
-        "canon_min_hamming": _canon_hamming(generated.payload, case),
+        "canon_min_hamming": None,  # filled by its own step (a dHash failure keeps the price)
         "prompt_hash": hashlib.sha256(case.prompt.encode()).hexdigest()[:16],
     }
 
@@ -256,6 +257,10 @@ def _atomic_write_json(target: Path, data: dict) -> None:
     os.replace(tmp, target)
 
 
+class PersistenceError(RuntimeError):
+    """The report could not be written; the round stops (no new paid call)."""
+
+
 class _Run:
     """State of a measurement round. INVARIANT A: ``persist`` runs right after every paid call,
     before PNG, price or hash, so no later failure (or a dead process) can lose a paid call."""
@@ -285,8 +290,15 @@ class _Run:
         }
 
     def persist(self) -> None:
-        if self.target is not None:
+        if self.target is None:
+            return
+        try:
             _atomic_write_json(self.target, {**self.snapshot(), "calls": self.calls})
+        except Exception as exc:  # noqa: BLE001  # silent-ok: plan B below, then it propagates
+            if self.calls:  # last resort: the paid call survives in the terminal log
+                line = json.dumps(self.calls[-1], default=str)
+                print(f"UNSAVED PAID CALL: {line}", file=sys.stderr)
+            raise PersistenceError(type(exc).__name__) from exc
 
 
 def _reference_payloads(
@@ -302,35 +314,43 @@ def _reference_payloads(
     return (*refs[:pos], portrait, *refs[pos:])
 
 
+def _note_error(run: _Run, record: dict, label: str, exc: Exception) -> None:
+    record["record_error"] = f"{label}{type(exc).__name__}"
+    if not run.stopped:
+        run.stop("record_error", f"record_error: {record['record_error']}")
+    run.persist()
+
+
 def _finish_call(
     run: _Run, case: Case, index: int, generated: Any, latency_ms: int, refs: int, out_dir: Path
 ) -> None:
-    """After the paid answer: raw record -> persist -> price/hash -> persist -> PNG -> persist."""
+    """After the paid answer, one persisted step at a time, each in its own ``try``:
+    raw record -> price -> dHash -> PNG. A later failure never loses an earlier step."""
     run.calls.append(_unpriced_record(case, generated, latency_ms, refs, None))
     run.unpriced += 1
     run.persist()  # the paid call is on disk before anything below can fail
     try:
         record = _record(case, generated, latency_ms, refs)
     except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
-        run.calls[-1]["record_error"] = type(exc).__name__
-        run.stop("record_error", f"record_error: {type(exc).__name__}")
-        run.persist()
+        _note_error(run, run.calls[-1], "", exc)
         return
     run.calls[-1] = record
     run.unpriced -= 1
     run.spent += Decimal(record["cost_usd"])
     run.persist()
     try:
+        record["canon_min_hamming"] = _canon_hamming(generated.payload, case)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
+        _note_error(run, record, "hamming:", exc)
+    try:
         name = f"{index:02d}_{case.fmt}_{case.label or 'x'}_{case.model}.png"
         _write_png(out_dir / name, generated.payload)
     except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
-        record["record_error"] = type(exc).__name__
-        run.stop("record_error", f"record_error: {type(exc).__name__}")
-        run.persist()
-        return
+        _note_error(run, record, "png:", exc)
     reason = _stop_reason(record)
-    if reason:
+    if reason and not run.stopped:
         run.stop("unsafe_cost", reason)
+    run.persist()
 
 
 def measure(
@@ -613,14 +633,18 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
     target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
     report: dict = {}
-    calls = measure(
-        plan,
-        _build_generator(),
-        max_usd=args.max_usd,
-        out_dir=args.out_dir,
-        report=report,
-        target=target,  # already persisted after every paid call; rewritten below with the verdict
-    )
+    try:
+        calls = measure(
+            plan,
+            _build_generator(),
+            max_usd=args.max_usd,
+            out_dir=args.out_dir,
+            report=report,
+            target=target,  # persisted after every paid call; rewritten below with the verdict
+        )
+    except PersistenceError as exc:
+        print(f"report could not be written ({exc}); the round stopped", file=sys.stderr)
+        return EXIT_RUN_STOPPED
     extra = _decide_canary(report, calls, baseline) if args.canary else {}
     _atomic_write_json(target, {**report, **extra, "calls": calls})
     print(f"{len(calls)} calls, spent {report['spent_usd']} USD, stopped: {report['stopped']}")

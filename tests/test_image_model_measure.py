@@ -778,3 +778,49 @@ def test_baseline_com_tipo_errado_recusa_antes_de_gastar(tmp_path, monkeypatch, 
     with pytest.raises(SystemExit) as exc:
         mim.main(_canary_args(tmp_path))
     assert exc.value.code == 2
+
+
+# --- invariant A, the two loose ends: dHash apart from price; persistence failure ------ #
+def test_falha_so_no_dhash_nao_perde_o_preco(tmp_path, monkeypatch):
+    monkeypatch.setattr(mim, "_canon_hamming", lambda o, c: 1 / 0)
+    target = tmp_path / "medicao.json"
+    mim.measure(_plan3(), Seq(), max_usd=Decimal("2"), out_dir=tmp_path / "o", target=target)
+    data = _disk(target)
+    call = data["calls"][0]
+    assert Decimal(call["cost_usd"]) > 0 and call["cost_basis"] == "rate_card"
+    assert call["canon_min_hamming"] is None and call["record_error"] == "hamming:ZeroDivisionError"
+    assert Decimal(data["spent_usd"]) == Decimal(call["cost_usd"])
+    assert data["unpriced_calls"] == 0 and data["stop_kind"] == "record_error"
+    assert len(data["calls"]) == 1  # the run stopped, nothing else was paid
+
+
+def test_dhash_que_falha_no_canario_nao_avalia(tmp_path, monkeypatch):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    _seed_baseline(tmp_path, monkeypatch)
+    monkeypatch.setattr(mim, "_canon_hamming", lambda o, c: 1 / 0)
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_NOT_EVALUATED
+
+
+@pytest.mark.parametrize("fail_at", [2, 3])
+def test_falha_ao_gravar_o_json_imprime_a_chamada_e_para(tmp_path, monkeypatch, capsys, fail_at):
+    monkeypatch.setattr(mim, "_canon_hamming", lambda o, c: 20)
+    real, state = mim._atomic_write_json, {"n": 0}
+
+    def flaky(target, data):
+        state["n"] += 1
+        if state["n"] == fail_at:
+            raise OSError("disk full")
+        return real(target, data)
+
+    monkeypatch.setattr(mim, "_atomic_write_json", flaky)
+    monkeypatch.setattr(mim, "_build_generator", lambda: gen)
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "default_plan", _plan3)
+    gen = Seq()
+    assert mim.main(_main_args(tmp_path)) == mim.EXIT_RUN_STOPPED
+    assert len(gen.calls) == 1  # no new paid call after a persistence failure
+    err = capsys.readouterr().err
+    line = next(x for x in err.splitlines() if x.startswith("UNSAVED PAID CALL: "))
+    record = json.loads(line.removeprefix("UNSAVED PAID CALL: "))
+    assert record["label"] == "x" or "model" in record
+    assert "secret prompt" not in err and "IMG" not in err
