@@ -239,6 +239,8 @@ def test_dependente_sem_o_retrato_nao_roda_sem_referencia(tmp_path, no_hash):
 
 
 def test_falha_no_primeiro_retrato_nao_dispara_dependentes(tmp_path, no_hash):
+    """Regression guard: already true on main before the stage 1 preparation."""
+
     class Boom(Seq):
         def generate(self, request):
             self.calls.append(request)
@@ -262,7 +264,8 @@ def test_retrato_de_outra_complexidade_nao_serve_de_referencia(tmp_path, no_hash
 
 
 def _baseline(tokens=1000):
-    return {"calls": [{"model": NEW, "format": "portrait", "usage": {"output_tokens": tokens}}]}
+    row = {"model": NEW, "format": "portrait", "label": "elfo", "complexity": "high"}
+    return {"calls": [{**row, "usage": {"output_tokens": tokens}}]}
 
 
 def test_canary_compara_com_medicao_e_grava_divergencias(tmp_path, monkeypatch, capsys):
@@ -287,3 +290,93 @@ def test_canary_sem_medicao_nao_inventa_divergencia(tmp_path, monkeypatch, capsy
     assert mim.main(args) == 0
     data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
     assert data["divergences"] == [] and data["baseline"] is False
+
+
+# --- Opus review (04/12): baseline, paid-call record, image order -------------------- #
+def _canary_args(tmp_path):
+    return ["--canary", "--max-usd", "0.25", "--out-dir", str(tmp_path / "o"), "--confirm-spend"]
+
+
+@pytest.mark.parametrize("text", ["{not json", "[]", '{"calls": "x"}', '{"calls": [1]}'])
+def test_baseline_invalida_recusa_antes_de_gastar(tmp_path, monkeypatch, text):
+    monkeypatch.setattr(mim, "_build_generator", lambda: pytest.fail("generator built"))
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    (tmp_path / "medicao.json").write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit):
+        mim.main(_canary_args(tmp_path))
+    assert not (tmp_path / "canario.json").exists()
+
+
+def test_baseline_sem_usage_nao_perde_o_registro_pago(tmp_path, monkeypatch, no_hash):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake())
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    (tmp_path / "medicao.json").write_text(
+        json.dumps({"calls": [{"model": NEW, "format": "portrait"}]}), encoding="utf-8"
+    )
+    assert mim.main(_canary_args(tmp_path)) == 0
+    data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
+    assert len(data["calls"]) == 1 and data["baseline"] is True
+
+
+def test_round_trip_medicao_e_canario(tmp_path, monkeypatch, no_hash):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "default_plan", lambda: mim.case_plan(NEW, "high"))
+    args = ["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"]
+    assert mim.main(args) == 0
+    assert mim.main(_canary_args(tmp_path)) == 0
+    data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
+    assert data["baseline"] is True and data["divergences"] == []
+
+
+def test_falha_no_registro_de_chamada_paga_grava_o_que_ja_foi_pago(tmp_path, monkeypatch):
+    real = mim._record
+    seen = []
+
+    def flaky(case, generated, latency_ms, refs):
+        seen.append(case.label)
+        if len(seen) == 2:
+            raise ValueError("boom")
+        return real(case, generated, latency_ms, refs)
+
+    monkeypatch.setattr(mim, "_record", flaky)
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: None)
+    monkeypatch.setattr(mim, "_build_generator", lambda: Seq())
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "default_plan", lambda: mim.case_plan(NEW, "high"))
+    args = ["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"]
+    assert mim.main(args) == 0
+    data = json.loads((tmp_path / "medicao.json").read_text(encoding="utf-8"))
+    assert len(data["calls"]) == 1 and Decimal(data["spent_usd"]) > 0
+    assert data["stopped"] == "record_error: ValueError"
+
+
+def test_repeticao_do_elfo_manda_raca_e_depois_retrato(tmp_path, no_hash):
+    fake = Seq()
+    elf, _, rep = mim._elf_cases(NEW, "high")
+    mim.measure([elf, rep], fake, max_usd=Decimal("1"), out_dir=tmp_path)
+    sent = fake.calls[1]
+    assert sent.reference_payloads == (rep.references[0], b"IMG1")
+    from services.art_brief import load_art_profile
+
+    pre = load_art_profile()["reference_preambles"]
+    assert sent.prompt.index("REFERENCE IMAGE 1: " + pre["canon"]) < sent.prompt.index(
+        "REFERENCE IMAGE 2: " + pre["identity"]
+    )
+
+
+def test_registro_leva_label_e_portrait_from(tmp_path, no_hash):
+    calls = mim.measure(mim.case_plan(NEW, "high"), Seq(), max_usd=Decimal("1"), out_dir=tmp_path)
+    assert [(c["label"], c["portrait_from"]) for c in calls] == [("elfo", ""), ("epico", "elfo")]
+
+
+def test_mediana_do_canario_so_compara_mesmo_label_e_complexidade():
+    def row(label, cx, tokens):
+        return {
+            "model": NEW, "format": "portrait", "label": label, "complexity": cx,
+            "usage": {"output_tokens": tokens},
+        }  # fmt: skip
+
+    base = [row("elfo", "high", 1000), row("vrel", "high", 5000), row("vrel", "high", 5000)]
+    call = {"model": NEW, "label": "elfo", "complexity": "high", "usage": {"output_tokens": 1100}}
+    assert mim.canary_verdict(call, base, hamming_min=14) == []

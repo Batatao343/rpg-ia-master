@@ -47,6 +47,7 @@ class Case:
     reference_ids: tuple[str, ...] = ()
     label: str = ""
     portrait_from: str = ""  # label of an earlier case whose output is the approved portrait
+    portrait_pos: int = 0  # where the round portrait goes among the images (production order)
 
 
 # --------------------------------------------------------------------------- #
@@ -63,15 +64,18 @@ def _case_from_brief(
     from services.art_brief import render_image_prompt
     from workers.dynamic_art_jobs import resolve_reference_payloads
 
+    original = list(brief.get("reference_asset_ids") or [])
     if portrait_from:
-        brief = {**brief, "reference_asset_ids": [
-            i for i in brief.get("reference_asset_ids") or [] if i != PORTRAIT_ID
-        ]}  # fmt: skip
+        brief = {**brief, "reference_asset_ids": [i for i in original if i != PORTRAIT_ID]}
     ids, payloads = resolve_reference_payloads(brief, blob_store=None, approved_portrait_key=None)
-    shown = (PORTRAIT_ID, *ids) if portrait_from else ids
+    pos = 0
+    if portrait_from and PORTRAIT_ID in original:
+        before = original[: original.index(PORTRAIT_ID)]
+        pos = sum(1 for i in ids if i in before)
+    shown = (*ids[:pos], PORTRAIT_ID, *ids[pos:]) if portrait_from else ids
     return Case(
         model, fmt, brief["size"], brief.get("quality", "medium"), complexity,
-        render_image_prompt(brief, shown), payloads, ids, label, portrait_from,
+        render_image_prompt(brief, shown), payloads, ids, label, portrait_from, pos,
     )  # fmt: skip
 
 
@@ -172,6 +176,8 @@ def _record(case: Case, generated: Any, latency_ms: int, refs: int) -> dict:
     cost, basis = _price(case.model, generated.usage)
     return {
         "model": case.model,
+        "label": case.label,
+        "portrait_from": case.portrait_from,
         "format": case.fmt,
         "size": case.size,
         "quality": case.quality,
@@ -230,7 +236,7 @@ def measure(
             if portrait is None:
                 stopped = f"missing_reference: portrait {case.portrait_from!r} for {case.label!r}"
                 break
-            refs = (portrait, *refs)
+            refs = (*refs[: case.portrait_pos], portrait, *refs[case.portrait_pos :])
         started = time.perf_counter()
         try:
             generated = generator.generate(
@@ -245,12 +251,16 @@ def measure(
             )
             break
         latency_ms = int((time.perf_counter() - started) * 1000)
-        record = _record(case, generated, latency_ms, len(refs))
-        calls.append(record)
-        spent += Decimal(record["cost_usd"])
         outputs[_output_key(case, case.label or str(index))] = generated.payload
         name = f"{index:02d}_{case.fmt}_{case.label or 'x'}_{case.model}.png"
         (out_dir / name).write_bytes(generated.payload)
+        try:  # a paid call must never vanish from the record: failure here only stops the run
+            record = _record(case, generated, latency_ms, len(refs))
+        except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
+            stopped = f"record_error: {type(exc).__name__}"
+            break
+        calls.append(record)
+        spent += Decimal(record["cost_usd"])
         stopped = _stop_reason(record)
         if stopped:
             break
@@ -265,16 +275,18 @@ def measure(
 def canary_verdict(call: dict, baseline: list[dict], *, hamming_min: int) -> list[str]:
     """Divergências do canário contra a mediana de ``medicao.json``; vazio = dentro da faixa."""
     same = [
-        c["usage"]["output_tokens"]
+        (c.get("usage") or {})["output_tokens"]
         for c in baseline
-        if c["model"] == call["model"]
-        and c["format"] == "portrait"
-        and "output_tokens" in c["usage"]
+        if c.get("model") == call["model"]
+        and c.get("format") == "portrait"
+        and c.get("label") == call.get("label")
+        and c.get("complexity") == call.get("complexity")
+        and "output_tokens" in (c.get("usage") or {})
     ]
     problems: list[str] = []
     if same:
         median = statistics.median(same)
-        got = call["usage"].get("output_tokens", 0)
+        got = (call.get("usage") or {}).get("output_tokens", 0)
         if abs(got - median) > median * CANARY_TOKEN_BAND:
             problems.append(f"output_tokens {got} outside ±30% of median {median}")
     hamming = call.get("canon_min_hamming")
@@ -286,11 +298,24 @@ def canary_verdict(call: dict, baseline: list[dict], *, hamming_min: int) -> lis
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
-def _canary_report(calls: list[dict]) -> dict:
-    """R15: compara o canário com ``medicao.json`` (se existir) pelo mesmo limiar do guard."""
+def _load_baseline() -> list[dict] | None:
+    """``medicao.json`` calls, ``None`` if absent; ``ValueError`` if malformed (checked pre-spend)."""
     if not _PROJECT_OUT.exists():
+        return None
+    try:
+        data = json.loads(_PROJECT_OUT.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"medicao.json is not valid JSON ({type(exc).__name__})") from exc
+    calls = data.get("calls") if isinstance(data, dict) else None
+    if not isinstance(calls, list) or not all(isinstance(c, dict) for c in calls):
+        raise ValueError("medicao.json must be an object with a list of call objects")
+    return calls
+
+
+def _canary_report(calls: list[dict], baseline: list[dict] | None) -> dict:
+    """R15: compara o canário com ``medicao.json`` (se existir) pelo mesmo limiar do guard."""
+    if baseline is None:
         return {"baseline": False, "divergences": []}
-    baseline = json.loads(_PROJECT_OUT.read_text(encoding="utf-8")).get("calls", [])
     found = [
         problem
         for call in calls
@@ -347,13 +372,19 @@ def main(argv: list[str] | None = None) -> int:
                 f"  {case.model} {case.label} {case.fmt} complexity={case.complexity} refs={sent}"
             )
         return 0
+    baseline = None
+    if args.canary:  # validated BEFORE the paid call: a bad baseline refuses the run
+        try:
+            baseline = _load_baseline()
+        except ValueError as exc:
+            parser.error(str(exc))
     report: dict = {}
     calls = measure(
         plan, _build_generator(), max_usd=args.max_usd, out_dir=args.out_dir, report=report
     )
     target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
     target.parent.mkdir(parents=True, exist_ok=True)
-    extra = _canary_report(calls) if args.canary else {}
+    extra = _canary_report(calls, baseline) if args.canary else {}
     target.write_text(json.dumps({**report, **extra, "calls": calls}, indent=2), encoding="utf-8")
     print(f"{len(calls)} calls, spent {report['spent_usd']} USD, stopped: {report['stopped']}")
     if args.canary:
