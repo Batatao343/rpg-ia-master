@@ -119,6 +119,16 @@ A baseline fica em `docs/spec379/coverage-baseline.md`.
 arquivo > 500 KB, marcador de conflito, `spec_index.py check` e teto do ESTADO,
 só nos arquivos staged.
 
+## Suíte offline (SPEC-432)
+
+A suíte default vê o ambiente do CI em qualquer checkout, em duas camadas (`tests/offline_guard.py`):
+
+- **Ambiente:** `tests/conftest.py` remove as credenciais do SO (`*_API_KEY`, `*_AUTH_TOKEN`, Stripe, Turnstile, `OLLAMA_HOST`…) e neutraliza `dotenv.load_dotenv`/`dotenv_values` para os `.env*` da raiz do checkout; `.env` fora da raiz carrega normal.
+- **Rede:** `socket.connect`/`connect_ex`/`getaddrinfo` para host fora de loopback levantam `BlockedNetworkError` e a tentativa fura o teste no teardown (mesmo com exceção engolida). `AF_UNIX`, loopback e `AI_NUMERICHOST` passam.
+- **Modo ao vivo:** só quando o `-m` cita `llm_contract` ou `llm_playtest` sem `not` (ex.: `-m llm_contract`, `scripts/run_llm_contract_gate.py`): nada disso atua e as chaves do SO/`.env` valem.
+- **`--net-guard={enforce,record,off}`** (default `enforce`): `record` bloqueia sem falhar e grava `<tmp>/net-guard-<pid>.jsonl` (host, porta, thread, nodeid); `off` desliga só a guarda de rede.
+- **Falhou a guarda?** Mocke a chamada no teste (fake, `monkeypatch`, `ScriptedLLM`); nunca afrouxe a guarda. Credencial nova de provider: inclua em `CREDENTIAL_NAMES` (o teste de cobertura avisa).
+
 ## Flags
 
 Toda variável `RPG_*` lida pelo código mora em `config/flags.yaml` (SPEC-340); o teste

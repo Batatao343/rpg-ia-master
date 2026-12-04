@@ -41,6 +41,60 @@ for _name in _EXPOSURE_ENV:
     os.environ.pop(_name, None)
 
 
+def _configure_offline_suite(config) -> None:
+    """SPEC-432: sem `-m llm_*`, a suite nao ve credencial do SO nem `.env*` da raiz e nao sai da maquina."""
+    from pathlib import Path
+
+    from tests import offline_guard
+
+    if offline_guard.is_live_run(config.option.markexpr or ""):
+        return
+    offline_guard.strip_credentials(os.environ)
+    offline_guard.install_dotenv_guard(Path(__file__).resolve().parents[1])
+    if config.getoption("--net-guard") != "off":
+        offline_guard.install_socket_guard()
+
+
+def _raise_or_record(config, entries: list[dict]) -> None:
+    from tests import offline_guard
+
+    if not entries:
+        return
+    if config.getoption("--net-guard") == "record":
+        offline_guard.write_record(entries)
+        return
+    pytest.fail(offline_guard.format_attempts(entries), pytrace=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_network_leak(request):
+    """SPEC-432 R6: tentativa de rede externa bloqueada fura o teste, mesmo com excecao engolida."""
+    from tests import offline_guard
+
+    offline_guard.set_current_nodeid(request.node.nodeid)
+    yield
+    _raise_or_record(request.config, offline_guard.drain())
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_network_leak_session(request):
+    """SPEC-432 R6: sobras depois do ultimo teste (thread atrasada)."""
+    from tests import offline_guard
+
+    yield
+    _raise_or_record(request.config, offline_guard.drain())
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    """SPEC-432 R7: em `record`, aponta os arquivos (um por PID/worker) no resumo."""
+    import tempfile
+    from pathlib import Path
+
+    if config.getoption("--net-guard") == "record":
+        for path in sorted(Path(tempfile.gettempdir()).glob("net-guard-*.jsonl")):
+            terminalreporter.write_line(f"net-guard record: {path}")
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
     """Windows + pytest-xdist: short basetemp per checkout **and per run** (workspace #5, SPEC-414 R3).
@@ -57,6 +111,7 @@ def pytest_configure(config):
 
     from tests.basetemp_support import choose_basetemp, prune_old_basetemps
 
+    _configure_offline_suite(config)
     tmpdir = Path(tempfile.gettempdir())
     chosen = choose_basetemp(
         sys.platform,

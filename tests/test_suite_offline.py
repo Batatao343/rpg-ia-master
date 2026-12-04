@@ -216,3 +216,17 @@ def test_sobra_de_sessao_falha(tmp_path):
     out = _child(tmp_path, extra_env={"SPEC432_LATE": "1"})
     assert out.returncode != 0
     assert "BlockedNetworkError" in out.stdout or "203.0.113.1" in out.stdout
+
+
+def test_modo_record_nao_falha_e_grava(tmp_path):
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    out = _child(
+        tmp_path,
+        "--net-guard=record",
+        extra_env={"SPEC432_LATE": "1", "TEMP": str(tmp), "TMP": str(tmp), "TMPDIR": str(tmp)},
+    )
+    assert out.returncode == 0, out.stdout[-2000:]
+    (record,) = tmp.glob("net-guard-*.jsonl")
+    assert "203.0.113.1" in record.read_text(encoding="utf-8")
+    assert "net-guard record:" in out.stdout

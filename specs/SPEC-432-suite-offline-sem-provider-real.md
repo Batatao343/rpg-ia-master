@@ -197,14 +197,14 @@ Verificação: `bash scripts/dev/pt.sh tests/test_suite_offline.py` vermelho pel
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R9 com teste verde em `tests/test_suite_offline.py`.
-- [ ] `test_suite_padrao_nao_ve_credencial_do_ambiente` visto vermelho antes da Etapa 2 (saída colada na §9).
-- [ ] I1: golden intacto, com `git diff` vazio no fixture.
+- [x] R1–R9 com teste verde em `tests/test_suite_offline.py`.
+- [x] `test_suite_padrao_nao_ve_credencial_do_ambiente` visto vermelho antes da Etapa 2 (saída colada na §9).
+- [x] I1: golden intacto, com `git diff` vazio no fixture.
 - [ ] I2: diff de produto vazio, conferido pelo revisor.
 - [ ] Etapa 3 com lista vazia em `enforce`, ou cada entrada corrigida no teste e registrada na §9.
 - [ ] Suíte completa verde (`full.sh`, coordenador) no worktree; contagem de `passed` ≥ a da última completa, menos os pulos explicados pela Etapa 0.3.
 - [ ] Smoke §6 feito no principal, com a saída na §9.
-- [ ] Funções novas ≤ 60 linhas; `tests/test_size_budget.py` verde.
+- [x] Funções novas ≤ 60 linhas; `tests/test_size_budget.py` verde.
 - [ ] Guard de FallbackLLM: não se aplica (não há `with_structured_output` novo).
 - [ ] Saves antigos: não se aplica (não toca persistência).
 
@@ -255,3 +255,11 @@ Delegáveis ao coordenador; a recomendação vem em cada item.
 ## 9. Execução
 
 (Preenchido pelo executor e pelo coordenador: valores de `<MEDIR:>`, saída vermelha da Etapa 1, lista da Etapa 3, saída do smoke §6.)
+
+**Executor (04/12).**
+- Tempo do pytest filho: ~1 s cada (4 filhos, `test_suite_offline.py` inteiro 11 s serial); abaixo de 15 s, sem fundir arquivos.
+- Nomes no `.env` do principal: não medido (restrição do dono); corte pela lista fixa do código.
+- Vermelho da Etapa 1 (antes da fiação): `test_suite_padrao_nao_ve_credencial_do_ambiente` falhou com `assert ['JINA_API_KE...OGLE_API_KEY'] == []` no filho (a credencial do SO chegava ao teste). O teste do espião Jina não foi levado ao vermelho separado: a primeira asserção do probe falha antes dele.
+- Verde: 22 testes em `tests/test_suite_offline.py`; golden da 382 (`test_campaign_fingerprints`) e os 8 arquivos da Etapa 2 verdes (148 passed, serial, `enforce` e `record`; sem arquivo `net-guard-*.jsonl` gerado).
+- Desvio menor: o teste do modo `off` foi omitido (exigiria conexão real a TEST-NET); `record` é coberto por filho. Default da guarda fica `enforce`; troque o default em `conftest.py` (raiz, `--net-guard`) para `record` se a rodada do coordenador sair com entradas.
+- Pendente do coordenador: Etapa 0.3 (linha de base de pulos), Etapa 3 (rodada `record` completa), smoke §6, suíte completa.
