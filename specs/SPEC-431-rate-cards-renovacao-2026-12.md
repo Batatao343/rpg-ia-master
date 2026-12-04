@@ -1,6 +1,6 @@
 # SPEC-431 — rate-cards-renovacao-2026-12
 
-> **Status:** `in-progress` (04/12: cards de 04/12 instalados na `main`; revisão Sol APPROVED_WITH_FOLLOWUPS em `handoffs/SPEC-431-sol-review.md`; suíte completa 12024 passed; falta o §6 no staging. Aprovada em 04/12 pelo coordenador, com a delegação do dono de 22/11)
+> **Status:** `done` (04/12: cards de 04/12 na `main`; revisão Sol APPROVED_WITH_FOLLOWUPS; suíte completa 12024 passed; staging publicado e verificado no deploy `36d527d1`. Aprovada em 04/12 pelo coordenador, com a delegação do dono de 22/11)
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
 > **Depende de:** SPEC-409 (`done`: processo, guarda de frescor, `publish_rate_card.py`), SPEC-425 Etapa 0 (na `main`: `extra_models`)
 > **Desbloqueia:** a `main` (vermelha desde 03/12 em `tests/test_rate_card_freshness.py`) e todo pouso das outras sessões
@@ -120,6 +120,16 @@ N/A — sem thread/async/cancelamento.
 Runbook § Renovação passos 4–6: pré-condição (zero reservas abertas e jobs de imagem), `publish_rate_card.py`
 `--dry-run` e `--confirm-staging`, conferência no banco, variáveis (CLI logada enquanto o `VERCEL_TOKEN` estiver
 vencido), deploy, cotação de imagem 200 (sem gerar), STT 200, cron `finops` 200 sem `stale_rate_card`.
+
+**Resultado (04/12, deploy `36d527d1`, ~15:38 UTC):** pré-condição com zero reservas abertas e zero gerações
+pendentes; `publish_rate_card` com rc 0 e conferido no banco (`spec431-staging-2026-12-04`, `2026-12-04-v1`, sha
+`6b8455da`, dois profiles com teto 0,08 e `expires_at` 2027-03-04, SKU); seis variáveis não secretas enviadas pela
+CLI logada (`RPG_SPEECH_PRICING_VERSION`, `RPG_IMAGE_PRICE_PROFILE_PORTRAIT`/`_SCENE` e as três flags do preset);
+`post_deploy_smoke`, `vercel_smoke` e `e2e_session` verdes; cotação de retrato 200 com `pricing_version`
+`spec431-staging-2026-12-04` (kill switch `image_generation` ligado só para cotar e desligado em seguida, sem gerar
+imagem); `voice_smoke` 200 com reserva `settled`; cron `finops` 200, `stale_rate_cards` vazio, 0 alertas bloqueantes.
+A primeira tentativa de deploy saiu com rc 1 e duas execuções de smoke caíram por rede local (`WinError 10054`);
+repetidas, passaram.
 
 ## Não rodou e por quê
 
