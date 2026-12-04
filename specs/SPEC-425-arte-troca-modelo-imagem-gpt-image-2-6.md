@@ -1,7 +1,7 @@
 # SPEC-425 — arte-troca-modelo-imagem-gpt-image-2-6
 
 > **Status:** `in-progress` (22/11: Etapa 0 entregue, sem card novo, revisão Sol APPROVED_WITH_FOLLOWUPS em `handoffs/SPEC-425-sol-review.md`, suíte completa 11892 passed; Etapas 1–3 esperam o dono. Aprovada em 22/11, pelo coordenador, por delegação: vale para a **Etapa 0** e para D2, D4, D5, D6, D7 e D9 como recomendado. As Etapas 1–3 esperam o dono: D8 (chave e gasto de até US$ 2,00), D1 (variante, olhando a ficha de contato) e D3 se o teto passar de US$ 0,12. Veto do dono continua possível)
-> **Criada:** 2026-11-22 · **Atualizada:** 2026-11-22
+> **Criada:** 2026-11-22 · **Atualizada:** 2026-12-04
 > **Depende de:** SPEC-125, SPEC-326 e SPEC-352 (`done`); SPEC-409 (`in-progress`: o card de imagem renovado em dezembro segue o runbook dela)
 > **Desbloqueia:** arte dinâmica no staging depois de 10/02/2027 (o modelo atual desliga nessa data)
 > **Risco:** `alto`. Mexe no caminho de pagamento: o card de imagem decide se a cotação abre (`services/image_pricing.py:22-26`) e se o custo é exato (`:29-70`); o `max_provider_usd` do profile vira o teto em Estilhas que o jogador paga (`services/image_quotes.py:84-86`). Também troca uma API externa paga e a estética canônica da Valoria. → `spec-reviewer` obrigatório.
@@ -191,6 +191,17 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
    aprovado do Elfo, e repetição do Elfo como identidade. São 10 imagens.
 2. Com `complexity: medium`: retrato Elfo e épico, nas duas variantes. São 4 imagens.
 3. Base com `gpt-image-2-2026-04-21`, sem `complexity`: retrato Elfo e épico. São 2 imagens (comparam tokens).
+4. **Critério de escolha** (D1):
+   - Uma variante é elegível se passa na barra da SPEC-326 §6 (≥ 4 em estética, lore e raça; identidade ≥ 4; zero
+     texto, anacronismo e franquia; o guard dHash sem falso positivo). Precisa ainda de latência máxima ≤ 240 s e
+     de todos os `cost_basis` iguais a `rate_card`.
+   - Entre as elegíveis, ganha a maior média de estética.
+   - Empate (diferença ≤ 0,25): ganha o menor custo mediano. Novo empate: a menor latência mediana.
+   - `complexity: medium` só substitui `high` se passa na barra e custa ≥ 15 % menos (D2).
+   - O Opus pontua a ficha de contato, que fica no diretório de saída e não vai para o repo; o dono escolhe.
+5. **Saída:** `docs/spec425/medicao.json`, `docs/spec425/escolha.md` (rubrica, recomendação, teto por R10) e a
+   decisão do dono registrada no §8.
+
 **Etapa 1, preparação (04/12)** — plano da medição consertado, sem gasto (a medição paga NÃO aconteceu; a Etapa 1 segue aberta):
 
 - O épico e a repetição do Elfo usam o retrato do Elfo gerado antes na mesma rodada (`portrait_from`): o id `player:approved_portrait`
@@ -206,17 +217,12 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
   gasto tem de ser ≤ 1,75). Se o teto cortar, cai o fim da lista: primeiro a base, depois os `medium`, depois a repetição do Elfo do Flare.
 - Evidência do modo plano (sem `--confirm-spend`, nenhuma chamada): `plan: 16 calls, max 2 USD`, com `refs=1` no Elfo/Vrel/Kahen/base-Elfo e
   `refs=2` no épico e na repetição; zero avisos de referência ausente (`tests/test_image_model_measure.py`).
-
-4. **Critério de escolha** (D1):
-   - Uma variante é elegível se passa na barra da SPEC-326 §6 (≥ 4 em estética, lore e raça; identidade ≥ 4; zero
-     texto, anacronismo e franquia; o guard dHash sem falso positivo). Precisa ainda de latência máxima ≤ 240 s e
-     de todos os `cost_basis` iguais a `rate_card`.
-   - Entre as elegíveis, ganha a maior média de estética.
-   - Empate (diferença ≤ 0,25): ganha o menor custo mediano. Novo empate: a menor latência mediana.
-   - `complexity: medium` só substitui `high` se passa na barra e custa ≥ 15 % menos (D2).
-   - O Opus pontua a ficha de contato, que fica no diretório de saída e não vai para o repo; o dono escolhe.
-5. **Saída:** `docs/spec425/medicao.json`, `docs/spec425/escolha.md` (rubrica, recomendação, teto por R10) e a
-   decisão do dono registrada no §8.
+- **O teto por chamada é parada, não prevenção:** uma chamada acima de US$ 0,25 só é detectada depois de paga.
+- **Correções da revisão Opus (04/12):** a baseline do `--canary` é validada em `main` ANTES da chamada paga; JSON inválido ou formato
+  errado RECUSA a rodada (`parser.error`, nada é gasto), e `canary_verdict` tolera registro sem `usage`. Falha ao precificar/registrar uma
+  chamada já paga (`_record`) vira `stopped: record_error: <tipo>` e `medicao.json` mantém as chamadas anteriores (o PNG dessa chamada
+  fica no diretório de saída, o gasto dela não entra em `spent_usd`). `elfo_rep` manda raça e depois retrato (ordem da produção, imagens e
+  preâmbulos). Cada registro leva `label` e `portrait_from`. A mediana do canário compara só o mesmo `label` e a mesma `complexity`.
 
 ### Etapa 2 — Troca de dados (depois da escolha; meta: pousar até 15/01/2027)
 
