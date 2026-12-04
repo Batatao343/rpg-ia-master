@@ -5,13 +5,14 @@
 > tem de ser review, independent-review, eval-authoring ou port-review) e quebraria
 > `tests/test_handoff_names.py`. `SPEC-425-sol-review.md` (Etapa 0) ficou intocado.
 > **Veredito:** `CHANGES_REQUIRED`
-> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`); rodada 3 `07c19518..0df84362` (`b1cf8eba` + `0df84362`); rodada 4 `7e3d930e..9ac8b3c7` (`aef05306` + `9ac8b3c7`); rodada 5 `668a4733..af6b5f32` (`6fa79f32`, `af702b3d`, `18071cdd`, `af6b5f32`)
+> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`); rodada 3 `07c19518..0df84362` (`b1cf8eba` + `0df84362`); rodada 4 `7e3d930e..9ac8b3c7` (`aef05306` + `9ac8b3c7`); rodada 5 `668a4733..af6b5f32` (`6fa79f32`, `af702b3d`, `18071cdd`, `af6b5f32`); rodada 6 `e343d41a..3a99fee8` (`1a327770` + `3a99fee8`)
 >
-> Rodada 5: o veredito continua `CHANGES_REQUIRED`. P1-4 e P2-2 fecharam, e dentro de uma rodada valem
-> as duas invariantes (I6 "N pagas, N em disco" e I7 "não medido não passa"). Fica aberto o **P1-5**:
-> uma rodada nova **apaga a medição paga anterior** sem aviso. Reproduzi assim: a 1ª rodada gravou 2
-> chamadas pagas; uma 2ª rodada que caiu em `provider_error` na 1ª chamada (chave errada, por exemplo,
-> e portanto sem gastar nada) deixou `medicao.json` com 0 chamadas. Detalhe em "Rodada 5 (2026-12-04)".
+> Rodada 6: o veredito continua `CHANGES_REQUIRED`. P1-5, P3-11, P3-12 e P3-13 fecharam, e rodadas
+> **sequenciais** não destroem mais nenhum registro pago. Fica aberto o **P1-6**: duas rodadas
+> **simultâneas** no mesmo alvo. A rodada B gravou 2 chamadas pagas, e a A, que já estava em curso,
+> sobrescreveu `medicao.json` sem arquivar nada, então as 2 chamadas de B sumiram. Além disso, cada
+> processo respeita o próprio teto de US$ 2,00, de modo que o gasto somado pode passar de US$ 2,00.
+> Detalhe em "Rodada 6 (2026-12-04)".
 
 ## Escopo
 
@@ -251,7 +252,88 @@ O risco residual que os testes não cobrem, além do P1-5, é pequeno: um proces
 resposta do provider e a 1ª gravação (janela de microssegundos) e uma falha de disco que também
 impeça o stderr.
 
+## Rodada 6 (2026-12-04)
+
+Revisei só `e343d41a..HEAD`: `1a327770` (script e testes) e `3a99fee8` (spec). Ataquei a invariante
+"registro pago nunca é destruído" entre rodadas.
+
+### Ordem das recusas em `main`: certa
+
+A sequência é esta:
+
+1. argumentos (`--max-usd` e `--out-dir` fora do repo);
+2. plano;
+3. sem `--confirm-spend`: retorna sem tocar em arquivo;
+4. `--canary`: `_load_baseline` (inválida → rc 2);
+5. `_archive_existing` (rename falho → rc 2);
+6. `_build_generator()` e `measure`.
+
+O arquivamento é a última coisa antes de gastar. Depois dele não sobra recusa capaz de deixar o
+caminho canônico vazio sem rodada: `run_dir` não recusa, e uma falha em `_build_generator` ou no
+`mkdir` acontece com o arquivo anterior já guardado como `.<UTC>.json`, não destruído.
+
+### Ataques (`probe_r6.py`, gerador falso)
+
+| caso | resultado | leitura |
+|---|---|---|
+| `rerun` (2ª rodada com `provider_error`) | `medicao.<UTC>.json` com 2 chamadas e `medicao.json` com 0 | P1-5 fechado |
+| `canary_bad_baseline` (baseline inválida, `canario.json` já existe) | rc 2; `canario.json` e `medicao.json` intocados, sem arquivo novo | a recusa vem antes do arquivamento |
+| `canary_keeps_medicao` | rc 0; só `canario.json` foi arquivado e `medicao.json` ficou intacto | correto |
+| `plan` (modo plano) | nenhum arquivo tocado | correto |
+| `orphan_tmp` (`medicao.json.tmp` de rodada morta entre `write_text` e `os.replace`, com 2 chamadas) | o `.tmp` não é arquivado: a rodada nova o sobrescreve e as 2 chamadas dele somem | P3-14 (janela estreita) |
+| `concurrent` (B roda inteira enquanto A espera o provider) | B sai com rc 0 e 2 chamadas; A sai com rc 0 e `medicao.json` termina com **só as 2 de A**, sem nenhum arquivo arquivado | **P1-6** |
+
+`probe_r2.py` a `probe_r5.py` reexecutados: os estados de sempre deram o rc esperado. O `overwrite` do
+`probe_r5` agora deixa `medicao.<UTC>.json` com as 2 chamadas. No caso `record` do `probe_r2` (preço
+falha), o PNG foi gravado e o registro leva `png`: P3-11 fechado.
+
+Rename no Windows com destino existente: `_free_path` escolhe um nome livre (`-1`, `-2`), então
+`os.rename` não encontra destino existente fora de uma corrida, e essa corrida é o P1-6.
+
+### Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-6 | P1 | `scripts/art/measure_image_model.py:670-690` (`main`: arquiva e grava sem exclusão mútua) | **Duas rodadas simultâneas destroem registro pago e somam gasto acima do teto.** Nada impede um 2º processo no mesmo alvo, por exemplo o dono rodando de novo em outro terminal. No `probe_r6` caso `concurrent`, B gravou 2 chamadas pagas e A sobrescreveu `medicao.json` com as suas (o `.tmp` também é o mesmo arquivo). Não ficou nenhum arquivo arquivado, e as 2 chamadas de B sumiram. Além disso, `MAX_USD_CEILING` vale por processo, então dois processos podem gastar até US$ 4,00. | Usar um lock exclusivo por alvo, criado **antes** do arquivamento e da construção do gerador: `os.open(target.with_name(target.name + ".lock"), O_CREAT \| O_EXCL \| O_WRONLY)`, gravando PID e UTC. Se o lock já existir, `parser.error("another round holds <name>.lock (remove by hand if it is dead)")` com rc 2, sem gastar. Liberar em `finally`. Teste: o cenário `concurrent` (o gerador de A chama `main` de B) exige que B saia com rc 2, que o gerador de B nunca seja construído e que as chamadas de A fiquem intactas. Um lock esquecido por processo morto é recusa segura (não gasta) e a spec deve explicar como removê-lo. |
+| P3-14 | P3 | `_archive_existing` (`:614-624`) | Um `medicao.json.tmp` órfão (processo morto entre `write_text` e `os.replace`) pode ter o estado mais novo, com a última chamada paga, e a rodada seguinte o sobrescreve. A janela é de microssegundos. | Arquivar também o `.tmp` órfão (`<nome>.<UTC>.tmp.json`) no mesmo passo. Com o lock do P1-6, o `.tmp` existir sem lock significa rodada morta. |
+| P3-15 | P3 | `_decide_canary` (`:708-716`) | `isinstance(exc, LookupError)` também pega `KeyError` e `IndexError` vindos de `canary_decision` ou do perfil. O motivo sai como `"'profile'"` em vez de `decision_error: KeyError` (`probe_r4`, `threshold_raises`). O rc continua 3, então não há falso verde. | Usar uma exceção própria (por exemplo `ThresholdMissing`) para o limiar ausente. |
+
+Fora o P1-6, o risco residual é pequeno: o `.tmp` órfão (P3-14) e a janela de microssegundos entre a
+resposta do provider e a 1ª gravação. Teto, `--confirm-spend` e falso verde estão como na rodada 5:
+nenhum caminho novo de gasto (o diff só mexe em arquivamento, pasta dos PNG e limiar) e nenhum falso
+verde novo. A spec bate com o código: arquivamento antes do gerador, `-1`/`-2`, rc 2 em rename
+falho, `run-<UTC>/`, campo `png`, modo plano sem arquivo, limiar sem default e gravação sempre depois
+do dHash.
+
 ## Evidência verificada
+
+### Rodada 6
+
+`bash scripts/dev/red_green.sh 425` no worktree, em 04/12, sobre `3a99fee8`: **red_green: 48/50 OK**.
+Os dois verde-verde são guardas de regressão, aceitáveis:
+
+- `test_falha_no_primeiro_retrato_nao_dispara_dependentes` (P3-4);
+- `test_modo_plano_nao_toca_em_arquivo`, porque o modo plano já não tocava em arquivo na `main`.
+
+Os 10 testes novos de comportamento desta rodada saíram vermelho na `main` e verde na branch:
+
+- as três segundas rodadas que preservam a primeira (falha na 1ª chamada, parada pelo teto e duas
+  rodadas completas);
+- `canario_duas_vezes`;
+- `rename_que_falha_recusa_antes_de_gastar`;
+- `registro_guarda_o_caminho_relativo_do_png`;
+- `preco_que_falha_ainda_grava_o_png`;
+- `json_com_hamming_ja_esta_em_disco_antes_do_png`;
+- os testes do limiar ausente e do limiar registrado no relatório.
+
+Testes focados, processo único (`pt.sh` com `test_image_model_measure`, `test_dynamic_art_brief`,
+`test_openai_images` e `test_image_pricing`): **185 passed** (rc=0). `ruff check` limpo.
+
+Probes com gerador falso, sem `--confirm-spend` real: `probe_r2.py` a `probe_r5.py` com o rc esperado,
+e `probe_r6.py` com os seis casos da tabela acima.
+
+Limpeza: um `python3 -` (heredoc vazio meu, PID 25692) ficou pendurado e foi morto por PID
+(`taskkill /T /F`). Não sobrou processo meu.
 
 ### Rodada 5
 
@@ -490,7 +572,10 @@ tests/test_dynamic_art_brief.py tests/test_openai_images.py tests/test_image_pri
 
 ## Pendências
 
-- Rodada 5, bloqueia: P1-5. Uma rodada nova não pode apagar a medição paga anterior: recusar sem
+- Rodada 6, bloqueia: P1-6, com lock exclusivo por alvo antes do arquivamento e do gerador, e rc 2 se
+  já houver lock. P3-14 (arquivar o `.tmp` órfão) e P3-15 (exceção própria para o limiar) podem ir
+  junto ou depois.
+- (histórico) Rodada 5, bloqueava (fechado na rodada 6): P1-5. Uma rodada nova não pode apagar a medição paga anterior: recusar sem
   `--overwrite` ou renomear o arquivo anterior com timestamp, e o mesmo para os PNG em `--out-dir`.
   P3-11 a P3-13 podem ir junto ou depois.
 - (histórico) Rodada 4, bloqueava (fechados na rodada 5): P1-4, com gravação incremental do relatório depois de cada chamada paga,
@@ -543,5 +628,12 @@ probe_r5.py → overwrite: 2 chamadas pagas → 0 em disco após rodada com prov
 pytest -p oldmim (script de 668a4733 + testes da branch) → testes de I6/I7 vermelhos
 bash scripts/dev/red_green.sh 425 → red_green: 37/38 OK
 bash scripts/dev/pt.sh <4 arquivos> → 173 passed
+ruff check (script + teste) → All checks passed
+# rodada 6
+git diff e343d41a..HEAD --stat → 3 arquivos, +208 −16
+probe_r2..r5.py → rc esperados; overwrite agora arquivado (medicao.<UTC>.json com 2 chamadas); PNG gravado com preço falho
+probe_r6.py → rerun/bad_baseline/canary_keeps_medicao/plan corretos; orphan_tmp perde o .tmp (P3-14); concurrent: 2 pagas de B sobrescritas (P1-6)
+bash scripts/dev/red_green.sh 425 → red_green: 48/50 OK (2 guardas de regressão)
+bash scripts/dev/pt.sh <4 arquivos> → 185 passed
 ruff check (script + teste) → All checks passed
 ```
