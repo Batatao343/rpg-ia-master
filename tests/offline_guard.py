@@ -43,8 +43,36 @@ class BlockedNetworkError(RuntimeError):
 
 
 def is_live_run(markexpr: str) -> bool:
-    """Verdadeiro sse a expressao `-m` cita um marker ao vivo sem `not` imediatamente antes."""
-    return any(m.group(1) is None for m in _LIVE_RE.finditer(markexpr or ""))
+    """Verdadeiro sse a expressao `-m` seleciona algum teste POR CAUSA de um marker ao vivo.
+
+    Avalia a expressao com o parser do proprio pytest: e ao vivo quando acrescentar um marker
+    ao vivo muda o resultado de falso para verdadeiro (com os outros nomes todos falsos ou todos
+    verdadeiros). Assim `not (llm_contract)` e `not slow` sao offline e `outra and llm_contract`
+    e ao vivo (revisao terra P2-1: a regex antiga lia `not (llm_contract)` como ao vivo e devolvia
+    as credenciais reais). Expressao invalida: cai na regex (o pytest aborta a rodada de todo modo).
+    """
+    from _pytest.mark.expression import Expression
+
+    if not (markexpr or "").strip():
+        return False
+    try:
+        compiled = Expression.compile(markexpr)
+    except Exception:  # noqa: BLE001 # silent-ok: expressao invalida, o pytest reporta
+        return any(m.group(1) is None for m in _LIVE_RE.finditer(markexpr))
+
+    def selects(live: frozenset[str], others: bool) -> bool:
+        def matcher(name: str, /, **_kwargs: object) -> bool:
+            return name in live or (name not in LIVE_MARKERS and others)
+
+        return bool(compiled.evaluate(matcher))
+
+    for marker in LIVE_MARKERS:
+        rest = LIVE_MARKERS - {marker}
+        for base in (frozenset(), rest):
+            for others in (False, True):
+                if selects(base | {marker}, others) and not selects(base, others):
+                    return True
+    return False
 
 
 def credential_names_in(environ: Mapping[str, str]) -> list[str]:

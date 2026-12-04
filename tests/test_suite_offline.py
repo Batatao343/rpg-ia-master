@@ -34,6 +34,16 @@ needs_guard = pytest.mark.skipif(
         ("", False),
         ("not llm_contract", False),
         ("infra_local and not llm_playtest", False),
+        # revisao terra P2-1: parenteses e negacao composta nao podem religar as credenciais
+        ("not (llm_contract)", False),
+        ("not (llm_contract or llm_playtest)", False),
+        ("(not llm_contract) and not llm_playtest", False),
+        ("not slow", False),
+        ("llm_contract_x", False),
+        ("infra_local and llm_contract", True),
+        ("llm_contract or outra", True),
+        ("not llm_contract or llm_playtest", True),
+        ("(llm_playtest)", True),
     ],
 )
 def test_is_live_run_tabela(expr, live):
