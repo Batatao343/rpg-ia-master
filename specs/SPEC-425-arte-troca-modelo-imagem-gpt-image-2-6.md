@@ -218,6 +218,13 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
 - Evidência do modo plano (sem `--confirm-spend`, nenhuma chamada): `plan: 16 calls, max 2 USD`, com `refs=1` no Elfo/Vrel/Kahen/base-Elfo e
   `refs=2` no épico e na repetição; zero avisos de referência ausente (`tests/test_image_model_measure.py`).
 - **O teto por chamada é parada, não prevenção:** uma chamada acima de US$ 0,25 só é detectada depois de paga.
+- **Códigos de saída do `--canary` (rodada 2):** `0` = avaliou (houve chamada medida com preço e baseline comparável do mesmo `model`/`label`/
+  `complexity`) e não divergiu; `1` = divergência; `3` = NÃO avaliou (parada pelo teto, `provider_error`, `record_error`, baseline ausente ou sem
+  linha comparável). `2` é erro de argumento. Baseline ausente é "não avaliou" (sai 3, `evaluated: false` e `not_evaluated_reason` em
+  `canario.json`, saída "NOT evaluated: <motivo>"); só a falta de baseline não impede a chamada, mas ela não conta como passagem.
+- **Chamada paga sem preço (rodada 2):** se `_record` falha depois de paga, entra em `calls` um registro com `cost_usd: null`,
+  `cost_basis: "unknown"` e `record_error: <Tipo>`; o relatório traz `unpriced_calls` e `spent_upper_bound_usd` = `spent_usd` + 0,25 por
+  chamada sem preço. O canário e a mediana ignoram esses registros.
 - **Correções da revisão Opus (04/12):** a baseline do `--canary` é validada em `main` ANTES da chamada paga; JSON inválido ou formato
   errado RECUSA a rodada (`parser.error`, nada é gasto), e `canary_verdict` tolera registro sem `usage`. Falha ao precificar/registrar uma
   chamada já paga (`_record`) vira `stopped: record_error: <tipo>` e `medicao.json` mantém as chamadas anteriores (o PNG dessa chamada
