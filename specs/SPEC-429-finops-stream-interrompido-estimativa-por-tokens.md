@@ -35,7 +35,8 @@ Fatos no código (HEAD `8e6cb2f4`):
 - [F] **O US$ 1 gravado passa do pior caso que a própria carteira admite para essa tentativa.**
   `reserve_next_attempt` (`services/usage_metering.py:158-165`) é o teto que a carteira reserva antes de cada tentativa
   (`infrastructure/wallet.py:535-542`): para `groq:openai/gpt-oss-120b` dá `131072 × 0,15 + 65536 × 0,60` por milhão
-  = **US$ 0,058982400**. O evento registrou 17 × esse teto.
+  = **US$ 0,058982400** (card de 13/11; com o card de 04/12, `131072 × 0,33 + 65536 × 0,71` = **US$ 0,089784320**).
+  O evento registrou 17 × o teto da época (11 × o de hoje).
 - [F] **No ponto do corte, o código tem o que precisa para estimar, mas não repassa.** Em `RoutedLLM._stream_attempt`
   (`llm_setup.py:1406-1599`), o `except` do corte (`:1530-1551`, `outcome="stream_interrupted" if chunks`) tem em
   escopo `input` (mensagens enviadas), `chunks` (número de chunks recebidos, `:1493`), `args_parts`/`content_parts`
@@ -118,16 +119,20 @@ dia = US$ 0,01615):
 | Alternativa | Evento (US$) | Dia (US$) | Dia (R$) | Estoura R$ 5? | Cortes iguais para estourar sozinhos |
 |---|---|---|---|---|---|
 | Hoje (piso) | 1,000000000 | 1,01615 | 5,08 | sim | 1 |
-| (b) teto do card | 0,058982400 | 0,07513 | 0,38 | não | ≈ 17 |
-| (a) exemplo: entrada ≤ 1.934 tok, 1.000 chunks | 0,001490 | 0,01764 | 0,09 | não | ≈ 670 |
-| (a) pior caso (limitada pelo teto) | ≤ 0,058982400 | ≤ 0,07513 | ≤ 0,38 | não | ≥ 17 |
+| (b) teto do card | 0,089784320 | 0,10593 | 0,53 | não | ≈ 11 |
+| (a) exemplo: entrada ≤ 1.934 tok, 1.000 chunks | 0,002058 | 0,01821 | 0,09 | não | ≈ 485 |
+| (a) pior caso (limitada pelo teto) | ≤ 0,089784320 | ≤ 0,10593 | ≤ 0,53 | não | ≥ 11 |
 | (c) | não se aplica (modelo está no card); sozinha = 1,00 | — | — | — | — |
 
 O valor exato de (a) para o incidente não dá para reconstruir: o evento não guardou contagens. No exemplo, a entrada
 ≤ 1.934 tokens supõe que o `success` de US$ 0,00029 do mesmo segundo foi o mesmo prompt, com todo o custo na entrada
 (`0,00029 ÷ 0,15e-6`); a terceira medição da §1.2 confirma ou descarta. Os 1.000 chunks são hipótese, não medição
-(2,36 s de stream). Para (a), o custo é `0,00029 + 2 × chunks × 0,60e-6` até o teto: 100 chunks → US$ 0,00041;
-5.000 chunks → US$ 0,00629.
+(2,36 s de stream). Para (a), o custo é `1.934 × 0,33e-6 + 2 × chunks × 0,71e-6` até o teto: 100 chunks → US$ 0,00078;
+5.000 chunks → US$ 0,00774.
+
+**Recalculado em 04/12** com o card `data/pricing/rate_card_2026-12-04.json` (SPEC-431: a Groq subiu `openai/gpt-oss-120b`
+de 0,15/0,60 para 0,33/0,71 por milhão). Com o card de 13/11 os valores eram: (b) US$ 0,058982 (≈ 17 cortes) e (a) exemplo
+US$ 0,001490 (≈ 670 cortes). A conclusão não muda: (a) e (b) ficam longe do teto de R$ 5; o piso de US$ 1 estoura com 1 corte.
 
 **Recomendação: (a) limitada pelo teto (b), com (b) quando não houver contagem e (c) fora do card.** Motivos:
 (a) segue o objetivo da SPEC-236 e o precedente da SPEC-237 (preço do card sobre unidades estimadas e marcadas); o teto
