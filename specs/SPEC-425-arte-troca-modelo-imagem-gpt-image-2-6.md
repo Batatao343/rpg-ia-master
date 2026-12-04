@@ -128,6 +128,12 @@ A troca precisa ser reversível até 10/02/2027 e não pode atrapalhar a renova�
   Preço e dHash são passos separados (falha só no dHash mantém `cost_usd`/`cost_basis` e soma em `spent_usd`; o registro leva
   `record_error: hamming:<Tipo>` e `canon_min_hamming: null`). Se a própria gravação do JSON falha (disco cheio, permissão), o script
   imprime `UNSAVED PAID CALL: {registro}` no stderr (sem prompt nem bytes), propaga e não faz nenhuma chamada nova (rc 5).
+  **Entre rodadas:** o registro de chamada paga nunca é destruído. Antes de construir o gerador (antes de qualquer gasto), um
+  `medicao.json`/`canario.json` já existente é renomeado (rename atômico) para `<nome>.<UTC AAAAMMDDTHHMMSSZ>.json` (com sufixo `-1`, `-2`
+  se o nome já existir); se o rename falha, a rodada é recusada (rc 2) sem gastar. Não existe opção de sobrescrever. Cada rodada grava os PNG
+  em `--out-dir/run-<UTC>/` e cada registro leva `png` (caminho relativo ao `--out-dir`); imagem de rodada anterior nunca é sobrescrita. O modo
+  plano não toca em arquivo. O `--canary` lê a baseline sempre do caminho canônico `docs/spec425/medicao.json`; **promover uma rodada
+  arquivada a baseline é renomear à mão** o arquivo `medicao.<UTC>.json` de volta para `medicao.json` (decisão de quem roda).
 - **I7 (script de medição, invariante B)** — Condição não medida não conta como satisfeita: toda grandeza que o veredito do canário compara
   (`cost_usd`, `output_tokens`, `canon_min_hamming`) tem de estar presente e do tipo certo; senão é "não avaliado" (rc 3).
 
@@ -255,10 +261,12 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
   confere `complete` sem interpretar o resto.
 - **Ordem de persistência por chamada (rodada 4, I6):** chamar o gerador → registro bruto (`model`, `label`, `latency_ms`, `usage`
   sanitizado, `cost_usd: null`, `record_error: "pending"`) → grava `medicao.json`/`canario.json` → preço (`_record`; falha vira
-  `record_error` e o registro bruto fica) → grava → dHash (falha vira `record_error: hamming:<Tipo>`, o preço fica) → grava → PNG (falha vira `record_error`, o registro com preço fica) → para por custo
+  `record_error` e o registro bruto fica) → grava → dHash (falha vira `record_error: hamming:<Tipo>`, o preço fica) → grava (sempre, com sucesso ou não) → PNG (falha vira `record_error: png:<Tipo>`, o registro fica; falha de preço ou de dHash não impede o PNG, que a rubrica precisa) → para por custo
   inexato/acima do teto se for o caso. O relatório ganha `finished` (falso enquanto a rodada está em andamento ou se o processo morreu).
   `KeyboardInterrupt` depois da resposta do provider deixa a chamada no arquivo. No `--canary`, a decisão roda em `try`: exceção vira
   `decision_error` (não avaliado, rc 3) e `canario.json` sai mesmo assim. Tipos da baseline são validados antes de gastar.
+- **Limiar do dHash (rodada 5):** sem `canon_similarity_min_hamming` no perfil de arte não há default silencioso de 10: o canário dá "não
+  avaliado" (`hamming threshold missing`, rc 3). O limiar usado vai no relatório (`hamming_threshold`).
 - **Estados novos do canário (rodada 4, I7):** `canon_min_hamming` nulo/ausente/não inteiro, `output_tokens` ausente/não inteiro e
   `cost_usd` não numérico dão "não avaliado" (rc 3: `hamming not measured`, etc.); a mediana só usa linhas com `cost_basis == "rate_card"`
   e `cost_usd` numérico.
