@@ -505,6 +505,7 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
 
 ## Não rodou e por quê
 
+- **`validate` vermelho depois do pouso (04/12):** o job `api-fuzz` reprovou `POST /game/prologue/stream` (`nunca passou da validação: {'422:validation_failed': 25}`). A rota estava no grupo rápido do fuzz, com corpos aleatórios; o prólogo clássico está no grupo com catálogo. Corrigido em `tests/test_api_fuzz_schemathesis.py` (rota no `GRAPH_RE`, `len(LEGACY_GRAPH) == 5`). O `schemathesis` não está instalado nesta máquina e o CI pré-pouso de risco alto só roda o `audit-local`: por isso ninguém viu antes. A prova é o `validate` do commit da correção.
 - **Pouso da Etapa 0 + Fase A (04/12, `main` `13c74f87`):** três suítes completas (`FULL_N=2 full.sh`). A 1ª deu 3 falhas (rota-sonda 404 por um `web/dist` esquecido no worktree; reexport de `routes/opening.py` no bloco da SPEC-381; guard de structured output em `build_start_scenario_ctx`), a 2ª deu 1 (`api.py×E402 12 → 13`), a 3ª passou: 12153 passed, 330 skipped, 1 xfailed, rc 0. Correções em `fe4c0010` e `962bc849`, cada uma confirmada pela revisão Sol (`handoffs/SPEC-423-sol-review.md`). CI pré-pouso `audit-local` verde no sha exato (`13c74f87`, run `47443925371`).
 - Tudo da §6: a spec é `draft`, nada foi implementado. Roda no staging, pelo coordenador, em cada pouso.
 - `test_commit_create_same_operation_once` (`infra_local`): precisa de Postgres. Pelo D-36 não se instala

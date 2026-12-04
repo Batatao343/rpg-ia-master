@@ -38,7 +38,9 @@ EXCLUDED_RE = (
     r"|account/checkout|account/purchases/google/verify)$"
 )
 # R8: rotas caras (grafo + MockLLM) com orçamento menor.
-GRAPH_RE = r"^/game/(new|prologue|combat-simulator|art/brief)$"
+# SPEC-423: o stream do prologo usa o mesmo corpo do prologo (catalogo de raca/classe/regiao);
+# com exemplos aleatorios do grupo rapido nenhum passava da validacao (25 x 422 no CI).
+GRAPH_RE = r"^/game/(new|prologue|prologue/stream|combat-simulator|art/brief)$"
 
 # R10: allowlist do runtime fake. Fora: rotas que dependem de ``runtime.resources[0]``
 # (Postgres: operations/{id} usa resources[0].connection(); operations/{id}/cost usa
@@ -177,7 +179,7 @@ def test_scope_is_locked():
         ("POST", "/game/{game_id}/art/{generation_id}/quality"),
         ("POST", "/payments/stripe/webhook"),
     ]
-    assert len(LEGACY_GRAPH) == 4
+    assert len(LEGACY_GRAPH) == 5
     assert DB_OPS == sorted(
         [
             ("GET", "/auth/config"),
