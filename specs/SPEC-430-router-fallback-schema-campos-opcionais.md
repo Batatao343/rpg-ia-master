@@ -219,16 +219,16 @@ Roteiro de §6; anotar o resultado nesta spec (§6 e "Não rodou e por quê") no
 
 ## 5. Critérios de aceite
 
-- [ ] R2, R3, R5 vermelhos antes e verdes depois (saída dos dois rodadas no hand-back)
-- [ ] R6 verde com a lista de §3; nenhum schema da lista com campo anulável obrigatório
-- [ ] R4/I1 e I3 verdes antes e depois
-- [ ] `agents/router.py` e `agents/librarian.py` só com as linhas de R1/R5 no diff
-- [ ] Nenhum caminho de `evals/protected-paths.txt` no diff
-- [ ] Suítes `routing` e `action_contracts` de evals com o mesmo placar antes e depois
-- [ ] Smoke §6 itens 1–3 com o critério de R8 e o do item 3
+- [x] R2, R3, R5 vermelhos antes e verdes depois (saída dos dois rodadas no hand-back)
+- [x] R6 verde com a lista de §3; nenhum schema da lista com campo anulável obrigatório
+- [x] R4/I1 e I3 verdes antes e depois
+- [x] `agents/router.py` e `agents/librarian.py` só com as linhas de R1/R5 no diff
+- [x] Nenhum caminho de `evals/protected-paths.txt` no diff
+- [x] Suítes `routing` e `action_contracts` de evals com o mesmo placar antes e depois
+- [x] Smoke §6 itens 1–3 com o critério de R8 e o do item 3
 - [ ] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador)
-- [ ] Guard de FallbackLLM: nenhum `with_structured_output` novo (só schema muda)
-- [ ] Saves antigos continuam carregando (nada de save muda; sem teste novo)
+- [x] Guard de FallbackLLM: nenhum `with_structured_output` novo (só schema muda)
+- [x] Saves antigos continuam carregando (nada de save muda; sem teste novo)
 
 ## 6. Smoke test com LLM real
 
@@ -251,10 +251,37 @@ nunca passa pelo validador de ferramenta do Groq. Groq é gratuito; DeepSeek cus
 4. Opcional: `RPG_CONTRACT_PROVIDERS=groq bash scripts/dev/py.sh -m pytest tests/test_contracts_llm.py -m llm_contract`
    (prompt curto; já passava, só confirma que nada piorou).
 
+### Resultado do smoke (04/12, coordenador, modelo real)
+
+API local com os dados e as chaves do checkout principal; o código vem da `main` (`36d527d1`, "antes") ou da branch
+`spec-430` (`44ff311d`, "depois"). Um espião no cliente `openai` imprime só a mensagem do HTTP 400; outro imprime a
+rota e o alvo que o roteador devolveu. Saves apagados no fim.
+
+1. **Reprodução na `main`, Groq forçado no `classify`:** 6 turnos de criar/abordar NPC em 2 partidas. Reproduziu em 1
+   turno: 3 eventos `llm.attempt` `provider=groq` `http_status=400`, mensagem `Tool call validation failed … missing
+   properties: 'loot_context'`. Os outros 5 turnos passaram (a falha depende do que o modelo omite).
+2. **Depois da correção, mesmo `RPG_ROUTES`:** 8 turnos (1 exploração, 4 de NPC, 1 loja, 2 de combate) em 2 partidas.
+   **Zero** HTTP 400 e zero `llm.attempt` do Groq com erro. Rotas: `storyteller`, `npc_actor` ×4, `loot`,
+   `combat_agent` ×2, coerentes com a ação.
+3. **Primário (DeepSeek), combate com alvo nomeado:** `main`: 8 de 8 turnos com alvo nomeado (2 rodadas de 4).
+   Branch: 12 turnos em 3 rodadas; nas 2 rodadas com o alvo do roteador impresso, 8 de 8 nomeados ("Bandido",
+   "Guarda da esquina", "Lobo", "Mercenário de capa cinza"); na 1ª rodada, 3 de 4 lidos no save e 1 sem leitura
+   (o combate acabou no mesmo turno e o save já não tinha inimigo). O DeepSeek mandou `target` em 8 de 8 e omitiu
+   `loot_context` em 4 de 8, o que agora é aceito. Critério (≥ 3 de 4 e não pior que a `main`): atendido.
+4. Item opcional (`tests/test_contracts_llm.py -m llm_contract` no Groq): não rodou.
+
+Observação fora desta spec: nas rodadas de combate houve `llm.attempt` `invoke_error` do DeepSeek (`classify` e
+`fast`) tanto na `main` quanto na branch; é a mesma instabilidade de rede desta máquina já registrada na SPEC-422.
+
 ## Não rodou e por quê
 
-Preencher na execução. Previsto: nenhum item de staging nesta spec (o smoke é local; o efeito no staging aparece no
-próximo smoke de staging de outra spec, sem gatilho próprio aqui).
+- **Gates pós-rebase (04/12, coordenador, sobre a `main` `36d527d1`):** `tests/test_structured_output_schemas.py`,
+  `test_size_budget.py`, `test_ruff_counts.py`, `test_clock_asserts.py` e `test_spec346_router_fallback.py`, rc 0;
+  `scripts/dev/size_budget.py` rc 0. O executor tinha rodado 221 testes do escopo (12 arquivos) verdes antes do rebase.
+- **Evals `routing` e `action_contracts` (04/12, coordenador, offline com MockLLM):** `main` e branch com `passed: true`,
+  sem `hard_failures`; matriz de rotas idêntica (21 casos: 5 `combat_agent`, 7 `loot`, 3 `npc_actor`, 6 `storyteller`).
+- **Staging:** nenhum item nesta spec. O efeito aparece no próximo smoke de staging em que o DeepSeek falhar.
+- **Suíte completa:** roda no pouso, pelo coordenador.
 
 ## 7. Riscos & compatibilidade
 
