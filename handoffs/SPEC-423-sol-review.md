@@ -1,7 +1,48 @@
 # SPEC-423 — revisão sol (review)
 
 > **Veredito:** `APPROVED_WITH_FOLLOWUPS`
-> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-11-23 · **Commit revisado:** `52fc823c`
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-04 · **Commit revisado:** `ad745215` (rodadas anteriores: `52fc823c`)
+
+## Rodada de confirmação (04/12)
+
+Escopo: só os 6 commits acima do handoff `67f11131` (`886a6ad4`, `f12045bf`, `a0633169`, `da254df2`,
+`704ca77c`, `ad745215`) e as resoluções de conflito do rebase sobre a `main` `d5e9c8da`
+(`services/narrative_sink.py`, `scripts/staging/vercel_env.py`). Nada de código de produto mudou nos 6
+commits: são testes, a `note` da flag, uma entrada de catálogo de erro no web e a spec.
+
+| Item | Resultado |
+|---|---|
+| P3-5 (espera sem teto) | corrigido. `_collect` tem `threading.Timer(WAIT_S)` que injeta `error` nas filas rastreadas e levanta `TimeoutError`. Melhor que `asyncio.wait_for`: o gerador síncrono roda numa thread que o cancelamento não abandona. `tracked_worker` intercepta o worker porque `_prologue_events` resolve `_prologue_worker` no global do módulo na hora da chamada (`routes/opening.py:91-93`) |
+| P3-6 (`note` da flag) | corrigido (`config/flags.yaml:835`) |
+| P3-7 (balde do dono) | corrigido. `tests/test_abuse_policy.py:537-553` mede `user:<id>:llm_aux` com `peek`: options 0, stream `off` 1 (404), options + `POST /game/prologue` 1. §7 da spec corrigida |
+| (a) conflito `narrative_sink.py` | sem perda. `git diff main..HEAD` só **acrescenta** (`max_chars`, `normalize="none"`, `_normalized_raw`); a anotação `-> object` e o `extra_risk: Callable[[str], str] \| None` da `main` ficaram |
+| (a) conflito `vercel_env.py` | sem perda. Só `+RPG_PROLOGUE_STREAM` em `OPTIONAL_FLAGS` e `WORLD_FLAGS`; as flags da `main` (`RPG_NARRATION_SIZE` etc.) continuam |
+| (b) `off`/ausente | `routes/opening.py:114-116`: 404 `stream_disabled` antes de `current_principal`, `_enforce_owner_budget`, worker, RAG e LLM. Provado por `test_prologue_stream_off_404_without_budget` (ausente; `boom` em budget, medição, `get_llm`, `_prologue_messages`) e pelo teste novo do balde (`off` explícito). O único gasto é o slot por minuto da fronteira, já registrado na spec (linha 593) e evitado pelo cliente (e2e "servidor off: o cliente nem chama a rota"). `/game/prologue` e `/game/new` só ganharam instrumentação de tempo (revisada nas rodadas anteriores); nenhum dos 6 commits os toca |
+| SPEC-432 / SPEC-434 | nenhum teste da 423 depende de rede nem do logger `rpg` vazado: todos passaram com a guarda de rede da `main` |
+| `stream_disabled` pt-BR | `web/src/lib/errorMessages.ts:46`; `errorMessages.test.mjs` verde |
+| Medições `<MEDIR:` | nenhum marcador restante; `docs/auditorias/latencia-staging-2026-12-04.md` existe na `main` |
+
+Achados novos (P3, nenhum bloqueia):
+
+| # | Arquivo:linha | Problema | Correção |
+|---|---|---|---|
+| P3-8 | `specs/SPEC-423-latencia-abertura-prologo-stream.md:272` (I5) | "Com `off`, 404 sem consumir cota" pode ser lido como "nenhum slot"; o teste novo prova que a sondagem direta gasta 1 slot por minuto (a cota diária não). | Escrever "sem consumir a cota diária (o slot por minuto da fronteira conta; o cliente não chama a rota)". |
+| P3-9 | `specs/SPEC-423-latencia-abertura-prologo-stream.md:614` | A entrada do histórico diz "23/11", mas o commit `704ca77c` é de 04/12. | Corrigir a data, ou nada. |
+
+Evidência desta rodada (um processo por vez, `-n 2` no máximo, RAM 1,7–2,3 GB):
+
+| Comando | Resultado |
+|---|---|
+| `pytest -n 2` em `test_abuse_policy`, `test_opening_stream`, `test_prologue`, `test_prologue_stream`, `test_prologue_stream_options`, `test_prologue_stream_route`, `test_spec381_route_label` | 122 passed |
+| `pytest` em `test_api_fuzz_schemathesis`, `test_size_budget` | 8 passed |
+| `pytest -n 2` em `test_mediated_stream`, `test_stream_structured`, `test_streaming`, `test_spec368_replace`, `test_spec192_vercel_env`, `test_spec192_staging_scripts`, `test_spec325_flags`, `test_type_gate` (cobrem os dois arquivos com conflito) | 225 passed |
+| `web/ npm test` | 339 pass, 0 fail |
+| `web/ npx playwright test e2e/opening-stream.spec.ts --workers=1` | 5 passed |
+
+Não rodou: mutação (os 6 commits não mudam produto), `red_green.sh` (já registrado na re-revisão), suíte
+completa (do coordenador no pouso), fases B1/B2 e Fase A com `on` no staging (fora desta rodada).
+`git status` limpo no fim; nenhum processo meu ficou aberto (os `pytest` listados por `ram.sh` são do
+checkout do OneDrive, de outra sessão).
 
 ## Re-revisão (2026-11-23, topo `52fc823c`)
 
