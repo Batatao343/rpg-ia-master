@@ -73,6 +73,28 @@ def test_strip_credentials_preserva_rpg():
     assert set(env) == {"RPG_PLAY_ACCOUNT_KEY", "RPG_FORCE_MOCK"}
 
 
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("http://127.0.0.1:54321", True),  # `supabase start` (audit-local do CI)
+        ("http://localhost:54321", True),
+        ("http://[::1]:54321", True),
+        ("https://abcdefghijklmnopqrst.supabase.co", False),  # staging/producao: remove
+        ("", False),
+        ("nao-e-url", False),
+    ],
+)
+def test_service_role_so_fica_com_supabase_local(url, kept):
+    """O gate `audit-local` proibe pulo de teste de seguranca: `test_storage_security_local`
+    precisa da service role do stack LOCAL. Com URL externa a chave sai como qualquer credencial."""
+    env = {"SUPABASE_URL": url, "SUPABASE_SERVICE_ROLE_KEY": "k", "JINA_API_KEY": "j"}
+    if not url:
+        del env["SUPABASE_URL"]
+    removed = og.strip_credentials(env)
+    assert ("SUPABASE_SERVICE_ROLE_KEY" in env) is kept
+    assert "JINA_API_KEY" in removed and "JINA_API_KEY" not in env
+
+
 def test_is_checkout_dotenv(tmp_path):
     assert og.is_checkout_dotenv(None, tmp_path)
     assert og.is_checkout_dotenv(tmp_path / ".env", tmp_path)

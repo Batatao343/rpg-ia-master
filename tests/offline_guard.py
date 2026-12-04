@@ -75,8 +75,30 @@ def is_live_run(markexpr: str) -> bool:
     return False
 
 
+def _local_stack_names(environ: Mapping[str, str]) -> frozenset[str]:
+    """Chaves que NAO sao credencial real: a service role de um Supabase local (`supabase start`).
+
+    `scripts/audit_local_gate.py` injeta `SUPABASE_URL` em loopback + a service role do stack
+    local; sem ela `tests/test_storage_security_local.py` pula e o gate do `audit-local` proibe
+    pulo de teste de seguranca (regressao do pouso da SPEC-432, 04/12). Com URL externa (staging,
+    producao) a chave continua sendo removida; a guarda de socket barra host externo de todo modo.
+    """
+    from urllib.parse import urlsplit
+
+    try:
+        host = urlsplit(environ.get("SUPABASE_URL", "")).hostname
+    except ValueError:
+        return frozenset()
+    return frozenset({"SUPABASE_SERVICE_ROLE_KEY"}) if host and is_loopback(host) else frozenset()
+
+
 def credential_names_in(environ: Mapping[str, str]) -> list[str]:
-    return sorted(k for k in environ if k in CREDENTIAL_NAMES or CREDENTIAL_PATTERN.match(k))
+    keep = _local_stack_names(environ)
+    return sorted(
+        k
+        for k in environ
+        if k not in keep and (k in CREDENTIAL_NAMES or CREDENTIAL_PATTERN.match(k))
+    )
 
 
 def strip_credentials(environ: MutableMapping[str, str]) -> list[str]:
