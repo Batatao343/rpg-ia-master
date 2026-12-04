@@ -118,9 +118,9 @@ def test_api_commit_passes_one_normalized_consolidate_for_all_attempts(monkeypat
     assert captured["llm_cost_usd"] == sum(
         (event.cost_usd for event in captured["usage_events"]), Decimal("0")
     )
-    assert captured["llm_cost_usd"] == Decimal(
-        "0.000345850"
-    )  # SPEC-237: Jina priced by tokens, not US$ 1
+    assert (
+        captured["llm_cost_usd"] == Decimal("0.000612850")
+    )  # 04/12 card (SPEC-431): 0.000206 + 0.000406 + Jina 17 tok 0.00000085; SPEC-237: Jina priced by tokens, not US$ 1
     assert state["_storage_version"] == 2
     assert "Texto privado" not in repr(captured["usage_events"])
 

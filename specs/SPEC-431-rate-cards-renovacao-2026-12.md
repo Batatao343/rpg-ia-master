@@ -128,6 +128,7 @@ vencido), deploy, cotação de imagem 200 (sem gerar), STT 200, cron `finops` 20
   `test_rate_card_freshness.py` era o da `main`. Os testes do Groq fixam 0,17/0,09/0,36 e 0,33/0,17/0,71.
 - `publish_rate_card.py` só `--dry-run`; `--confirm-staging`, variáveis e deploy ficam com o coordenador (§6).
 - `finops_margin_sim.py` não lê os cards: saídas antes/depois idênticas (ver `docs/spec431/margem.md`).
+- Follow-up (coordenador, P3-3 da revisão): `playtest/pricing.py` segue com Groq antigo (teto `--real` subestima ~2x).
 - Testes `*_local.py` (Postgres local) não rodaram; `test_bug_finops_wallet_jobs_local.py` teve o esperado 0,000330000 → 0,000543000 por cálculo.
 
 ## 7. Riscos & compatibilidade

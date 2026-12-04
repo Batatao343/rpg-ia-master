@@ -6,12 +6,9 @@ Os custos por turno vêm de baselines medidos e fixos no código (`BASELINES`), 
 (preço − taxa − meta), então a margem % independe do custo por turno. A saída única está abaixo.
 
 **O que mudou de fato e o que a simulação não mostra.** A Groq subiu ~2,2× por token (20b: 0,075/0,037/0,30 →
-0,17/0,09/0,36; 120b: 0,15/0,075/0,60 → 0,33/0,17/0,71 por 1M). O débito do usuário usa o custo do card instalado, então
-o débito em Estilhas sobe junto com o custo real da Groq (turnos que caem na Groq gastam mais Estilhas); a margem % por
-SKU não cai por isso enquanto o card estiver fresco. DeepSeek (primário) não mudou. Resultado: **nenhum SKU ficou
+0,17/0,09/0,36; 120b: 0,15/0,075/0,60 → 0,33/0,17/0,71 por 1M). Turno de texto ainda não é cobrado em Estilhas (só imagem e STT reservam na carteira), então nenhum débito muda. A alta muda o custo registrado (`usage_events`, `llm_cost_usd`), o gasto diário (teto R$ 5 do staging, que enche mais rápido nos turnos via Groq) e o teto por tentativa de `admit_attempt` quando a cobrança de texto ligar (20b de US$ 0,0295 para 0,0459; 120b de 0,0590 para 0,0898). DeepSeek (primário) não mudou. Resultado: **nenhum SKU ficou
 abaixo da meta de 5 % por causa do Groq** (as 6 linhas "NAO" abaixo são os cenários de deriva ≥ 1,25×, já presentes
 antes e fora do escopo). Preço de venda, SKUs, tetos de reserva e `max_provider_usd` não foram editados (D1: não repassar).
-O efeito real é no gasto diário do staging (teto R$ 5), que enche mais rápido nos turnos via Groq.
 
 ---
 

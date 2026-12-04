@@ -20,7 +20,7 @@ from scripts.staging.synthetic_data import WALLET_PRICING, WALLET_SKU, seed_wall
 
 DEFAULT_PRICING_ID = WALLET_PRICING
 SOURCE_PROFILES = {"portrait": "staging-326-portrait", "scene": "staging-326-scene"}
-PROFILE_SOURCE = "SPEC-409 renewal of the SPEC-326 staging profile (same model/size/ceiling)"
+PROFILE_SOURCE = "SPEC-431 renewal of the SPEC-326 staging profile (same model/size/ceiling)"
 _PROFILE_SQL = """insert into app.image_price_profiles
   (profile_id, pricing_version_id, model, size, max_provider_usd, source, expires_at)
 select %s, %s, model, size, max_provider_usd, %s, now() + interval '90 days'
