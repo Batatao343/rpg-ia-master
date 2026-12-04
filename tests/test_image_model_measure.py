@@ -274,7 +274,7 @@ def test_canary_compara_com_medicao_e_grava_divergencias(tmp_path, monkeypatch, 
     (tmp_path / "medicao.json").write_text(json.dumps(_baseline()), encoding="utf-8")
     monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: 1)
     args = ["--canary", "--max-usd", "0.25", "--out-dir", str(tmp_path / "o"), "--confirm-spend"]
-    assert mim.main(args) == 0
+    assert mim.main(args) == mim.EXIT_DIVERGED
     data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
     assert len(data["divergences"]) == 2
     assert any("output_tokens" in d for d in data["divergences"])
@@ -287,9 +287,11 @@ def test_canary_sem_medicao_nao_inventa_divergencia(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
     monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: None)
     args = ["--canary", "--max-usd", "0.25", "--out-dir", str(tmp_path / "o"), "--confirm-spend"]
-    assert mim.main(args) == 0
+    assert mim.main(args) == mim.EXIT_NOT_EVALUATED
     data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
     assert data["divergences"] == [] and data["baseline"] is False
+    assert data["evaluated"] is False and "baseline" in data["not_evaluated_reason"]
+    assert "NOT evaluated" in capsys.readouterr().out
 
 
 # --- Opus review (04/12): baseline, paid-call record, image order -------------------- #
@@ -313,7 +315,7 @@ def test_baseline_sem_usage_nao_perde_o_registro_pago(tmp_path, monkeypatch, no_
     (tmp_path / "medicao.json").write_text(
         json.dumps({"calls": [{"model": NEW, "format": "portrait"}]}), encoding="utf-8"
     )
-    assert mim.main(_canary_args(tmp_path)) == 0
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_NOT_EVALUATED  # nothing comparable
     data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
     assert len(data["calls"]) == 1 and data["baseline"] is True
 
@@ -326,7 +328,7 @@ def test_round_trip_medicao_e_canario(tmp_path, monkeypatch, no_hash):
     assert mim.main(args) == 0
     assert mim.main(_canary_args(tmp_path)) == 0
     data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
-    assert data["baseline"] is True and data["divergences"] == []
+    assert data["baseline"] is True and data["divergences"] == [] and data["evaluated"] is True
 
 
 def test_falha_no_registro_de_chamada_paga_grava_o_que_ja_foi_pago(tmp_path, monkeypatch):
@@ -347,8 +349,13 @@ def test_falha_no_registro_de_chamada_paga_grava_o_que_ja_foi_pago(tmp_path, mon
     args = ["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"]
     assert mim.main(args) == 0
     data = json.loads((tmp_path / "medicao.json").read_text(encoding="utf-8"))
-    assert len(data["calls"]) == 1 and Decimal(data["spent_usd"]) > 0
+    assert len(data["calls"]) == 2 and Decimal(data["spent_usd"]) > 0
     assert data["stopped"] == "record_error: ValueError"
+    ghost = data["calls"][1]
+    assert ghost["cost_usd"] is None and ghost["cost_basis"] == "unknown"
+    assert ghost["record_error"] == "ValueError" and ghost["label"] == "epico"
+    assert data["unpriced_calls"] == 1
+    assert Decimal(data["spent_upper_bound_usd"]) == Decimal(data["spent_usd"]) + Decimal("0.25")
 
 
 def test_repeticao_do_elfo_manda_raca_e_depois_retrato(tmp_path, no_hash):
@@ -379,4 +386,61 @@ def test_mediana_do_canario_so_compara_mesmo_label_e_complexidade():
 
     base = [row("elfo", "high", 1000), row("vrel", "high", 5000), row("vrel", "high", 5000)]
     call = {"model": NEW, "label": "elfo", "complexity": "high", "usage": {"output_tokens": 1100}}
+    assert mim.canary_verdict(call, base, hamming_min=14) == []
+
+
+# --- Opus review round 2: "not measured" must never look like "passed" --------------- #
+def _seed_baseline(tmp_path, monkeypatch):
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    (tmp_path / "medicao.json").write_text(json.dumps(_baseline()), encoding="utf-8")
+
+
+def test_canario_feliz_avaliou_sem_divergencia_sai_0(tmp_path, monkeypatch, capsys, no_hash):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    _seed_baseline(tmp_path, monkeypatch)
+    assert mim.main(_canary_args(tmp_path)) == 0
+    assert "0 divergences" in capsys.readouterr().out
+
+
+def test_canario_com_divergencia_sai_diferente_de_0(tmp_path, monkeypatch, no_hash):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=3000))
+    _seed_baseline(tmp_path, monkeypatch)
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_DIVERGED != 0
+
+
+class _Down(Fake):
+    def generate(self, request):
+        raise RuntimeError("down")
+
+
+@pytest.mark.parametrize("case", ["budget", "provider", "record"])
+def test_canario_sem_chamada_medida_nao_vira_verde(tmp_path, monkeypatch, capsys, no_hash, case):
+    _seed_baseline(tmp_path, monkeypatch)
+    monkeypatch.setattr(mim, "_build_generator", _Down if case == "provider" else Fake)
+    if case == "record":
+        monkeypatch.setattr(mim, "_price", lambda model, usage: 1 / 0)
+    args = _canary_args(tmp_path)
+    if case == "budget":
+        args[args.index("0.25")] = "0.1"
+    assert mim.main(args) == mim.EXIT_NOT_EVALUATED != 0
+    out = capsys.readouterr().out
+    assert "NOT evaluated" in out and "0 divergences" not in out
+    data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
+    assert data["evaluated"] is False and data["not_evaluated_reason"]
+
+
+def test_baseline_ausente_nao_e_avaliacao(tmp_path, monkeypatch, capsys, no_hash):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake())
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_NOT_EVALUATED
+    assert "NOT evaluated" in capsys.readouterr().out
+
+
+def test_veredito_ignora_registro_sem_preco_ou_sem_usage():
+    base = [
+        {"model": NEW, "format": "portrait", "label": "elfo", "complexity": "high",
+         "cost_usd": None, "usage": None},
+        {"model": NEW, "format": "portrait", "label": "elfo", "complexity": "high"},
+    ]  # fmt: skip
+    call = {"model": NEW, "label": "elfo", "complexity": "high", "usage": {"output_tokens": 10}}
     assert mim.canary_verdict(call, base, hamming_min=14) == []
