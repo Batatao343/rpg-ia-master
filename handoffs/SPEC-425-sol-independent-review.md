@@ -5,10 +5,11 @@
 > tem de ser review, independent-review, eval-authoring ou port-review) e quebraria
 > `tests/test_handoff_names.py`. `SPEC-425-sol-review.md` (Etapa 0) ficou intocado.
 > **Veredito:** `CHANGES_REQUIRED`
-> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`)
+> **Revisor:** Claude Opus 5.5 / sol (spec-reviewer, independente do executor) · **Data:** 2026-12-04 · **Commit revisado:** rodada 1 `cecff72b`; rodada 2 `d1914edd..c8a1e417` (`3ff56412` + `c8a1e417`); rodada 3 `07c19518..0df84362` (`b1cf8eba` + `0df84362`)
 >
-> Rodada 2: o veredito continua `CHANGES_REQUIRED`. P1-1, P3-1, P3-2, P3-3 e P3-5 estão fechados.
-> Ficam abertos um P1 novo (P1-2) e a metade restante do P2-1. Detalhe em "Rodada 2 (2026-12-04)".
+> Rodada 3: o veredito continua `CHANGES_REQUIRED`. P1-2 e P2-1b fecharam. Fica aberto o P1-3: o
+> canário sai com rc 0 ("0 divergences") numa rodada que parou porque `cost_basis` não é `rate_card`
+> (ou porque o custo passou de US$ 0,25). Detalhe em "Rodada 3 (2026-12-04)".
 
 ## Escopo
 
@@ -100,7 +101,97 @@ Revisei só `d1914edd..HEAD`: `3ff56412` (script e testes) e `c8a1e417` (spec).
 | P1-2 | P1 | `scripts/art/measure_image_model.py:315-336` e `:383-392` | **O canário passa sem ter medido nada.** Se `calls` volta vazio (parada pelo teto, por exemplo `--max-usd 0.1`; `provider_error`; ou `record_error`), `_canary_report` devolve `divergences: []`, o CLI imprime `canary: 0 divergences (inside the measured band)` e sai com rc 0. Reproduzi os três casos (`probe_r2.py`): `budget`, `provider` e `record` deram rc 0, 0 calls e "0 divergences". No caso `record`, 1 PNG foi pago. O canário (R15) decide o go/no-go da troca em produção, e um falso verde aqui libera a troca às cegas. O defeito já existia na rodada 1 e eu não o apontei; é do escopo desta branch, que criou o canário no CLI. | Em `_canary_report`, quando `not calls` ou `report["stopped"]`, devolver `evaluated: false` com o motivo. `_print_canary` imprime `canary: NOT evaluated (stopped: …)`. `main` sai com código ≠ 0 quando o canário não foi avaliado ou tem divergências. Testes: os três casos acima esperam `evaluated: false` e rc ≠ 0, e a saída não pode conter "0 divergences". |
 | P2-1b | P2 | `scripts/art/measure_image_model.py:257-261` | A chamada paga cujo `_record` falhou some de `calls`, e `spent_usd` subestima o gasto real. | No `except`: (1) acrescentar a `calls` um registro mínimo com `model`, `label`, `format`, `complexity`, `refs`, `endpoint`, `latency_ms`, `usage` (via `safe_provider_usage` num `try` próprio, senão `{}`), `cost_usd: null`, `cost_basis: "unknown"` e `record_error: <Tipo>`; (2) gravar no relatório `unpriced_calls: 1` e `spent_upper_bound_usd = spent + PER_CALL_CEILING`. O teste `test_falha_no_registro_…` passa a exigir `len(calls) == 2`, com o segundo registro sem preço. Com P1-2, um canário com `record_error` sai como não avaliado. |
 
+## Rodada 3 (2026-12-04)
+
+Revisei só `07c19518..HEAD`: `b1cf8eba` (script e testes) e `0df84362` (spec).
+
+### Achados da rodada 2
+
+- **P1-2 fechado** nos três casos que eu tinha reproduzido. Rodei de novo o `probe_r2.py`, agora como
+  `probe_r3.py`, contra o código novo:
+
+  | caso | rc | `evaluated` | saída |
+  |---|---|---|---|
+  | `budget` | 3 | `false` | `NOT evaluated: no measured call` |
+  | `provider` | 3 | `false` | `NOT evaluated: no measured call` |
+  | `record` | 3 | `false` | `NOT evaluated: no measured call` |
+
+  Baseline ausente também sai com rc 3, e divergência sai com rc 1. A precedência está certa:
+  `_canary_exit` olha `divergences` antes de `evaluated`.
+- **P2-1b fechado.** No caso `record`, `calls` tem 1 registro com `cost_usd: null`,
+  `cost_basis: "unknown"`, `record_error: "ValueError"` e o `usage` sanitizado. O relatório traz
+  `unpriced_calls: 1` e `spent_upper_bound_usd: 0.25`. O registro sem preço não tem `prompt` nem
+  bytes.
+- **O teto não mudou.** A próxima chamada continua decidida só por `spent`. Como a chamada sem preço
+  faz `break` na hora, não existe "próxima chamada" depois dela (`:285-289`), e o limite superior só
+  entra no relatório. Isso basta.
+
+### Achados novos
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-3 | P1 | `scripts/art/measure_image_model.py:354-376` (`_canary_report`) e `:447-450` | **Ainda há um caminho de falso verde.** O canário ignora `report["stopped"]` quando a chamada tem preço. Reproduzi (`probe_r3.py`, caso `basis_not_rate_card`): com usage sem `input_tokens_details`, o preço sai com `cost_basis: estimated`, custo 1,000 (acima dos 0,25 da própria rodada) e `stopped: "cost_basis 'estimated' is not billable exactly: the switch cannot go on"`. Mesmo assim o canário imprime `canary: 0 divergences (inside the measured band)` e sai com **rc 0**, com `evaluated: true`. Uma chamada acima de US$ 0,25 com tokens dentro da faixa dá o mesmo resultado. Na renovação mensal (R15), são exatamente os sinais de deriva de preço ou de card que o canário existe para pegar. | Passar `stopped` para `_canary_report`. Uma parada de `_stop_reason` (`cost_basis`, custo acima do teto) entra em `divergences` (`f"run stopped: {stopped}"`) e leva a rc 1. Uma parada sem chamada medida continua rc 3. Teste: `Fake(usage={"input_tokens": 100, "output_tokens": 1000})` com baseline comparável de 1000 tokens exige rc ≠ 0 e uma divergência com "cost_basis". Faltam também um caso com custo acima de 0,25 e tokens dentro da faixa, e a linha correspondente na tabela de códigos de saída da spec. |
+| P3-6 | P3 | `scripts/art/measure_image_model.py:308-318` (`_comparable`) e a spec (linha "O canário e a mediana ignoram esses registros") | A mediana **não** ignora registro sem preço que tenha `usage.output_tokens`: no caso `baseline_only_unpriced`, uma baseline feita só desse registro deu `evaluated: true`. O teste `test_veredito_ignora_registro_sem_preco_ou_sem_usage` usa `usage: None`, então prova só a parte "sem usage". Os tokens dessa chamada são reais, logo não é um falso verde de gasto, mas a spec afirma algo que o código não faz. | Filtrar `c.get("cost_usd") is not None` em `_comparable` (é o que a spec promete) e acrescentar ao teste uma linha sem preço que tenha `output_tokens`. A outra saída é corrigir o texto da spec. |
+| P3-7 | P3 | `scripts/art/measure_image_model.py:448-451` (modo normal) | Fora do canário, `main` sai com rc 0 mesmo com `stopped` de `cost_basis`, `provider_error`, `record_error` ou `missing_reference` (caso `normal_stop`), e o `medicao.json` não registra quantas chamadas o plano tinha. Quem ler o arquivo na Etapa 2 vê `stopped` e `unpriced_calls`, mas não tem um campo direto que diga "rodada completa". A parada pelo teto é esperada (a matriz é cortada no fim), mas as outras invalidam a medição. | Gravar `planned_calls` e `complete` (`stopped is None`) no relatório. Sair com rc ≠ 0 quando `stopped` não começa com `budget:` ou quando `unpriced_calls > 0`. |
+
 ## Evidência verificada
+
+### Rodada 3
+
+`bash scripts/dev/red_green.sh 425` no worktree, em 04/12, sobre `0df84362`:
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_image_model_measure.py::test_baseline_ausente_nao_e_avaliacao | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_baseline_invalida_recusa_antes_de_gastar | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_baseline_sem_usage_nao_perde_o_registro_pago | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_com_divergencia_sai_diferente_de_0 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_feliz_avaliou_sem_divergencia_sai_0 | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canario_sem_chamada_medida_nao_vira_verde | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canary_compara_com_medicao_e_grava_divergencias | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_canary_sem_medicao_nao_inventa_divergencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_dependente_sem_o_retrato_nao_roda_sem_referencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_epico_envia_retrato_do_elfo_primeiro_e_prompt_na_mesma_ordem | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_falha_no_primeiro_retrato_nao_dispara_dependentes | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_image_model_measure.py::test_falha_no_registro_de_chamada_paga_grava_o_que_ja_foi_pago | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_mediana_do_canario_so_compara_mesmo_label_e_complexidade | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_plano_16_casos_na_ordem_de_prioridade | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_plano_padrao_nao_loga_reference_missing | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_registro_leva_label_e_portrait_from | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_repeticao_do_elfo_manda_raca_e_depois_retrato | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_retrato_de_outra_complexidade_nao_serve_de_referencia | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_round_trip_medicao_e_canario | vermelho | verde | OK |
+| tests/test_image_model_measure.py::test_veredito_ignora_registro_sem_preco_ou_sem_usage | vermelho | verde | OK |
+
+red_green: 19/20 OK (o verde-verde é a guarda de regressão de P3-4)
+
+**Prova independente do vermelho.** Rodei os testes da branch contra o script de `07c19518`, a versão
+da rodada 2, injetado pelo plugin `scratchpad/plug/oldmim.py`, sem tocar no worktree. Ficaram 10
+vermelhos:
+
+- os testes da rodada 3: `canario_sem_chamada_medida_nao_vira_verde`, nos casos budget, provider e
+  record; `canario_com_divergencia_sai_diferente_de_0`; `baseline_ausente_nao_e_avaliacao`; e
+  `falha_no_registro_…`, que agora exige o registro sem preço;
+- testes antigos de canário que passaram a afirmar `evaluated` e os códigos de saída.
+
+Os testes do P1-2 e do P2-1b, portanto, falham sem a correção.
+
+`probe_r3.py` (gerador falso, `_PROJECT_OUT` em tmp, nenhum `--confirm-spend` real):
+
+| caso | rc | `evaluated` | `calls` | `spent_usd` | `spent_upper_bound_usd` | `unpriced_calls` |
+|---|---|---|---|---|---|---|
+| `budget` | 3 | `false` | 0 | 0 | — | — |
+| `provider` | 3 | `false` | 0 | 0 | — | — |
+| `record` | 3 | `false` | 1 | 0 | 0.25 | 1 |
+| `basis_not_rate_card` | **0** | **`true`** | 1 | 1,000 | — | — |
+| `baseline_only_unpriced` | 0 | `true` | — | — | — | — |
+| `normal_stop` (modo normal, `cost_basis`) | 0 | — | — | — | — | — |
+
+No caso `basis_not_rate_card` o canário imprimiu "0 divergences" (P1-3). O caso
+`baseline_only_unpriced` é o P3-6 e o `normal_stop` é o P3-7.
+
+Testes focados, processo único (`pt.sh` com `test_image_model_measure`, `test_dynamic_art_brief`,
+`test_openai_images` e `test_image_pricing`): **106 passed** (rc=0). `ruff check` limpo.
 
 ### Rodada 2
 
@@ -182,12 +273,14 @@ tests/test_dynamic_art_brief.py tests/test_openai_images.py tests/test_image_pri
 
 - `3ff56412`: P1-1, P2-1 (parcial), P3-1, P3-2, P3-3, P3-4 (docstring).
 - `c8a1e417`: P3-5 (spec).
+- `b1cf8eba`: P1-2 e P2-1b. `0df84362`: a spec registra os códigos de saída e a chamada sem preço.
 
 ## Pendências
 
-- Rodada 2: P1-2 (o canário não pode passar sem chamada medida, e precisa sair com rc ≠ 0) e P2-1b
-  (registro mínimo da chamada paga que ficou sem preço, mais `unpriced_calls` e
-  `spent_upper_bound_usd`). Os dois nesta branch, antes da Etapa 1 paga (executor Terra).
+- Rodada 3, bloqueia: P1-3. Qualquer `stopped` de `_stop_reason` numa rodada de canário vira
+  divergência e sai com rc 1. Nesta branch, antes da Etapa 1 paga.
+- Rodada 3, pode ir junto ou depois: P3-6 (a mediana ignorar o registro sem preço, como a spec diz) e
+  P3-7 (`planned_calls`, `complete` e rc ≠ 0 do modo normal em parada que não seja de teto).
 
 ## Comandos rodados
 
@@ -209,4 +302,11 @@ bash scripts/dev/red_green.sh 425 → red_green: 14/15 OK
 bash scripts/dev/pt.sh <4 arquivos> → 99 passed
 ruff check (script + teste) → All checks passed
 python -m scripts.art.measure_image_model --max-usd 2 --out-dir <scratch> → plan: 16 calls
+# rodada 3
+git diff 07c19518..HEAD --stat → 3 arquivos, +151 −21
+probe_r3.py (Fake/Boom, _PROJECT_OUT em tmp) → budget/provider/record rc 3; basis_not_rate_card rc 0 "0 divergences" (P1-3); baseline_only_unpriced evaluated; normal_stop rc 0
+pytest -p oldmim (script de 07c19518 + testes da branch) → 10 vermelhos (testes da rodada 3 e asserções novas)
+bash scripts/dev/red_green.sh 425 → red_green: 19/20 OK
+bash scripts/dev/pt.sh <4 arquivos> → 106 passed
+ruff check (script + teste) → All checks passed
 ```
