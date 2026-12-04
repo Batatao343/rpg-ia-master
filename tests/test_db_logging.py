@@ -14,7 +14,9 @@ from observability import logging_setup
 from observability.metrics import metrics
 
 ROOT = Path(__file__).resolve().parents[1]
-DSN = "postgresql://user:pw-SENTINELA@db-SENTINELA.invalid:5432/prod"
+# SPEC-432: porta fechada em loopback (nada escuta na 1). O host `.invalid` antigo fazia uma
+# consulta DNS real a cada rodada; a falha de conexão que o teste precisa é a mesma.
+DSN = "postgresql://user-SENTINELA:pw-SENTINELA@127.0.0.1:1/prod-SENTINELA"
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +46,7 @@ def test_pool_timeout_logged(capsys):
     lines = [json.loads(x) for x in out.splitlines() if x.startswith("{")]
     (line,) = [x for x in lines if x["event"] in {"db.pool_timeout", "db.connect_failed"}]
     assert line["pool"] == "request" and line["wait_ms"] >= 0 and line["level"] == "error"
-    assert "SENTINELA" not in out and "invalid" not in out.replace("error_type", "")
+    assert "SENTINELA" not in out and "127.0.0.1" not in out  # DSN (host incluso) fora do log
 
 
 def test_admin_pool_label(capsys):

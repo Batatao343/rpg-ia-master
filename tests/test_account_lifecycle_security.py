@@ -60,6 +60,12 @@ def account_client(monkeypatch):
                 raise Unauthorized("invalid")
             return self.verify(access).user_id
 
+        def logout(self, access_token):
+            # SPEC-432: o método herdado fazia POST de verdade em http://auth.test (DNS real).
+            # O comportamento que os testes já viam é o mesmo: o provedor está fora do ar, a rota
+            # registra `auth.logout.revoke_failed` e responde 204 limpando os cookies.
+            raise ConnectionError("auth.test indisponivel (fake)")
+
     identity = Identity()
     tombstones = set()
 
