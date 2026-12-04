@@ -1,4 +1,4 @@
-# ESTADO_ATUAL — 2026-11-23
+# ESTADO_ATUAL — 2026-12-04
 
 > **Regra deste arquivo: substituir, nunca anexar.** Teto de 8 KB
 > (`uv run python scripts/spec_index.py estado-size` falha acima disso).
@@ -8,20 +8,21 @@
 
 ## Estado em 10 linhas
 
-- **staging = `6f10f34e` (23/11)**: migrações 413 e 410 aplicadas, rate card `2026-11-13-v1` publicado, `RPG_RLS_STRICT_PRINCIPAL=on`, `RPG_ARCHIVE_RECORD=shadow`. `post_deploy` e `vercel_smoke` verdes. **Turnos e novo jogo falham desde 23/11 13:11 UTC:** DeepSeek responde 402 e um `stream_interrupted` do fallback virou US$ 1 de gasto estimado (503 `daily_spend_cap` até 03:00 UTC; spec com a `fb`). Kill switch `image_generation` fica desligado lá.
-- **`VERCEL_TOKEN` do `.env.staging` perdeu o escopo do time em 14/11:** `vercel_env.py` dá 403. Variáveis não secretas vão pela CLI logada (`npx vercel@64.2.0 env add NOME production --force`); segredos intocados desde 10/11.
-- **Fechadas em 22/11:** 409, 411 (R5 aprovado no `eval-governance`), 424. **413** `in-progress` só por 2 critérios que não rodam nesta máquina (RPCs com JWT de usuário; `rollback.sql` num Postgres local). **410** `in-progress`: `on` ligado; faltam `e2e_session`, `job_survival` e `account_deletion_recovery` no `on` (`docs/spec410/README.md`).
-- **Os rate cards vencem em 13/12; a `main` fica vermelha de propósito a partir de 03/12** (`test_rate_card_freshness`) até renovar: `docs/spec197/runbooks/budget.md` § Renovação. O card de imagem renovado ganha `extra_models` (425 R1/R3).
-- **425 (troca do modelo de imagem; `gpt-image-2` desliga em 10/02/2027):** Etapa 0 (suporte inerte ao 2.6 + script de medição com teto de US$ 2) na `main`. Etapas 1–3 esperam o dono (Bloqueios).
-- **426 `done` (23/11):** gate de tipos cobre `character_creator.py`, os 10 `agents/` com LLM estruturado e os `services/` que chamam LLM (baseline 247 entradas; job `types` bloqueante, 38 s). Parâmetro `llm` novo usa `LLMClient`. Ainda cego: `agents/storyteller.py`.
-- **Latência (419–423, 427–429, sessão `fb`):** 419–422, 427 e 428 na `main` com flags `off`, `in-progress` até o staging; 423 parte 1 revisada na branch; 429 `draft` espera o dono. Detalhe: `CHANGELOG.md` 22–23/11.
-- Suíte: última completa verde em 22/11, 11892 passed (`FULL_N=3 bash scripts/dev/full.sh`). Flakes: `test_spec361_gate::test_prazo_real_por_thread` (tempo); `test_spec382_node_golden[campaign_secret_rusher_off]`; e2e "F17 workspace_modes".
+- **staging = `36d527d1` (04/12)**: card `2026-12-04-v1` publicado (`spec431-staging-2026-12-04`), `RPG_RLS_STRICT_PRINCIPAL=on`, `RPG_MEDIATED_STREAM=on`, `RPG_ARCHIVE_RECORD=shadow`, `RPG_NARRATION_SIZE=shadow`, `RPG_ACTION_QUEUE=on`. `post_deploy`, `vercel_smoke`, `e2e_session`, `voice_smoke`, cotação de imagem e cron `finops` verdes. Kill switch `image_generation` fica desligado lá.
+- **Rate cards renovados em 04/12 (431 `done`):** a Groq subiu (`gpt-oss-20b` 0,17/0,09/0,36; `gpt-oss-120b` 0,33/0,17/0,71 por 1M); resto igual. **Próximo vencimento 03/01/2027; a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): `docs/spec197/runbooks/budget.md` § Renovação.
+- **Fechadas:** 409, 410 (RLS `on` verde no staging, 04/12), 411, 424, 426, 431. **413** `in-progress` só por 2 critérios que não rodam nesta máquina (RPCs com JWT de usuário; `rollback.sql` em Postgres local).
+- **`VERCEL_TOKEN` do `.env.staging` venceu em 14/11:** `vercel_env.py` dá 403. Variáveis não secretas vão pela CLI logada (`npx vercel@64.2.0 env add NOME production --force`); segredos intocados desde 10/11.
+- **425 (troca do modelo de imagem; `gpt-image-2` desliga em 10/02/2027):** Etapa 0 na `main`; o card de 04/12 já tem `extra_models`. Etapa 1 parada: `scripts/art/measure_image_model.py` em modo plano acusa `art.reference_missing` (retrato de identidade), consertar antes de gastar; depois decisões do dono.
+- **Flake do golden 382: causa achada (434).** `_HEX_RE` de `tests/spec382_node_golden.py` só mascara id com dígito; `event_id` só com letras a–f muda o digest (~1 em 2.557). 432 (suíte offline: `prepare_shared_query_vector` chama a Jina real com `.env` presente) e 434 `approved`, com a sessão `f8`; 433 (troca do STT `gpt-4o-mini-transcribe`, desliga 26/02/2027) `draft`.
+- **Latência (sessão `fb`):** 419–422, 427, 428 na `main`; smokes e medições no staging em curso; 423 na branch; 429 `draft` (piso de US$ 1 por `stream_interrupted`) espera o dono; 430 (fallback Groq do roteador) na branch. Detalhe: `CHANGELOG.md`.
+- **Achados de produto das gravações de vídeo:** `docs/descricao_projeto/achados-produto-2026-11.md` (7 itens, quase todos sem spec).
+- Suíte: última completa verde em 04/12, 12024 passed (`FULL_N=2 bash scripts/dev/full.sh`, ~13 min com a máquina quieta). Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec382_node_golden` (434); `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes".
 
 ## Próximos 3 passos
 
-1. **Staging, quando o DeepSeek tiver saldo e o teto diário zerar:** rodar `e2e_session`, `job_survival --skip-redeploy` e `account_deletion_recovery` no `on` e fechar a 410. Rollback: `shadow` + redeploy. A sessão `fb` usa o staging para 419 §6 itens 2–3 e 423.
-2. **Até 03/12:** renovar os 4 rate cards, com `extra_models` no de imagem.
-3. **Follow-ups:** flake da 382: na suíte que falhou cada log chegou 2× ao root (só a parte `events` diverge); falta achar o teste que deixa o handler duplicado. Suíte no checkout principal chama o Jina de verdade (`.env` com `JINA_API_KEY` + `load_dotenv(override=True)` em `rag.py`). `smoke_ab.py` não loga com Turnstile real (usar o caminho de `s192.app_login`).
+1. **Sessões em curso:** `fb` fecha smokes do staging (419–422, 427, 428), 430 e 423; `f8` executa 434 e 432. Deploy no staging só com aviso entre as sessões.
+2. **Até 24/12:** renovar os 4 rate cards de novo (runbook).
+3. **Follow-ups:** `playtest/pricing.py` com preço antigo da Groq (431 P3-3); `smoke_ab.py` não loga com Turnstile real; `account_deletion_recovery`/`s192.vercel` leem log com o token vencido; conserto do plano de medição da 425.
 
 ## Bloqueios no dono
 
@@ -29,9 +30,10 @@ Só ação externa do dono; "quando ele disser" = o que o coordenador executa na
 
 | Item | Ação do dono | Quando ele disser… |
 |---|---|---|
-| **DeepSeek** | recarregar o saldo da conta (402 desde 23/11) | "recarreguei" → smokes de turno, fechar 410 e 419–422 |
 | **`VERCEL_TOKEN`** | criar token novo na Vercel com acesso ao time e colar no `.env.staging` | "troquei" → `vercel_env.py` volta a valer (hoje só CLI logada) |
-| **SPEC-425 Etapas 1–3** | D8: liberar até US$ 2,00 com a `OPENAI_API_KEY` (e a Organization Verification, se a OpenAI pedir); depois D1: escolher Sunburst ou Flare pela ficha de contato; D3 só se o teto passar de US$ 0,12 | "pode medir" → `scripts/art/measure_image_model.py --confirm-spend`, `escolha.md`, Etapa 2 |
+| **SPEC-425 Etapas 1–3** | D8: liberar até US$ 2,00 com a `OPENAI_API_KEY` (e a Organization Verification, se a OpenAI pedir); D1: escolher Sunburst ou Flare pela ficha de contato; D3 se o teto passar de US$ 0,12 | "pode medir" → medição, `escolha.md`, Etapa 2 |
+| **Latência e STT** | 429: opção A ou B; ligar `on` de 422/427 e calibrar 428 depois dos smokes; 433: D1, D4, D5 | resposta por spec → a sessão dona executa |
+| **Vídeos** | assistir os shorts; decidir se o material entra no git; artes de criatura virarem spec | — |
 | Supabase Auth | ligar proteção contra senha vazada no painel | — |
 | Conta no staging (R-01) | entrar no staging e confirmar o e-mail | "confirmei" → fechar R-01 |
 | SPEC-222 compra de teste | Stripe teste: chave + webhook secret no `.env.staging` | "colei" → compra de teste, fechar 222 |
@@ -51,20 +53,11 @@ Decididas por delegação em 09/11 (D-363-1, D-363-2, D-364-2, D-367-2, D-391-9/
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
-- 2026-11-23 · SPEC-429 `draft` — finops-stream-interrompido-estimativa-por-tokens
-- 2026-11-23 · SPEC-426 `done` — workspace-gate-de-tipos-degrau-2
-- 2026-11-22 · SPEC-428 `draft` — latencia-narracao-tamanho-alvo
-- 2026-11-22 · SPEC-427 `draft` — latencia-fila-de-uma-acao
-- 2026-11-22 · SPEC-425 `in-progress` — arte-troca-modelo-imagem-gpt-image-2-6
-- 2026-11-22 · SPEC-424 `done` — economia-execute-trade-sem-mutar-entrada
-- 2026-11-22 · SPEC-422 `in-progress` — latencia-arquivista-sem-llm-fatos-canonicos
-- 2026-11-22 · SPEC-421 `in-progress` — latencia-fala-mediada-texto-ao-vivo
-- 2026-11-22 · SPEC-420 `in-progress` — latencia-cliente-sem-getoperation
-- 2026-11-22 · SPEC-419 `in-progress` — latencia-embedding-timeout-curto
-- 2026-11-22 · SPEC-418 `done` — workspace-gate-de-tipos
-- 2026-11-22 · SPEC-413 `in-progress` — rpcs-security-definer-publicas
-- 2026-11-22 · SPEC-411 `done` — seguranca-higiene-boot-ci
-- 2026-11-22 · SPEC-409 `done` — rate-cards-renovacao-e-alerta
+- 2026-12-04 · SPEC-434 `approved` — golden-382-mascara-id-e-logger-rpg
+- 2026-12-04 · SPEC-433 `draft` — stt-troca-gpt-4o-mini-transcribe
+- 2026-12-04 · SPEC-432 `approved` — suite-offline-sem-provider-real
+- 2026-12-04 · SPEC-431 `done` — rate-cards-renovacao-2026-12
+- 2026-12-04 · SPEC-410 `done` — rls-sem-falha-aberta
 <!-- recent:end -->
 
 ## Notas da onda em curso (coordenador)
