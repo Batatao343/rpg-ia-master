@@ -1,6 +1,6 @@
 # SPEC-431 — rate-cards-renovacao-2026-12
 
-> **Status:** `in-progress` (aprovada em 04/12, pelo coordenador, com a delegação do dono de 22/11 "autorizo a fazer tudo que vc pode fazer"; veto do dono continua possível)
+> **Status:** `in-progress` (04/12: cards de 04/12 instalados na `main`; revisão Sol APPROVED_WITH_FOLLOWUPS em `handoffs/SPEC-431-sol-review.md`; suíte completa 12024 passed; falta o §6 no staging. Aprovada em 04/12 pelo coordenador, com a delegação do dono de 22/11)
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
 > **Depende de:** SPEC-409 (`done`: processo, guarda de frescor, `publish_rate_card.py`), SPEC-425 Etapa 0 (na `main`: `extra_models`)
 > **Desbloqueia:** a `main` (vermelha desde 03/12 em `tests/test_rate_card_freshness.py`) e todo pouso das outras sessões
@@ -112,7 +112,7 @@ N/A — sem thread/async/cancelamento.
 - [x] Ids `spec431-*` nos três lugares; `publish_rate_card.py --dry-run` com a versão e o sha novos
 - [x] `docs/spec431/margem.md` com a simulação antes e depois; nenhum preço de venda alterado
 - [x] Cards antigos intactos; `ruff` limpo; `tests/test_size_budget.py` verde
-- [ ] `uv run pytest` verde (suíte completa, coordenador no pouso)
+- [x] `uv run pytest` verde (suíte completa, coordenador no pouso): 12024 passed, 330 skipped, 1 xfailed (`FULL_N=2 bash scripts/dev/full.sh`, 04/12; a 1ª rodada, anterior ao conserto do P1-1, teve esse teste vermelho e um flake de `tests/test_eval_baseline.py` que passa sozinho)
 - [ ] Sem `with_structured_output` novo; saves intocados
 
 ## 6. Smoke no staging (coordenador, depois do pouso)
