@@ -1,6 +1,6 @@
 # SPEC-423 — Latência: prólogo e primeira narração ao vivo na abertura do jogo
 
-> **Status:** `approved` (dono, 13/11: "pode. e execute elas")
+> **Status:** `in-progress` (aprovada pelo dono em 13/11: "pode. e execute elas"; Etapa 0 e Fase A implementadas, revisão Sol `APPROVED_WITH_FOLLOWUPS` com confirmação em 04/12, medição da Etapa 0 no staging em 04/12; flag `RPG_PROLOGUE_STREAM` `off` por padrão; faltam a Fase A com `on` no staging e as fases B1 e B2)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-22
 > **Depende de:** SPEC-316 (`done`, narração antecipada no SSE + R5 "não salvo"), SPEC-319 (`done`, `stream_structured`, `StreamGuard`, `NarrativeExtractor`), SPEC-320 (`done`, typewriter/selo/retry no cliente), SPEC-351 e SPEC-366 (`done`, prólogo ligado às tramas + guard de vazamento do prólogo), SPEC-247 (`done`, worker SSE conclui após desconexão)
 > **Desbloqueia:** follow-up C8 (bundle/bootstrap) mede a abertura com esta spec já ligada
@@ -269,7 +269,7 @@ seguinte (D1).
   `opening-stream.spec.ts › não salvo + tentar de novo reusa action_id`).
 - **I5 — Limites preservados.** As rotas novas casam `llm_aux` (conjunto exato de rotas da classe, não só
   regex: CASOS § persistência "trava de allowlist"), têm teto de 64 KB, e cota/medição rodam uma vez,
-  antes do LLM. Com `off`, 404 sem consumir cota (testes: `test_abuse_policy` atualizado,
+  antes do LLM. Com `off`, 404 sem consumir a cota diária (conta só 1 slot por minuto do limite da classe `llm_aux`, aplicado antes da rota) (testes: `test_abuse_policy` atualizado,
   `test_prologue_stream_off_404_without_budget`, `test_opening_stream_off_404_without_claim`).
 - **I6 — Texto parcial nunca à frente do guard.** Nenhuma frase com vazamento (assinatura de segredo ou
   nome de facção secreta) sai em `prologue`. O texto final é prefixo-extensão do parcial ou chega com
@@ -611,7 +611,7 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   termina em `/game/prologue/stream` (`expectedConsoleAt`), e só quando a fixture simula o servidor que
   desligou depois das opções (`prologueStreamGone`). (4) P3: worker antes de `accepted`; `prologue_stream.py`
   no basedpyright; asserção tautológica trocada; `_prologue_messages` dividida.
-- **23/11, executor (npm test inteiro):** `web/src/lib/errorMessages.ts` ganhou `stream_disabled` (pt-BR);
+- **04/12, executor (npm test inteiro):** `web/src/lib/errorMessages.ts` ganhou `stream_disabled` (pt-BR);
   o `errorMessages.test.mjs` falhava por falta dela. O jogador nao a ve: `requestPrologue` so tenta o stream
   em `shadow`/`on` e, sem `accepted`, o 404 e engolido (`StreamFailure` -> `onFallback` -> POST); a mensagem
   e so rede de seguranca do catalogo.
