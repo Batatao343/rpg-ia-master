@@ -43,6 +43,9 @@ Complementa [latencia-turno-medicao-2026-11-13.md](latencia-turno-medicao-2026-1
    todos os descansos foram marcados. Nesses 22 descansos o "pode agir" ficou entre 8,6 e 17 s. Consequência: ligar a
    flag hoje tiraria ~4 s de 1 em cada 3 descansos, não de todos. Falta instrumentar a condição e decidir se algum
    gancho pode ser gravado sem IA.
+   **Diagnóstico local do mesmo dia** (API local com as flags do preset, 16 descansos, 7 marcados): dos 9 barrados,
+   8 foram por `introduced_npcs` (o narrador apresentou um NPC novo durante o descanso), 1 por `quests` e 1 por
+   `beat_done`. A causa dominante é uma só.
 2. **SPEC-419: `RPG_EMBEDDING_QUERY_TIMEOUT_S=0.1` desliga a busca em silêncio.** Com o valor mínimo aceito (0,1 s) o
    orçamento restante já nasce menor que o mínimo por tentativa (`_MIN_ATTEMPT_S = 0.1`): o código levanta
    `EmbeddingSkipped("embedding budget spent")` sem chamar o provedor, sem `embedding.query_degraded` e sem abrir o
@@ -74,6 +77,13 @@ Complementa [latencia-turno-medicao-2026-11-13.md](latencia-turno-medicao-2026-1
   `classify` confirma N5b: a mensagem de abertura com cenário não casa o atalho do roteador e paga ~1,1 s de IA.
 - Espera total do jogador hoje: ~7,3 s + ~15,8 s ≈ **23 s** sem texto (em 13/11: 24–33 s). Com o stream do prólogo, a
   primeira palavra chegaria em ~1,2 s (1,0 s + RAG e cota).
+
+## Pousos do dia
+
+- **SPEC-430** (`d5e9c8da`): o fallback Groq do roteador deixava de responder com HTTP 400 `missing properties:
+  'loot_context'`; `default=None` em três campos anuláveis e um teste-gate. Suíte completa 12103 passed.
+- **SPEC-423, Etapa 0 + Fase A** (`13c74f87`): rota `POST /game/prologue/stream` atrás de `RPG_PROLOGUE_STREAM`
+  (default `off`). Suíte completa 12153 passed; `audit-local` verde no sha.
 
 ## Não rodou
 

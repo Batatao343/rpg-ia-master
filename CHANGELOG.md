@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-12-04 — Latência: smokes de staging, SPEC-430 e SPEC-423 Fase A pousadas
+
+- **Staging** (relatório: `docs/auditorias/latencia-staging-2026-12-04.md`): ~150 turnos, 0 erro de turno.
+  **419** `done` (normal, timeout forçado com 0,12 s e kill switch); **421** `done` (shadow: 38 falas, `leak` 0,
+  `would_replace` 0; preset do staging em `on`; rodada `on`: 1º texto 2,85 s contra 5,3 s); **420** itens 1 e 3 e
+  **427** conferidas em Chromium real; **428** e **422** em `shadow`.
+- **422 rende ~40 %**: no staging 8 de 22 descansos com `would_skip`; no diagnóstico local 8 de 9 barrados por
+  `introduced_npcs` (o narrador apresenta NPC novo no descanso). Fica em `shadow`.
+- **SPEC-430** (`d5e9c8da`): fallback Groq do roteador devolvia HTTP 400 `missing properties: 'loot_context'` quando o
+  DeepSeek caía; `default=None` em `RouterDecision.loot_context`/`target` e `EntityMatch.existing_id`, mais um
+  teste-gate de campo anulável obrigatório. Smoke local com Groq forçado: 0 erro em 8 turnos.
+- **SPEC-423, Etapa 0 + Fase A** (`13c74f87`): `POST /game/prologue/stream` atrás de `RPG_PROLOGUE_STREAM` (`off`).
+  Medição no staging: prólogo 7,3 s, criação da partida 15,8 s, 1ª palavra em `shadow` 0,99 s. Três suítes até o
+  verde (reexport da SPEC-381, guard de structured output, contador `E402`, e um `web/dist` esquecido no worktree).
+- **SPEC-429**: conta A/B refeita com o preço novo da Groq (branch `spec-429`); segue `draft`, esperando o dono.
+- **Achados sem spec**: `RPG_EMBEDDING_QUERY_TIMEOUT_S=0.1` desliga a busca sem log (orçamento menor que o mínimo
+  por tentativa); memória vetorial local não grava no checkout do OneDrive (FAISS não abre caminho com acento).
+- **Lições**: `web/dist` num worktree faz o mount estático engolir rotas-sonda de teste; índice gerado se commita
+  inteiro com `spec_index.py build`, nunca por edição de trecho; a rede desta máquina derruba conexões
+  (`WinError 10054`, `TLS handshake timeout`): repetir antes de concluir que falhou.
+
 ## 2026-11-23 — Latência: 428 pousada, staging sem LLM, SPEC-427 e 429
 
 - **428** (narração com tamanho-alvo, risco alto) pousou na `main` em `9b4ed007`, flag `RPG_NARRATION_SIZE` `off`, preset do staging `shadow`. Suíte completa 11997 passed; CI pré-pouso `audit-local` `45239542171` verde no mesmo commit. Revisão Sol em três rodadas: o código do narrador estava certo desde a primeira; os defeitos estavam no script do pacote de pares (`scripts/dev/narration_pairs.py`): braços `off` e `on` partindo de entradas diferentes, e um `get_llm` falso que vazava para outros testes (7 falhas dependentes de ordem em `tests/test_enrich_node.py`). Antes de ligar: pacote de 10 pares com chave real para o dono ler, `evals compare` off × on e medição no staging.

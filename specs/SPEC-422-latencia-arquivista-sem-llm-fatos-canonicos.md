@@ -426,6 +426,7 @@ Dois achados fora desta spec, vistos nos mesmos logs:
 
 ## Não rodou e por quê
 
+- **Qual regra barra o descanso (04/12, diagnóstico local):** API local com as 28 flags do preset do staging e `shadow`, 2 partidas, 16 descansos: 7 marcados (44 %). Dos 9 barrados, **8 por `introduced_npcs`** (o narrador apresentou um NPC novo na narração do descanso), 1 por `quests` e 1 por `beat_done` (um turno teve duas condições). Nenhum por rumor, encontro, sinal de fauna ou evento pendente. Decisão de produto em aberto: (a) instruir o narrador a não apresentar NPC novo em descanso sem gancho, ou (b) gravar o NPC introduzido sem a IA do resumo. Sem uma das duas a flag `on` rende ~40 % dos descansos.
 - **Fase `shadow` (staging, 04/12), item 5:** rodou (`docs/auditorias/latencia-staging-2026-12-04.md`). 22 descansos, 0 exceção, mas só **8 com `would_skip` (36 %)**; os outros 14 saíram `no_rest_mark` (descanso com gancho, R3: com o mundo vivo ligado no staging é a maioria; o log não diz qual condição barrou). O critério de ≥ 20 descansos e 0 exceção foi atingido; o ganho esperado não: a flag `on` tiraria ~4 s de 1 em cada 3 descansos. **A/B (item 6) e R12(b) não rodaram.** Fica em `shadow`; próximo passo é instrumentar a condição que barra e decidir se algum gancho pode ser gravado sem IA.
 - **CI pré-pouso de risco `alto`:** não rodou, por erro do coordenador: o push de branch `spec-NNN` estava autorizado
   desde 13/11 e eu trabalhei com um `ESTADO_ATUAL.md` antigo que dizia o contrário. O que rodou antes do pouso foi a
