@@ -43,6 +43,7 @@ Regras:
 - Asserção vacuamente verdadeira (`balance == 0` de quem nunca teve conta): prove o gate pelo caminho que existe (SPEC-413 P3-1)
 - "Trava" de allowlist = conjunto exato esperado, não só regex e unicidade (SPEC-411 P3-1)
 - Writer persistente novo: round-trip save/load e save antigo carregando (AGENTS.md § Operação)
+- Preço que muda no rate card: procurar também os custos **derivados** do card fixados em teste (soma de turno, custo de evento), não só o preço unitário e a data; recalcular cada um com o card novo (SPEC-431 P1-1, `tests/test_api_attempt_telemetry.py:121`)
 
 ## llm-structured
 
