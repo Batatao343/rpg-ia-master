@@ -1,94 +1,140 @@
 # SPEC-431 — rate-cards-renovacao-2026-12
 
-> **Status:** `draft`
+> **Status:** `approved` (04/12, pelo coordenador, com a delegação do dono de 22/11 "autorizo a fazer tudo que vc pode fazer"; veto do dono continua possível)
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
-> **Depende de:** <specs anteriores que precisam estar `done`>
-> **Desbloqueia:** <specs/features que dependem desta>
-> **Risco:** `baixo` | `médio` | `alto` (define a revisão — AGENTS.md § Qualidade, revisão e evidência)
-> **Requer:** nada | web: <o que buscar> | staging | dono: <o quê>
-> **Domínios de revisão:** <0+ de: concorrência, sql-rls, api, persistência, llm-structured> (guia: `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`)
-> **Evidência:** <teste que falha antes / oráculo de equivalência / smoke que prova o comportamento>
+> **Depende de:** SPEC-409 (`done`: processo, guarda de frescor, `publish_rate_card.py`), SPEC-425 Etapa 0 (na `main`: `extra_models`)
+> **Desbloqueia:** a `main` (vermelha desde 03/12 em `tests/test_rate_card_freshness.py`) e todo pouso das outras sessões
+> **Risco:** `alto` (finops: os cards decidem cotação, custo cobrado e teto de gasto; o card de LLM muda de preço). `spec-reviewer` obrigatório.
+> **EXECUTOR_MODEL:** `Terra` (`spec-executor`, Sonnet) · **EVAL_AUTHORING_REQUIRED:** `false`, salvo se algum caminho de `evals/protected-paths.txt` fixar preço do card (o executor para e avisa)
+> **Requer:** web: feito, `docs/spec431/fontes.md` (leitura de 04/12) · staging: publicar a versão, variáveis e deploy (coordenador)
+> **Domínios de revisão:** persistência (linhas imutáveis de `pricing_versions`), api (cotação)
+> **Evidência:** `tests/test_rate_card_freshness.py::test_installed_rate_cards_not_near_expiry` falha hoje (8,4 dias restantes nos quatro cards) e passa com os cards novos; teste novo que fixa os preços do Groq lidos em 04/12 falha com o card de 13/11.
 
 ---
 
 ## 1. Contexto & Objetivo
 
-Por que esta spec existe. Qual problema resolve. 2-4 parágrafos no máximo.
-Referência ao princípio de arquitetura relevante (ver `ROADMAP.md` § Princípios).
+Os quatro rate cards (`data/pricing/*_2026-11-13.json`) vencem em 13/12 e a guarda de CI ficou vermelha em 03/12
+(T-10 dias), de propósito (`docs/spec197/runbooks/budget.md` § Renovação). A leitura de 04/12 (`docs/spec431/fontes.md`)
+mostra que **a Groq subiu os dois modelos de LLM** e que o resto não mudou:
+
+| Modelo | 13/11 (in / cache / out por 1M) | 04/12 |
+|---|---|---|
+| `groq:openai/gpt-oss-20b` | 0,075 / 0,037 / 0,30 | **0,17 / 0,09 / 0,36** |
+| `groq:openai/gpt-oss-120b` | 0,15 / 0,075 / 0,60 | **0,33 / 0,17 / 0,71** |
+| `deepseek:deepseek-flash` e `deepseek-v4-flash` | 0,30 / 0,006 / 1,20 | igual (tarifa de pico; fora de pico é metade) |
+| imagem, STT, embedding | — | iguais |
+
+Objetivo: instalar os quatro cards de 04/12 seguindo o runbook, com `extra_models` no de imagem (SPEC-425 R1/R3),
+sem mexer em preço de venda (Estilhas, SKUs), e deixar o staging pronto para publicar.
 
 ## 2. Requisitos
 
-Numerados, testáveis. Cada requisito deve poder virar assert.
-
-- **R1** — ...
-- **R2** — ...
+- **R1** — Quatro arquivos novos em `data/pricing/` com sufixo `2026-12-04` (`rate_card_`, `image_rate_card_`,
+  `speech_rate_card_`, `embedding_rate_card_`). `observed_at` = 2026-12-04 (no de imagem com offset
+  `T00:00:00+00:00`); `version` com a data nova, no mesmo formato de cada card atual; `source(s)` com as URLs de
+  `docs/spec431/fontes.md`. Os arquivos de 13/11 e anteriores ficam intactos (sha256 conferido por
+  `tests/test_pricing_card_files.py`).
+- **R2** — Card de LLM: Groq com os valores de 04/12 da tabela acima; limites (`max_input_units` 131072,
+  `max_output_units` 65536) iguais; DeepSeek igual ao de 13/11, com o `source` dizendo que é a tarifa de pico e que
+  `deepseek-v4-flash` é nome legado cobrado como Flash. Nenhum modelo novo entra, nenhum sai.
+- **R3** — Card de imagem: `model` continua `gpt-image-2-2026-04-21`; `extra_models` =
+  `["gpt-image-2.6-sunburst", "gpt-image-2.6-flare"]`; mesmas taxas (5,00 / 8,00 / 30,00); `derivation` cita a
+  leitura de 04/12, "no dated snapshot for 2.6" e o desligamento de 2027-02-10. Fecha o R3 e o P3-3 da SPEC-425:
+  teste afirma que `extra_models` é lista de strings com esse conjunto exato.
+- **R4** — Card de STT: mesmos valores; `max_cost_usd` recalculado dos tetos (igual ao atual); o `source` do
+  `openai:gpt-4o-mini-transcribe` registra "Deprecated, shutdown 2027-02-26". Card de embedding: mesmo valor, `source`
+  com a leitura de 04/12 (secundária, "facts checked 2026-10-24").
+- **R5** — Leitores apontam para os arquivos novos: `services/shard_pricing.py` (`_INSTALLED_CARD_PATH`) **e**
+  `services/usage_metering.py` (`RATE_CARD_VERSION`), `services/image_pricing.py`, `services/speech_pricing.py`,
+  `services/embedding_pricing.py`.
+- **R6** — Ids do staging novos, nos três lugares que precisam concordar (`tests/test_publish_rate_card.py`):
+  pricing version `spec431-staging-2026-12-04`, SKU `spec431-staging-2026-12-04-sku`, profiles
+  `spec431-staging-2026-12-04-portrait` e `-scene`, em `scripts/staging/synthetic_data.py`
+  (`WALLET_PRICING`, `WALLET_SKU`), `scripts/staging/vercel_env.py` (`RPG_SPEECH_PRICING_VERSION`,
+  `DYNAMIC_ART_PRICE_PROFILES`) e no que `scripts/staging/publish_rate_card.py` deriva deles.
+  `publish_rate_card.py --dry-run` (sem banco) imprime o plano com a versão e o sha do card novo.
+- **R7** — Preço de venda não muda: nenhum SKU, preço em Estilhas, teto de reserva ou `max_provider_usd` é editado.
+  `scripts/finops_margin_sim.py` roda antes e depois; a saída das duas rodadas vai para `docs/spec431/margem.md`. Se
+  algum SKU ficar abaixo da meta por causa do Groq, **não ajustar**: registrar como decisão do dono (D1).
+- **R8** — Testes que fixam números do card: atualizar só o esperado que é **derivado do card instalado** (custo de
+  evento com modelo Groq, versão/sha), nunca afrouxar asserção. Caso de caracterização de card antigo (ex.: reserva
+  pinada na versão anterior é recusada) continua valendo com a versão de 13/11 como "antiga". Se o arquivo estiver em
+  `evals/protected-paths.txt`, parar e avisar o coordenador.
+- **R9** — Runbook: `docs/spec197/runbooks/budget.md` § Renovação troca os exemplos de id por `spec431-*` e ganha a
+  linha "próximo vencimento: 2027-01-03; guarda vermelha a partir de 2026-12-24".
 
 ### Fora de escopo
 
-Lista explícita do que esta spec NÃO cobre (anti-scope-creep).
+- Trocar o modelo de imagem (SPEC-425 Etapas 1–3) ou o de STT de fallback (follow-up, antes de 26/02/2027).
+- Aproveitar a tarifa fora de pico do DeepSeek. Piso de US$ 1 do `stream_interrupted` (SPEC-429).
+- Publicar no staging e deploy: o coordenador faz depois do pouso (§6).
 
 ### Invariantes
 
-O que nunca pode ser falso antes, durante e depois da mudança, cada um com o teste que o prova.
-
-- **I1** — ... (teste: `test_...`)
+- **I1** — Cards antigos com sha256 inalterado (teste: `tests/test_pricing_card_files.py`).
+- **I2** — Evento com modelo fora do card continua não exato; modelo de imagem fora de `model` + `extra_models`
+  continua `PricingUnavailable` (testes existentes de `test_image_pricing.py`).
+- **I3** — `IMAGE_PRICING_VERSION`, `RATE_CARD_VERSION` e o hash do card de LLM mudam junto com o arquivo (é o que
+  força a publicação da linha nova antes do deploy).
 
 ## 3. Design técnico
 
-Detalhe suficiente para uma sessão futura de IA implementar **sem reler o roadmap**:
-
-- **Arquivos novos** — caminho + responsabilidade
-- **Arquivos alterados** — o que muda em cada um
-- **Schemas** — Pydantic/TypedDict completos (campos, tipos, defaults)
-- **Assinaturas** — funções públicas com tipos
-- **Formatos de dados** — JSON/frontmatter com exemplo real (usar IDs canônicos do projeto, não inventados)
+Só dados, cinco caminhos de leitor, três constantes de staging, testes e runbook. Nenhuma lógica nova. Formato de cada
+card = o do arquivo de 13/11 correspondente (copiar e editar).
 
 ### Concorrência
 
-Preencha quando a spec cria ou muda thread, `asyncio`, cancelamento, timeout, retry ou lock;
-caso contrário escreva `N/A — sem thread/async/cancelamento`.
-
-| Evento | Estado no momento | Resultado esperado | Teste |
-|---|---|---|---|
-| cancelamento durante await to_thread(finance.admit) | ticket admitido no thread, evento ainda não anexado | finish espera o admit e registra evento cancelled | test_cancelar_durante_admit |
+N/A — sem thread/async/cancelamento.
 
 ## 4. Plano passo a passo
 
-Etapas ordenadas e testáveis. **Testes primeiro** (TDD): cada etapa nomeia os
-testes a escrever ANTES do código e o que cada um asserta.
+### Etapa 1 — vermelho
 
-### Etapa N — <nome>
+1. `tests/test_pricing_card_files.py`: caso novo para os quatro arquivos de 04/12 (existência, `observed_at`, URLs
+   `https://`), preços do Groq de 04/12, `extra_models` exato e `derivation` com as datas (R3). Rodar: falha (arquivos
+   não existem). `tests/test_rate_card_freshness.py` já falha hoje.
 
-1. **Testes** (`tests/test_<...>.py`): `test_x` asserta ...; `test_y` asserta ...
-2. **Implementação:** ...
-3. **Verificação:** `uv run pytest` verde.
+### Etapa 2 — cards, leitores e ids
+
+1. R1–R6. Rodar `tests/test_pricing_card_files.py`, `test_rate_card_freshness.py`, `test_image_pricing.py`,
+   `test_speech_to_text.py`, `test_shard_pricing.py`, `test_publish_rate_card.py`, `test_spec192_vercel_env.py`,
+   `test_finops_stale_card_cron.py`, `test_bug_finops_wallet_jobs.py`, `test_usage_metering*.py` com `-n 2`.
+2. Procurar outros testes que fixem `2026-11-13`, `spec409-staging` ou os preços antigos do Groq
+   (`Grep`), ajustar conforme R8 e rodá-los.
+3. R7 (`margem.md`) e R9 (runbook).
 
 ## 5. Critérios de aceite
 
-Checklist objetivo. A spec só vira `done` com todos marcados.
+- [ ] `test_installed_rate_cards_not_near_expiry` verde; os quatro cards novos instalados (R1–R5)
+- [ ] Preços do Groq de 04/12 no card e no teste; DeepSeek, imagem, STT e embedding com os mesmos valores
+- [ ] `extra_models` no card de imagem com teste do conjunto exato (425 R3/P3-3)
+- [ ] Ids `spec431-*` nos três lugares; `publish_rate_card.py --dry-run` com a versão e o sha novos
+- [ ] `docs/spec431/margem.md` com a simulação antes e depois; nenhum preço de venda alterado
+- [ ] Cards antigos intactos; `ruff` limpo; `tests/test_size_budget.py` verde
+- [ ] `uv run pytest` verde (suíte completa, coordenador no pouso)
+- [ ] Sem `with_structured_output` novo; saves intocados
 
-- [ ] ...
-- [ ] `uv run pytest` verde (suíte completa offline)
-- [ ] Guard de FallbackLLM em todo `with_structured_output` novo (try/except ou isinstance)
-- [ ] Saves antigos continuam carregando
+## 6. Smoke no staging (coordenador, depois do pouso)
 
-## 6. Smoke test com LLM real
-
-Checklist manual curto (3-5 requests, dentro da quota Gemini de 20/dia/modelo).
-MockLLM esconde bugs de mapeamento de campo — este passo é obrigatório antes de `done`.
-
-1. ...
-2. ...
+Runbook § Renovação passos 4–6: pré-condição (zero reservas abertas e jobs de imagem), `publish_rate_card.py`
+`--dry-run` e `--confirm-staging`, conferência no banco, variáveis (CLI logada enquanto o `VERCEL_TOKEN` estiver
+vencido), deploy, cotação de imagem 200 (sem gerar), STT 200, cron `finops` 200 sem `stale_rate_card`.
 
 ## Não rodou e por quê
 
-Lista do que a spec pedia e não foi executado (SQL sem Postgres, smoke sem chave, CI desligado),
-com motivo e quem roda depois. Nada a listar: escreva `Nada.`
-
-- ...
+- (preencher no hand-back)
 
 ## 7. Riscos & compatibilidade
 
-- Compatibilidade com saves antigos: ...
-- Comportamento no MockLLM / FallbackLLM: ...
-- Impacto em quota/latência: ...
+- Custo registrado dos turnos que usam Groq (classificação e fallback) sobe ~2,2× por token; o gasto diário do
+  staging (teto de R$ 5) enche mais rápido. Preço de venda não acompanha nesta spec (D1).
+- Reserva ou cotação emitida com o card de 13/11 deixa de valer no deploy (esperado; pré-condição do §6).
+- Saves: sem impacto.
+
+## 8. Decisões do dono
+
+| # | Decisão | Recomendação |
+|---|---|---|
+| D1 | Repassar a alta do Groq ao preço em Estilhas | Não agora. Olhar `docs/spec431/margem.md`; só mexer se algum SKU cair abaixo da meta |
+| D2 | Usar a tarifa fora de pico do DeepSeek | Não: o card fica com a de pico (conservador); medir antes em spec própria |
