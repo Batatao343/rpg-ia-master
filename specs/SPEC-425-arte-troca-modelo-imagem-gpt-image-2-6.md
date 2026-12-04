@@ -191,6 +191,22 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
    aprovado do Elfo, e repetição do Elfo como identidade. São 10 imagens.
 2. Com `complexity: medium`: retrato Elfo e épico, nas duas variantes. São 4 imagens.
 3. Base com `gpt-image-2-2026-04-21`, sem `complexity`: retrato Elfo e épico. São 2 imagens (comparam tokens).
+**Etapa 1, preparação (04/12)** — plano da medição consertado, sem gasto (a medição paga NÃO aconteceu; a Etapa 1 segue aberta):
+
+- O épico e a repetição do Elfo usam o retrato do Elfo gerado antes na mesma rodada (`portrait_from`): o id `player:approved_portrait`
+  sai da resolução (zero `art.reference_missing`; eram 5) mas entra primeiro no prompt, então a imagem 1 enviada e o preâmbulo de identidade
+  coincidem e o de local vem em seguida (`MAX_REFERENCES=2` vale). O plano tem 16 chamadas: por variante em `high` Elfo, Vrel, Kahen, épico e
+  repetição do Elfo (`elfo_rep`, brief com `reformulation=True`); depois os 4 `medium`; por último os 2 da base.
+- Caso dependente cujo retrato não está nas saídas da mesma variante e complexidade (falhou, foi cortado, reordenado) não roda: `stopped`
+  `missing_reference`. Falha do provider no 1º retrato encerra a rodada.
+- `--canary` chama `canary_verdict` contra `docs/spec425/medicao.json` (se existir) com o limiar do perfil de arte (`canon_similarity_min_hamming`),
+  grava `divergences` e `baseline` em `canario.json` e imprime o resumo (P3-1 da revisão Sol).
+- **Teto de gasto:** `measure()` para quando `gasto + 0,25 > max` (`PER_CALL_CEILING`; `--max-usd` ≤ `MAX_USD_CEILING` = 2,00). Isso só
+  GARANTE 8 chamadas no pior caso (8 × 0,25 = 2,00). As 16 cabem se a média real ficar abaixo de ~US$ 0,117 por imagem (depois de 15 chamadas o
+  gasto tem de ser ≤ 1,75). Se o teto cortar, cai o fim da lista: primeiro a base, depois os `medium`, depois a repetição do Elfo do Flare.
+- Evidência do modo plano (sem `--confirm-spend`, nenhuma chamada): `plan: 16 calls, max 2 USD`, com `refs=1` no Elfo/Vrel/Kahen/base-Elfo e
+  `refs=2` no épico e na repetição; zero avisos de referência ausente (`tests/test_image_model_measure.py`).
+
 4. **Critério de escolha** (D1):
    - Uma variante é elegível se passa na barra da SPEC-326 §6 (≥ 4 em estética, lore e raça; identidade ≥ 4; zero
      texto, anacronismo e franquia; o guard dHash sem falso positivo). Precisa ainda de latência máxima ≤ 240 s e
