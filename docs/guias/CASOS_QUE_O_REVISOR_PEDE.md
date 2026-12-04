@@ -38,6 +38,7 @@ Regras:
 - Rota nova num arquivo já inventariado pelo teste AST: o inventário chaveia por `arquivo::símbolo`, senão passa sem revisão (SPEC-410 P3-3)
 - Teste de CLI com `--confirm-spend` (provider pago) sempre troca o gerador por um fake que falha se chamado e redireciona a saída: guard que regride não pode virar chamada real com a chave do ambiente (SPEC-425 delta P2-3, `tests/test_image_model_measure.py:149`)
 - CLI que chama provider pago: toda entrada que pode estar malformada (baseline, config) é lida e validada **antes** da 1ª chamada, e nada depois da chamada paga pode levantar sem gravar o registro dela (SPEC-425 Etapa 1 P1-1, `scripts/art/measure_image_model.py:291`)
+- Verificador/canário que decide go/no-go: zero chamadas medidas (teto, erro do provider, `stopped`) é "não avaliado" com exit ≠ 0, nunca "0 divergências" (SPEC-425 Etapa 1 P1-2, `scripts/art/measure_image_model.py:315`)
 
 ## persistência
 
