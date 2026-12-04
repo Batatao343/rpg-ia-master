@@ -1,6 +1,6 @@
 # SPEC-432 — suite-offline-sem-provider-real
 
-> **Status:** `in-progress` (04/12: código pousado, revisão terra APPROVED_WITH_FOLLOWUPS, suíte completa 12069 passed; falta só o smoke §6 no checkout principal) · antes `approved` (aprovada em 04/12 pelo coordenador (sessão rpg-ia-master-82), por delegação do dono de 22/11; decisões do §8 = recomendações do autor; veto do dono continua possível) · antes `draft`
+> **Status:** `done` (04/12: pousada, revisão terra APPROVED_WITH_FOLLOWUPS, suíte completa 12069 passed, smoke §6 verde no checkout principal) · antes `approved` (aprovada em 04/12 pelo coordenador (sessão rpg-ia-master-82), por delegação do dono de 22/11; decisões do §8 = recomendações do autor; veto do dono continua possível) · antes `draft`
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
 > **Depende de:** nada. Não toca `rag.py`, então não colide com a SPEC-419 (`in-progress`, mexe em `_JinaEmbeddingsHTTPX`).
 > **Desbloqueia:** suíte local igual à do CI no checkout principal; investigação do flake da 382 sem a chamada real como ruído (§7).
@@ -203,7 +203,7 @@ Verificação: `bash scripts/dev/pt.sh tests/test_suite_offline.py` vermelho pel
 - [x] I2: diff de produto vazio, conferido pelo revisor.
 - [x] Etapa 3 com lista vazia em `enforce`, ou cada entrada corrigida no teste e registrada na §9.
 - [x] Suíte completa verde (`full.sh`, coordenador) no worktree; contagem de `passed` ≥ a da última completa, menos os pulos explicados pela Etapa 0.3.
-- [ ] Smoke §6 feito no principal, com a saída na §9.
+- [x] Smoke §6 feito no principal, com a saída na §9.
 - [x] Funções novas ≤ 60 linhas; `tests/test_size_budget.py` verde.
 - [x] Guard de FallbackLLM: não se aplica (não há `with_structured_output` novo).
 - [x] Saves antigos: não se aplica (não toca persistência).
@@ -266,3 +266,4 @@ Delegáveis ao coordenador; a recomendação vem em cada item.
 - Revisão `terra` (04/12, APPROVED_WITH_FOLLOWUPS, `handoffs/SPEC-432-terra-review.md`). P2-1 fechado antes do pouso: `is_live_run` avalia a expressão `-m` com o parser do pytest (ao vivo só quando um marker ao vivo muda o resultado de falso para verdadeiro); a regex antiga lia `not (llm_contract)` como ao vivo e devolvia as credenciais reais; 9 casos novos na tabela do teste. P2-2 (decisão): `OLLAMA_BASE_URL` e `OPENAI_BASE_URL` não são removidos, não são segredo e host externo cai na guarda de socket. P2-3: o vermelho do espião do Jina foi provado pelo revisor fora de `tests/`, sem a fiação, com `JINA_API_KEY` falsa e `_embed` trocado por espião: `SPY_CALLS 1`, `assert [['ponte']] == []`; com a mudança, `calls == []`. P2-4 (aceito): thread tardia que tenta rede é atribuída ao teste em curso, com aviso de possível vazamento do anterior.
 - Etapa 3 (04/12, coordenador): a suíte completa no worktree com a guarda em `enforce` fez o papel da rodada `record`: 12069 passed, 330 skipped (igual à linha de base da suíte da SPEC-434 no mesmo dia), 1 xfailed e 3 erros de teardown da guarda, todos tentativa real de rede: `tests/test_db_logging.py::test_pool_timeout_logged` e `::test_admin_pool_label` (DSN com host `db-SENTINELA.invalid`, DNS real a cada rodada) e `tests/test_http_cookie_flags.py::test_logout_and_delete_clear_with_same_path` (a `Identity` falsa de `account_client` herdava `logout` e fazia POST em `http://auth.test`). Corrigidos nos testes, sem tocar a guarda: DSN em loopback com porta fechada (`127.0.0.1:1`, sentinelas em usuário, senha e banco) e `logout` falso que levanta `ConnectionError` (mesmo caminho `auth.logout.revoke_failed` + 204 que o teste já via). Default da guarda fica `enforce`.
 - Suíte completa de pouso (04/12, worktree, `FULL_N=2 bash scripts/dev/full.sh`, guarda em `enforce`): 12069 passed, 330 skipped, 1 xfailed, 0 erros, em 11min05.
+- Smoke §6 (04/12, checkout principal, com o `.env` vivo no lugar, depois do pouso em `7e488b20`): `test_campaign_fingerprints[campaign_secret_rusher_off]` sozinho: `1 passed in 3.96s`; `provider.attempt` no log: **0** (antes: 34 chamadas reais à Jina e golden vermelho); `falha ao inicializar 'jina'`: **34**, igual ao worktree. Coleta de `-m llm_contract tests/test_contracts_llm.py --co`: 10 testes coletados, sem erro (nada executado).

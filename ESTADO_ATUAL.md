@@ -13,7 +13,7 @@
 - **Fechadas:** 409, 410 (RLS `on` verde no staging, 04/12), 411, 424, 426, 431. **413** `in-progress` só por 2 critérios que não rodam nesta máquina (RPCs com JWT de usuário; `rollback.sql` em Postgres local).
 - **`VERCEL_TOKEN` do `.env.staging` venceu em 14/11:** `vercel_env.py` dá 403. Variáveis não secretas vão pela CLI logada (`npx vercel@64.2.0 env add NOME production --force`); segredos intocados desde 10/11.
 - **425 (troca do modelo de imagem; `gpt-image-2` desliga em 10/02/2027):** Etapa 0 na `main`; o card de 04/12 já tem `extra_models`. Etapa 1 parada: `scripts/art/measure_image_model.py` em modo plano acusa `art.reference_missing` (retrato de identidade), consertar antes de gastar; depois decisões do dono.
-- **434 `done` (04/12):** o flake do golden 382 era sorteio (`event_id` só com letras a–f escapava da máscara de hex do harness); corrigido sem mudar digest. **432** (suíte offline: `prepare_shared_query_vector` chamava a Jina real com `.env` presente) implementada e revisada, em pouso pela sessão `f8`; **433** (troca do STT `gpt-4o-mini-transcribe`, desliga 26/02/2027) `draft`.
+- **434 `done` (04/12):** o flake do golden 382 era sorteio (`event_id` só com letras a–f escapava da máscara de hex do harness); corrigido sem mudar digest. **432 `done` (04/12):** teste rodado na raiz não chama mais provider pago (credenciais e `.env` neutralizados fora de `-m llm_contract`/`llm_playtest`; guarda de socket `--net-guard`, default `enforce`, falha o teste que sair de loopback; pegou 3 testes com DNS/POST reais); **433** (troca do STT `gpt-4o-mini-transcribe`, desliga 26/02/2027) `draft`.
 - **Latência (sessão `fb`):** 419–422, 427, 428 na `main` e no staging; 04/12: 421 `on` (1º texto 2,85 s, sem vazamento), 420 e 427 conferidas em navegador, 428 e 422 em `shadow`; 419 itens 2–3 em curso; 423 na branch; 429 `draft` (piso de US$ 1 por `stream_interrupted`) espera o dono; 430 (fallback Groq do roteador) na branch. Detalhe: `CHANGELOG.md`.
 - **Achados de produto das gravações de vídeo:** `docs/descricao_projeto/achados-produto-2026-11.md` (7 itens, quase todos sem spec).
 - Suíte: última completa verde em 04/12, 12024 passed (`FULL_N=2 bash scripts/dev/full.sh`, ~13 min com a máquina quieta). Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes".
@@ -55,7 +55,7 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 <!-- recent:start -->
 - 2026-12-04 · SPEC-434 `done` — golden-382-mascara-id-e-logger-rpg
 - 2026-12-04 · SPEC-433 `draft` — stt-troca-gpt-4o-mini-transcribe
-- 2026-12-04 · SPEC-432 `approved` — suite-offline-sem-provider-real
+- 2026-12-04 · SPEC-432 `done` — suite-offline-sem-provider-real
 - 2026-12-04 · SPEC-431 `done` — rate-cards-renovacao-2026-12
 - 2026-12-04 · SPEC-410 `done` — rls-sem-falha-aberta
 <!-- recent:end -->
