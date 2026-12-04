@@ -101,3 +101,6 @@ htmlcov/
 # Project Index: artefatos gerados localmente (python -m project_index build), nao versionados
 /project_index/repo_graph.json
 /project_index/manifest.json
+# SPEC-425: locks e temporarios da medicao de imagem (nunca versionar)
+docs/spec425/*.lock
+docs/spec425/*.tmp

@@ -138,7 +138,7 @@ A troca precisa ser reversível até 10/02/2027 e não pode atrapalhar a renova�
   cobre `medicao.json`, `canario.json` e as pastas `run-*`) e outro por alvo do relatório (`<alvo>.lock`) é tomado ANTES de arquivar e de
   construir o gerador, e liberado em `finally` (inclusive em `KeyboardInterrupt`). Lock existente: recusa com rc 2, sem gastar, dizendo quem o
   segura. O script NUNCA rouba lock velho. **Lock esquecido (processo morto): apagar o arquivo `.lock` à mão** depois de conferir que o PID
-  não roda mais. Como só um processo roda por vez por diretório, o teto de US$ 2,00 vale por diretório, não por processo. O `.tmp` da
+  não roda mais. O lock do alvo (`medicao.json.lock`) deixa uma única medição normal por vez na máquina inteira, então o teto de US$ 2,00 vale por rodada e não há duas rodadas normais somando ao mesmo tempo. Limites que ficam (revisão Sol, rodada 7): o canário usa outro alvo e pode correr junto de uma medição normal, cada um no próprio teto (US$ 0,25 e US$ 2,00; até US$ 2,25 simultâneos); rodadas em sequência somam gasto sem teto global, por desenho, todas registradas: **uma autorização do dono = uma rodada**; entre a resposta do provider e a 1ª gravação há uma janela de microssegundos sem registro; disco cheio que também impeça o stderr perde a linha `UNSAVED PAID CALL`. O `.tmp` da
   escrita atômica leva o PID no nome; `.tmp` órfão de rodada morta é arquivado no início como `<nome>.<UTC>.orphan.json`, nunca
   apagado nem sobrescrito. O modo plano não cria lock.
 - **I7 (script de medição, invariante B)** — Condição não medida não conta como satisfeita: toda grandeza que o veredito do canário compara
