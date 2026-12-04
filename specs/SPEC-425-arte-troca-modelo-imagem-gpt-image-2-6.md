@@ -122,6 +122,11 @@ A troca precisa ser reversível até 10/02/2027 e não pode atrapalhar a renova�
 - **I4** — O profile e o price profile referem o mesmo modelo; senão a cotação dá 503, nunca cobra errado
   (`image_quotes.py:73-79`; teste de profile cujo modelo difere).
 - **I5** — Os cards antigos seguem com o sha256 inalterado (`tests/test_pricing_card_files.py:22`).
+- **I6 (script de medição, invariante A)** — Toda chamada paga está em disco antes que qualquer outra coisa possa falhar: `measure`
+  grava o JSON completo (escrita atômica, temp + `os.replace`) logo depois de cada resposta do provider; para qualquer ponto de falha
+  depois de N chamadas pagas, o arquivo tem N registros.
+- **I7 (script de medição, invariante B)** — Condição não medida não conta como satisfeita: toda grandeza que o veredito do canário compara
+  (`cost_usd`, `output_tokens`, `canon_min_hamming`) tem de estar presente e do tipo certo; senão é "não avaliado" (rc 3).
 
 ## 3. Design técnico
 
@@ -240,11 +245,20 @@ Matriz em ordem de prioridade: se o teto cortar, os itens do fim ficam de fora. 
   | normal | 0 | `complete: true` (todas as planejadas rodaram, com preço, sem parada) |
   | normal | 4 | parou pelo teto de orçamento (`complete: false`) |
   | normal | 5 | parou por custo inexato/acima do teto, erro do provider, `record_error` ou `missing_reference` (`complete: false`) |
-  | ambos | 2 | erro de argumento ou baseline inválida (recusa antes de gastar) |
+  | ambos | 2 | erro de argumento; só no `--canary`, também baseline inválida (JSON, formato ou tipo de campo; recusa antes de gastar) |
 
 - **Campos do relatório (`medicao.json`/`canario.json`):** `planned_calls`, `complete`, `stop_kind` (`budget`, `provider_error`,
   `record_error`, `missing_reference`, `unsafe_cost` ou nulo), `unpriced_calls`, `spent_upper_bound_usd`. Quem ler `medicao.json` na Etapa 2
   confere `complete` sem interpretar o resto.
+- **Ordem de persistência por chamada (rodada 4, I6):** chamar o gerador → registro bruto (`model`, `label`, `latency_ms`, `usage`
+  sanitizado, `cost_usd: null`, `record_error: "pending"`) → grava `medicao.json`/`canario.json` → preço e dHash (`_record`; falha vira
+  `record_error` e o registro bruto fica) → grava de novo → PNG (falha vira `record_error`, o registro com preço fica) → para por custo
+  inexato/acima do teto se for o caso. O relatório ganha `finished` (falso enquanto a rodada está em andamento ou se o processo morreu).
+  `KeyboardInterrupt` depois da resposta do provider deixa a chamada no arquivo. No `--canary`, a decisão roda em `try`: exceção vira
+  `decision_error` (não avaliado, rc 3) e `canario.json` sai mesmo assim. Tipos da baseline são validados antes de gastar.
+- **Estados novos do canário (rodada 4, I7):** `canon_min_hamming` nulo/ausente/não inteiro, `output_tokens` ausente/não inteiro e
+  `cost_usd` não numérico dão "não avaliado" (rc 3: `hamming not measured`, etc.); a mediana só usa linhas com `cost_basis == "rate_card"`
+  e `cost_usd` numérico.
 - **Correções da revisão Opus (04/12):** a baseline do `--canary` é validada em `main` ANTES da chamada paga; JSON inválido ou formato
   errado RECUSA a rodada (`parser.error`, nada é gasto), e `canary_verdict` tolera registro sem `usage`. Falha ao precificar/registrar uma
   chamada já paga (`_record`) vira `stopped: record_error: <tipo>` e `medicao.json` mantém as chamadas anteriores (o PNG dessa chamada
