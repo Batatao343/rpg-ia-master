@@ -1,6 +1,6 @@
 # SPEC-432 — suite-offline-sem-provider-real
 
-> **Status:** `approved` (aprovada em 04/12 pelo coordenador (sessão rpg-ia-master-82), por delegação do dono de 22/11; decisões do §8 = recomendações do autor; veto do dono continua possível) · antes `draft`
+> **Status:** `in-progress` (04/12: código pousado, revisão terra APPROVED_WITH_FOLLOWUPS, suíte completa 12069 passed; falta só o smoke §6 no checkout principal) · antes `approved` (aprovada em 04/12 pelo coordenador (sessão rpg-ia-master-82), por delegação do dono de 22/11; decisões do §8 = recomendações do autor; veto do dono continua possível) · antes `draft`
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
 > **Depende de:** nada. Não toca `rag.py`, então não colide com a SPEC-419 (`in-progress`, mexe em `_JinaEmbeddingsHTTPX`).
 > **Desbloqueia:** suíte local igual à do CI no checkout principal; investigação do flake da 382 sem a chamada real como ruído (§7).
@@ -129,7 +129,7 @@ A suíte default deveria ser offline (`tests/conftest.py:1-3`; `pyproject.toml:1
 | `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` | `services/stripe_checkout.py:92-114` | Stripe real se um teste não usar fake | R2, R5 |
 | `SUPABASE_SERVICE_ROLE_KEY`, `RPG_RUNTIME_PROFILE`, `RPG_DATABASE_URL` (via `.env`) | `infrastructure/runtime.py:214,282`; `services/env.py:17-19` | mudaria o perfil da suíte inteira (pgvector em `rag.py:1016`) | R1 (o `.env` não entra) |
 
-Quais dessas estão no `.env` do principal: `<MEDIR: bash scripts/dev/py.sh -c "from dotenv import dotenv_values; print(sorted(dotenv_values('.env')))">`. O comando imprime só os nomes. Quais mudam algum teste além do Jina: `<MEDIR: bash scripts/dev/py.sh -m pytest -q -n 3 -p no:cacheprovider --net-guard=record; wc -l "$TEMP"/net-guard-*.jsonl>`, rodado no principal depois da Etapa 2.
+Quais dessas estão no `.env` do principal: **não medido** (restrição do dono: não ler `.env*`, nem só os nomes; o corte usa a lista fixa de credenciais lida do código). O comando imprime só os nomes. Quais mudam algum teste além do Jina: **medido em 04/12** pela suíte completa no worktree com a guarda em `enforce`: 3 testes (2 em `tests/test_db_logging.py`, 1 em `tests/test_http_cookie_flags.py`), corrigidos; ver §9, rodado no principal depois da Etapa 2.
 
 ### Concorrência
 
@@ -147,9 +147,9 @@ A spec não cria thread. Mas a guarda é de processo e o produto tem a thread `c
 
 ### Etapa 0 — Medições (coordenador, sem código)
 
-1. Nomes no `.env` do principal: `<MEDIR: bash scripts/dev/py.sh -c "from dotenv import dotenv_values; print(sorted(dotenv_values('.env')))">`.
+1. Nomes no `.env` do principal: **não medido** (restrição do dono: não ler `.env*`, nem só os nomes; o corte usa a lista fixa de credenciais lida do código).
 2. Golden contém os warnings (inferência da §1, item 4): **confirmado em 04/12** sem rodar teste, no dump da rodada verde de 22/11 em worktree sem `.env` (`campaign_secret_rusher_off.events.txt`, sha `f9804a49f5ad3613` = golden): 34 registros `rpg.rag WARNING "Embeddings: falha ao inicializar 'jina': JINA_API_KEY não configurada"`. O dump do checkout principal com `.env` tem 34 `provider.attempt` no lugar.
-3. Linha de base de pulos na suíte local do principal, para comparar no pouso: `<MEDIR: grep -c SKIPPED no log -rs da última full.sh do principal>`.
+3. Linha de base de pulos na suíte local do principal, para comparar no pouso: **330 pulados** (suíte completa da SPEC-434, 04/12, worktree); no pouso desta spec: 330.
 
 ### Etapa 1 — Testes primeiro (`tests/test_suite_offline.py`, vermelhos)
 
@@ -170,7 +170,7 @@ A spec não cria thread. Mas a guarda é de processo e o produto tem a thread `c
 - `test_modo_ao_vivo_preserva_credencial` (I3): o mesmo pytest filho com `-m llm_contract` dá rc 0 e `1 passed`.
 - `test_sobra_de_sessao_falha`: pytest filho com um caso que dispara uma thread conectando em `203.0.113.1` depois de 0,2 s e termina. O esperado é rc ≠ 0 com `BlockedNetworkError` no teardown da sessão.
 
-Tempo de cada pytest filho: `<MEDIR: time bash scripts/dev/py.sh -m pytest -p no:cacheprovider -o python_files=offline_probe_case.py tests/fixtures/offline_probe_case.py>`. Acima de 15 s, os três testes filhos vão para um só arquivo e um só subprocesso por modo.
+Tempo de cada pytest filho: **~1 s por pytest filho** (executor, 04/12; `tests/test_suite_offline.py` inteiro em ~11 s). Acima de 15 s, os três testes filhos vão para um só arquivo e um só subprocesso por modo.
 
 Verificação: `bash scripts/dev/pt.sh tests/test_suite_offline.py` vermelho pelos motivos esperados, sem erro de import.
 
@@ -185,7 +185,7 @@ Verificação: `bash scripts/dev/pt.sh tests/test_suite_offline.py` vermelho pel
 
 ### Etapa 3 — Inventário em modo `record` (coordenador, 1×, no principal)
 
-1. `<MEDIR: bash scripts/dev/py.sh -m pytest -q -n 3 -p no:cacheprovider --net-guard=record; wc -l "$TEMP"/net-guard-*.jsonl>`.
+1. **medido em 04/12** pela suíte completa no worktree com a guarda em `enforce`: 3 testes (2 em `tests/test_db_logging.py`, 1 em `tests/test_http_cookie_flags.py`), corrigidos; ver §9.
 2. Para cada nodeid que aparecer, o executor corrige **o teste** (fake, `monkeypatch`, `ScriptedLLM`), nunca a guarda. A lista com nodeid → host → correção vai para a §9.
 3. Lista vazia: segue para a Etapa 4.
 
@@ -200,13 +200,13 @@ Verificação: `bash scripts/dev/pt.sh tests/test_suite_offline.py` vermelho pel
 - [x] R1–R9 com teste verde em `tests/test_suite_offline.py`.
 - [x] `test_suite_padrao_nao_ve_credencial_do_ambiente` visto vermelho antes da Etapa 2 (saída colada na §9).
 - [x] I1: golden intacto, com `git diff` vazio no fixture.
-- [ ] I2: diff de produto vazio, conferido pelo revisor.
-- [ ] Etapa 3 com lista vazia em `enforce`, ou cada entrada corrigida no teste e registrada na §9.
-- [ ] Suíte completa verde (`full.sh`, coordenador) no worktree; contagem de `passed` ≥ a da última completa, menos os pulos explicados pela Etapa 0.3.
+- [x] I2: diff de produto vazio, conferido pelo revisor.
+- [x] Etapa 3 com lista vazia em `enforce`, ou cada entrada corrigida no teste e registrada na §9.
+- [x] Suíte completa verde (`full.sh`, coordenador) no worktree; contagem de `passed` ≥ a da última completa, menos os pulos explicados pela Etapa 0.3.
 - [ ] Smoke §6 feito no principal, com a saída na §9.
 - [x] Funções novas ≤ 60 linhas; `tests/test_size_budget.py` verde.
-- [ ] Guard de FallbackLLM: não se aplica (não há `with_structured_output` novo).
-- [ ] Saves antigos: não se aplica (não toca persistência).
+- [x] Guard de FallbackLLM: não se aplica (não há `with_structured_output` novo).
+- [x] Saves antigos: não se aplica (não toca persistência).
 
 ## 6. Smoke test real (coordenador, no checkout principal com `.env` real)
 
@@ -254,7 +254,7 @@ Delegáveis ao coordenador; a recomendação vem em cada item.
 
 ## 9. Execução
 
-(Preenchido pelo executor e pelo coordenador: valores de `<MEDIR:>`, saída vermelha da Etapa 1, lista da Etapa 3, saída do smoke §6.)
+(Preenchido pelo executor e pelo coordenador: medições, saída vermelha da Etapa 1, lista da Etapa 3, saída do smoke §6.)
 
 **Executor (04/12).**
 - Tempo do pytest filho: ~1 s cada (4 filhos, `test_suite_offline.py` inteiro 11 s serial); abaixo de 15 s, sem fundir arquivos.
@@ -265,3 +265,4 @@ Delegáveis ao coordenador; a recomendação vem em cada item.
 - Pendente do coordenador: Etapa 0.3 (linha de base de pulos), Etapa 3 (rodada `record` completa), smoke §6, suíte completa.
 - Revisão `terra` (04/12, APPROVED_WITH_FOLLOWUPS, `handoffs/SPEC-432-terra-review.md`). P2-1 fechado antes do pouso: `is_live_run` avalia a expressão `-m` com o parser do pytest (ao vivo só quando um marker ao vivo muda o resultado de falso para verdadeiro); a regex antiga lia `not (llm_contract)` como ao vivo e devolvia as credenciais reais; 9 casos novos na tabela do teste. P2-2 (decisão): `OLLAMA_BASE_URL` e `OPENAI_BASE_URL` não são removidos, não são segredo e host externo cai na guarda de socket. P2-3: o vermelho do espião do Jina foi provado pelo revisor fora de `tests/`, sem a fiação, com `JINA_API_KEY` falsa e `_embed` trocado por espião: `SPY_CALLS 1`, `assert [['ponte']] == []`; com a mudança, `calls == []`. P2-4 (aceito): thread tardia que tenta rede é atribuída ao teste em curso, com aviso de possível vazamento do anterior.
 - Etapa 3 (04/12, coordenador): a suíte completa no worktree com a guarda em `enforce` fez o papel da rodada `record`: 12069 passed, 330 skipped (igual à linha de base da suíte da SPEC-434 no mesmo dia), 1 xfailed e 3 erros de teardown da guarda, todos tentativa real de rede: `tests/test_db_logging.py::test_pool_timeout_logged` e `::test_admin_pool_label` (DSN com host `db-SENTINELA.invalid`, DNS real a cada rodada) e `tests/test_http_cookie_flags.py::test_logout_and_delete_clear_with_same_path` (a `Identity` falsa de `account_client` herdava `logout` e fazia POST em `http://auth.test`). Corrigidos nos testes, sem tocar a guarda: DSN em loopback com porta fechada (`127.0.0.1:1`, sentinelas em usuário, senha e banco) e `logout` falso que levanta `ConnectionError` (mesmo caminho `auth.logout.revoke_failed` + 204 que o teste já via). Default da guarda fica `enforce`.
+- Suíte completa de pouso (04/12, worktree, `FULL_N=2 bash scripts/dev/full.sh`, guarda em `enforce`): 12069 passed, 330 skipped, 1 xfailed, 0 erros, em 11min05.
