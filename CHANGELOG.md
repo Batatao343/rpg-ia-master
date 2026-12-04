@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-04 — Testes offline, flake do golden 382 e script de medição de imagem (432, 433, 434, 425)
+
+- **434 `done`** (`d4f76230`): o flake `test_spec382_node_golden[campaign_secret_rusher_off]` era sorteio, não ordem. `event_id[:8]` só com letras a–f escapava do `_HEX_RE` do harness, que exige um dígito (1 em 2.557 por id; prova por sha recomputado). Máscara por chave (`id`/`*_id`) e por prefixo (`dyn_`, `dyn_rule_`), dump automático em `.tmp/spec382-dump/` quando diverge, fixture que restaura o logger `rpg` depois de cada teste. Os 66 digests não mudaram.
+- **432 `done`** (`7e488b20` + `c2b55e1a`): fora de `-m llm_contract`/`llm_playtest` a suíte remove credenciais do ambiente, neutraliza os `.env*` da raiz e uma guarda de socket (`--net-guard`, default `enforce`) falha o teste que sair de loopback. No checkout principal o golden da 382 fazia 34 chamadas pagas à Jina; agora 0. A guarda achou 3 testes com DNS/POST reais. **Regressão do pouso:** `audit-local` vermelho de `7e488b20` a `d5e9c8da` (a service role do Supabase local do CI era removida e um teste de segurança pulava); corrigido em `c2b55e1a`, `audit-local` verde.
+- **433 `draft`:** troca do STT de fallback `gpt-4o-mini-transcribe` (desliga 26/02/2027); recomenda `gpt-transcribe` por minuto; D1, D4 e D5 são do dono.
+- **425, Etapa 1, preparação** (`0ec637b5`): plano de medição com identidade encadeada do 1º retrato e 16 chamadas; `--canary` chama o veredito. Sete rodadas de revisão Opus no script de gasto: veredito do canário fechado por construção (rc 0 só no caminho feliz), gravação atômica depois de cada chamada paga, rodada nova arquiva a anterior, lock entre processos. Nenhuma chamada paga foi feita.
+- **Rate cards:** leitura de 04/12 entregue à SPEC-431: Groq subiu `gpt-oss-20b` para 0,17/0,09/0,36 e `gpt-oss-120b` para 0,33/0,17/0,71.
+
 ## 2026-12-04 — Latência: smokes de staging, SPEC-430 e SPEC-423 Fase A pousadas
 
 - **Staging** (relatório: `docs/auditorias/latencia-staging-2026-12-04.md`): ~150 turnos, 0 erro de turno.
