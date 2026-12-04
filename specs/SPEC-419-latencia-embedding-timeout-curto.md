@@ -1,6 +1,6 @@
 # SPEC-419 — latencia-embedding-timeout-curto
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11; código pousado em 13/11; revisão Sonnet APPROVED_WITH_FOLLOWUPS; falta o smoke §6, que depende de deploy no staging)
+> **Status:** `done` (aprovada pelo dono em 13/11; código pousado em 13/11; revisão Sonnet APPROVED_WITH_FOLLOWUPS; smoke §6 no staging passou em 04/12, os três itens; ficam abertos os P3 da revisão e o achado do valor mínimo, sem bloquear)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-13
 > **Depende de:** SPEC-039, SPEC-317 (prefetch, R5) e SPEC-356 (backoff da Jina), todas `done`
 > **Desbloqueia:** nada
@@ -160,7 +160,8 @@ No staging com DeepSeek e Jina (custo estimado ≤ US$ 0,10):
 
 ## Não rodou e por quê
 
-- **Smoke §6 (staging):** não rodou. O staging está em `d7aa4beb` (10/11) e o próximo deploy depende de o dono aplicar as migrações das SPEC-413/410 (`ESTADO_ATUAL.md` § Bloqueios). Roda no primeiro deploy depois disso; até lá a spec fica `in-progress`.
+- **Smoke §6 (staging, 04/12):** os três itens passaram (`docs/auditorias/latencia-staging-2026-12-04.md`). Item 1: 15 turnos, 0 `embedding.query_degraded`, `context` p50 260 ms. Item 2, com `T=0,12 s`: 1ª consulta `reason=timeout` (133 ms), as 3 seguintes `reason=breaker_open`, narração presente, 0 erro, `context` 11–12 ms. Item 3: com `RPG_EMBEDDING_QUERY_DEADLINE=off`, 0 `query_degraded` e `context` 247 ms. As duas variáveis foram removidas do staging.
+- **Achado do smoke (não bloqueia):** com `RPG_EMBEDDING_QUERY_TIMEOUT_S=0.1` (o mínimo aceito) o orçamento já nasce menor que `_MIN_ATTEMPT_S` e o código levanta `EmbeddingSkipped` sem chamar o provedor, sem `embedding.query_degraded` e sem abrir o disjuntor. O turno sai normal, mas sem log. Mesma família do P3-3; o roteiro do item 2 só funciona com valor acima de 0,1 s.
 - **Evidência por tempo no código antigo:** o teste `test_contexto_passa_dentro_do_prazo_com_provedor_travado` fica vermelho na `main` por `ImportError`, não por demorar ~6 s (revisão, P2-1). O comportamento antigo está medido na L0 (45,7 s e 19,9 s).
 - **Follow-ups da revisão (não bloqueiam):** P3-1 `_sleep_before_retry` não limita o sleep ao orçamento restante (só alcançável com `EMBEDDING_BACKOFF_SECONDS>0`, que o runtime não usa); P3-3 orçamento esgotado depois de um 5xx rápido levanta o erro sem emitir `embedding.query_degraded`. Handoff: `handoffs/SPEC-419-terra-review.md`.
 

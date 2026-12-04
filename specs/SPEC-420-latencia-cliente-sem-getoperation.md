@@ -1,6 +1,6 @@
 # SPEC-420 — latencia-cliente-sem-getoperation
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11; código pousado em 22/11; revisão Sonnet APPROVED; falta o smoke §6, que depende de deploy no staging)
+> **Status:** `in-progress` (aprovada pelo dono em 13/11; código pousado em 22/11; revisão Sonnet APPROVED; smoke §6 no staging em 04/12: itens 1 e 3 passaram no navegador real; faltam os itens 2 e 4 no navegador real)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-13
 > **Depende de:** nenhuma (SPEC-316, SPEC-320 e SPEC-383 já `done`; o contrato de retomada delas fica intacto)
 > **Desbloqueia:** nada diretamente; item L1a de `docs/auditorias/latencia-turno-2026-11-12.md` (linha 241 da fila)
@@ -149,7 +149,7 @@ Registrar o resultado (prints do Network dos itens 1, 3 e 4) no handoff da revis
 
 ## Não rodou e por quê
 
-- **Smoke §6 (staging):** não rodou. O staging está em `d7aa4beb` (10/11) e o próximo deploy depende de o dono aplicar as migrações das SPEC-413/410 (`ESTADO_ATUAL.md` § Bloqueios). Até lá a spec fica `in-progress`.
+- **Smoke §6 (staging, 04/12, Chromium real):** itens 1 e 3 passaram (`docs/auditorias/latencia-staging-2026-12-04.md`): nenhum `GET …/operations/<id>` antes do `POST /game/action/stream`, eco em 40–47 ms; offline → banner e 0 eco; online → 1 consulta, 1 stream, 1 eco. Itens 2 (carta) e 4 (recarregar com turno em voo) não rodaram no navegador real; os e2e com backend simulado os cobrem.
 - **Vermelho → verde (22/11):** na `main`, 4 unit e 3 dos 4 e2e novos falham (1 consulta no envio novo; eco ausente com a consulta pendurada; 1 eco logo após a falha); na branch, todos passam. O 4º e2e (pending existente consulta 1 vez) é controle e passa antes e depois. Handoff: `handoffs/SPEC-420-terra-review.md`.
 - Escrita da spec (13/11): nada foi executado pelo autor. As contagens "antes" da Etapa 0 vêm de leitura do source (`App.tsx:487,502-510`, `fixtures.ts:351-355,372-374`); o executor as confirma rodando os testes novos contra o código atual.
 - O 0,35 s não é remedido aqui: vem de `docs/auditorias/latencia-turno-medicao-2026-11-13.md:48` (n=120). O item 5 do smoke é opcional.

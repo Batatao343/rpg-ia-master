@@ -1,6 +1,6 @@
 # SPEC-427 — latencia-fila-de-uma-acao
 
-> **Status:** `in-progress` (aprovada em 22/11 pelo coordenador, por delegação do dono; código pousado em 23/11 com a flag `off`, `on` só no preset do staging; revisão Sol APPROVED_WITH_FOLLOWUPS; faltam o smoke §6 no staging e o dono experimentar antes de ligar para todos)
+> **Status:** `in-progress` (aprovada em 22/11 pelo coordenador, por delegação do dono; código pousado em 23/11 com a flag `off`, `on` só no preset do staging; revisão Sol APPROVED_WITH_FOLLOWUPS; smoke §6 no staging passou em 04/12 no navegador real; falta o dono experimentar antes de ligar para todos)
 > **Criada:** 2026-11-22 · **Atualizada:** 2026-11-22
 > **Depende de:** SPEC-420 (código na `main` desde 22/11; o fluxo "envio novo sem consulta" é a base do autoenvio). SPEC-316 e SPEC-320 `done`.
 > **Desbloqueia:** item L1b de `docs/auditorias/latencia-turno-2026-11-12.md:135-138`; a promoção da flag para todos os jogadores (spec curta de seguimento, depois do §6).
@@ -239,7 +239,7 @@ Itens de `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md` § concorrência (`:16-21`): t
 - [x] Suíte completa no pouso (coordenador). Pouso em 23/11 no commit `8443ff38`: `FULL_N=2 full.sh` com 12019 passed, 330 skipped, 1 xfailed, rc 0; CI pré-pouso `audit-local` `45262595159` verde no mesmo commit (branch `spec-427`).
 - [x] Guard de FallbackLLM: não se aplica (sem `with_structured_output` novo).
 - [x] Saves antigos continuam carregando: não há mudança de save nem de `localStorage`.
-- [ ] Smoke §6 registrado no staging com a flag `on`.
+- [x] Smoke §6 registrado no staging com a flag `on` (04/12, Chromium real, `docs/auditorias/latencia-staging-2026-12-04.md`): "Pôr na fila" apareceu 4,1 s depois do Enter de um descanso, a 2ª ação entrou na fila e saiu sozinha 2,5 s depois, 1 eco.
 
 ## 6. Smoke test real
 
@@ -263,7 +263,8 @@ Registrar o resultado (prints do Network dos itens 1 e 4 e as respostas do dono)
 - **Comportamento existente no celular, não alterado:** quando a luta termina o painel Combate continua aberto; o jogador volta pela aba da crônica e o texto devolvido está no campo (fila antes do digitado depois, D5).
 
 - **Escrita da spec (22/11):** o autor não executou nada além de leitura (`git`, `wc`, `spec_index.py show`). O comportamento "antes" (Enter ignorado em `narrated`) vem do source: `ChatSurface.tsx:187`, `App.tsx:473,603-608`, e do e2e existente `turn-wait.spec.ts:163-193`, que afirma o botão desabilitado nesse estágio. O executor confirma na Etapa 0.
-- **Smoke §6:** depende de deploy no staging. Em 22/11 as migrações 413/410 já estão aplicadas e os rate cards publicados (`88a5373f`); o deploy está com a sessão `rpg-ia-master-82`. Até lá a spec fica `in-progress` depois do pouso, como a SPEC-420.
+- **Smoke §6 (04/12):** rodou no staging com a flag `on` e passou (critério acima); o texto abaixo é o registro de 22/11.
+- **Smoke §6 (registro de 22/11):** dependia de deploy no staging. Em 22/11 as migrações 413/410 já estão aplicadas e os rate cards publicados (`88a5373f`); o deploy está com a sessão `rpg-ia-master-82`. Até lá a spec fica `in-progress` depois do pouso, como a SPEC-420.
 - **Ganho de latência percebida:** não é medido por esta spec (a fila não muda nenhum tempo de servidor e não há telemetria de uso; ver Fora de escopo). A base é a medição de 13/11 (21 de 60 turnos com 4,4 s travados), não remedida.
 
 ## 7. Riscos & compatibilidade

@@ -1,6 +1,6 @@
 # SPEC-421 — latencia-fala-mediada-texto-ao-vivo
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11; código pousado em 22/11 com a flag `off`; revisão Sol APPROVED na re-revisão; faltam o smoke §6 e a fase `shadow` no staging, que dependem de deploy)
+> **Status:** `done` (aprovada pelo dono em 13/11; código pousado em 22/11 com a flag `off`; revisão Sol APPROVED na re-revisão; em 04/12 a fase `shadow` atendeu os critérios e a rodada `on` passou no staging, que fica em `on`; o default da `main` segue `off`: ligar para todos é decisão do dono)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-13
 > **Depende de:** SPEC-319 (`done`: stream de tokens, `StreamGuard`, `risk` por frase), SPEC-202 (`done`: mediação do narrador, R11 guard de segredo), SPEC-316 (`done`: `replace` silencioso, D4)
 > **Desbloqueia:** —
@@ -313,12 +313,12 @@ por acaso e é válido como trava.
 - [x] Guard de FallbackLLM: `narrate_structured` devolvendo `AIMessage` em turno mediado `on` cai no
       `isinstance` de `agents/storyteller.py:2339-2349` (teste com `ScriptedLLM.failing(streaming=True)`).
 - [x] Saves antigos continuam carregando (nenhum campo persistido novo; o mostrado nunca entra em state/save).
-- [ ] **Promoção para `on` no staging** (todos, em `shadow`, n ≥ 30 turnos mediados):
+- [x] **Promoção para `on` no staging** (todos, em `shadow`, n ≥ 30 turnos mediados):
   - `leak = true`: **0** (critério duro; um caso → volta a `off` e reabre a spec);
   - `would_replace` ≤ 5 % dos turnos mediados (D1 da SPEC-319, `specs/SPEC-319-latencia-streaming-tokens-e-cauda.md:156`);
   - `first_delta_ms` p50 + tempo até o narrador ≤ 4,5 s do Enter (hoje 7,0 s; turnos com stream 3,6 s);
   - 0 erro de turno e sem alta de `structured_invalid` do storyteller em relação ao `off`.
-- [ ] Depois de `on`, rodada curta (n ≥ 15 mediados) com `sse.token_replace` em turno mediado ≤ 5 % e 0 chunk
+- [x] Depois de `on`, rodada curta (n ≥ 15 mediados) com `sse.token_replace` em turno mediado ≤ 5 % e 0 chunk
       `live` com assinatura (captura do SSE bruto com grep).
 
 ## 6. Smoke test com LLM real
@@ -339,9 +339,7 @@ capturando o SSE bruto.
 
 ## Não rodou e por quê
 
-- **Smoke §6 e fase `shadow` (staging):** não rodaram. O staging está em `d7aa4beb` (10/11) e o próximo deploy depende de o
-  dono aplicar as migrações das SPEC-413/410 (`ESTADO_ATUAL.md` § Bloqueios). O preset do staging já leva
-  `RPG_MEDIATED_STREAM=shadow` (`scripts/staging/staging_flags.json`). A promoção a `on` fica aberta até lá.
+- **Fase `shadow` e rodada `on` (staging, 04/12):** rodaram (`docs/auditorias/latencia-staging-2026-12-04.md`). `shadow`: 38 falas mediadas, `leak` 0, `would_replace` 0, 0 erro, 0 `invalid_structured`, 1º texto projetado ~2,4 s. O preset do staging passou a `on` (`36d527d1`). Rodada `on`: 16 falas mediadas, todas com chunks `live`, 1º texto no cliente p50 2,85 s (em `shadow` 5,3 s), 0 `sse.token_replace`, `leak` 0. Não foi feito no staging o item 3 com segredo real de um NPC da sessão (a frase adversarial usada era inventada); default da `main` segue `off` até decisão do dono.
 - **CI pré-pouso de risco `alto`:** não rodou, por erro do coordenador: o push de branch `spec-NNN` estava autorizado
   desde 13/11 e eu trabalhei com um `ESTADO_ATUAL.md` antigo que dizia o contrário. O que rodou antes do pouso foi a
   suíte completa local e a revisão Sol com mutações. CI depois do pouso, no push da `main` `e71b08c3` (22/11), os três

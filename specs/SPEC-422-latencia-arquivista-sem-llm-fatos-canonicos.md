@@ -1,6 +1,6 @@
 # SPEC-422 — latencia-arquivista-sem-llm-fatos-canonicos
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11; código pousado em 22/11 com a flag `off`; revisão Sol APPROVED na rodada 2; a promoção a `on` depende de R12(b), `shadow` no staging e smoke §6)
+> **Status:** `in-progress` (aprovada pelo dono em 13/11; código pousado em 22/11 com a flag `off`; revisão Sol APPROVED na rodada 2; a promoção a `on` depende de R12(b) e do A/B; o `shadow` de 04/12 no staging mostrou só 36 % dos descansos com `would_skip`, ver "Não rodou e por quê")
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-22
 > **Depende de:** SPEC-318 (`done`, política `lean` e marca `archive_low`), SPEC-234 (`done`, ledger de memória e retry), SPEC-309 (`done`, fatos do dia percebido). Para **pousar com `off`/`shadow`**: nada além disso. Para **promover a `on`**: a spec de autoria de eval de §2 R12 (`EVAL_AUTHORING_REQUIRED`).
 > **Desbloqueia:** follow-up opcional "resumo de conversa de NPC sem IA" (só se o dono quiser; ver §8 D2)
@@ -426,8 +426,7 @@ Dois achados fora desta spec, vistos nos mesmos logs:
 
 ## Não rodou e por quê
 
-- **Smoke §6 itens 5–6, fase `shadow` e A/B (staging):** não rodaram. O staging ficou sem turno em 23/11 (teto diário de
-  gasto, SPEC-429) e só volta às 03:00 UTC de 24/11.
+- **Fase `shadow` (staging, 04/12), item 5:** rodou (`docs/auditorias/latencia-staging-2026-12-04.md`). 22 descansos, 0 exceção, mas só **8 com `would_skip` (36 %)**; os outros 14 saíram `no_rest_mark` (descanso com gancho, R3: com o mundo vivo ligado no staging é a maioria; o log não diz qual condição barrou). O critério de ≥ 20 descansos e 0 exceção foi atingido; o ganho esperado não: a flag `on` tiraria ~4 s de 1 em cada 3 descansos. **A/B (item 6) e R12(b) não rodaram.** Fica em `shadow`; próximo passo é instrumentar a condição que barra e decidir se algum gancho pode ser gravado sem IA.
 - **CI pré-pouso de risco `alto`:** não rodou, por erro do coordenador: o push de branch `spec-NNN` estava autorizado
   desde 13/11 e eu trabalhei com um `ESTADO_ATUAL.md` antigo que dizia o contrário. O que rodou antes do pouso foi a
   suíte completa local e a revisão Sol com mutações. CI depois do pouso, no push da `main` `e71b08c3` (22/11), os três
