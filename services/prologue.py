@@ -568,12 +568,14 @@ def build_start_scenario_ctx(char_input: dict) -> tuple[StartScenario, bool, dic
     llm = get_llm(temperature=0.7, tier=ModelTier.SMART)
     mock = bool(getattr(llm, "is_mock", False))
     system_msg, human_msg, menu, ctx = _prologue_messages(char_input)
-    scenario = settle_scenario(
-        lambda: llm.with_structured_output(StartScenario).invoke([system_msg, human_msg]),
-        char_input,
-        menu,
-        ctx,
-    )
+
+    def _call() -> StartScenario | None:
+        # Guard de FallbackLLM (AIMessage em vez de StartScenario) no proprio ponto de chamada;
+        # None cai no template em `settle_scenario`, igual ao caminho antigo.
+        raw = llm.with_structured_output(StartScenario).invoke([system_msg, human_msg])
+        return raw if isinstance(raw, StartScenario) else None
+
+    scenario = settle_scenario(_call, char_input, menu, ctx)
     return scenario, mock, ctx
 
 

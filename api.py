@@ -117,7 +117,6 @@ from routes.billing import (
     google_play_profile as google_play_profile,
     google_play_verify as google_play_verify,
 )
-from routes.opening import router as _opening_router
 from routes.ops import (
     ClientLatencyReport as ClientLatencyReport,
     _client_error_last as _client_error_last,
@@ -953,6 +952,8 @@ _mount_router(_billing_router)
 from routes.art import router as _art_router
 
 _mount_router(_art_router)
+
+from routes.opening import router as _opening_router
 
 _mount_router(_opening_router)
 
