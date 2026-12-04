@@ -250,10 +250,11 @@ _FAVOR_KINDS = ("esconder", "emprestar", "interceder")
 class RouterDecision(BaseModel):
     route: RouteType
     loot_context: Literal["TREASURE", "SHOP", "CRAFT"] | None = Field(
-        description="Se for LOOT: 'TREASURE', 'SHOP' ou 'CRAFT'."
+        default=None, description="Se for LOOT: 'TREASURE', 'SHOP' ou 'CRAFT'."
     )
     target: str | None = Field(
-        description="Se for COMBAT, quem é o inimigo? Ex: 'Goblin', 'Guarda', 'O Vulto'."
+        default=None,
+        description="Se for COMBAT, quem é o inimigo? Ex: 'Goblin', 'Guarda', 'O Vulto'.",
     )
     reasoning: str
     confidence: float

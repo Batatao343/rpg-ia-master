@@ -18,7 +18,8 @@ class EntityMatch(BaseModel):
         description="True se o pedido se refere a algo que já existe na lista."
     )
     existing_id: str | None = Field(
-        description="O ID exato da lista que corresponde ao pedido. Null se não houver match."
+        default=None,
+        description="O ID exato da lista que corresponde ao pedido. Null se não houver match.",
     )
 
 
