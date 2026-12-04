@@ -24,6 +24,20 @@ DUMP_ENV = "SPEC382_DUMP"  # pasta: grava o texto normalizado de cada parte (dif
 # Campos instaveis (uuid/relogio/latencia) removidos antes do hash; lista fechada na Etapa 1.
 VOLATILE_KEYS = {"request_id", "trace_id", "span_id", "ts", "timestamp", "latency_ms", "elapsed_ms"}
 _HEX_RE = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-f]*\d)[0-9a-f]{8,32}(?![0-9A-Za-z])")
+# SPEC-434 R1: ids aleatorios (`uuid4().hex[:8]`) sem nenhum digito escapam do `_HEX_RE` (1 em 2.557
+# por id). Mascara por chave (`id`/`*_id`) e por prefixo (`dyn_`, `dyn_rule_`) ANTES do `_HEX_RE`;
+# o lookahead dele fica, senao palavras so de a-f (`cabecada`) seriam mascaradas no texto livre.
+_ID_VALUE_RE = re.compile(r'("(?:id|[A-Za-z0-9_]*_id)": ?")[0-9a-f]{8,32}(")')
+_ID_PREFIX_RE = re.compile(r"\b(dyn_(?:rule_)?)[0-9a-f]{8,12}(?![0-9A-Za-z])")
+_ID_KEY_RE = re.compile(r"(?:id|.*_id)")
+_WHOLE_HEX_RE = re.compile(r"[0-9a-f]{8,32}")
+FAIL_DUMP_DIR = Path(__file__).resolve().parents[1] / ".tmp" / "spec382-dump"
+
+
+def mask_hex(text: str) -> str:
+    text = _ID_VALUE_RE.sub(r"\1<hex>\2", text)
+    text = _ID_PREFIX_RE.sub(r"\1<hex>", text)
+    return _HEX_RE.sub("<hex>", text)
 
 
 def norm(obj: Any) -> Any:
@@ -34,7 +48,7 @@ def norm(obj: Any) -> Any:
         return ["msg", type(obj).__name__, norm(obj.content)]
     if isinstance(obj, dict):
         return {
-            _HEX_RE.sub("<hex>", str(k)): norm(v)
+            mask_hex(str(k)): _norm_dict_value(k, v)
             for k, v in obj.items()
             if str(k) not in VOLATILE_KEYS
         }
@@ -45,10 +59,22 @@ def norm(obj: Any) -> Any:
     if isinstance(obj, float):
         return round(obj, 9)
     if isinstance(obj, str):
-        return _HEX_RE.sub("<hex>", obj)
+        return mask_hex(obj)
     if isinstance(obj, (int, bool)) or obj is None:
         return obj
     return repr(obj)
+
+
+def _norm_dict_value(key: Any, value: Any) -> Any:
+    """R1.3: valor hex inteiro de chave `id`/`*_id` e mascarado mesmo sem digito."""
+    if (
+        isinstance(key, str)
+        and isinstance(value, str)
+        and _ID_KEY_RE.fullmatch(key)
+        and _WHOLE_HEX_RE.fullmatch(value)
+    ):
+        return "<hex>"
+    return norm(value)
 
 
 def dumps(obj: Any) -> str:
@@ -89,7 +115,7 @@ class _Sink(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.name.startswith("rpg"):
-            msg = _HEX_RE.sub("<hex>", record.getMessage())
+            msg = mask_hex(record.getMessage())
             if "llm.mock_selected" in msg:  # aviso uma-vez-por-processo: depende da ordem dos casos
                 return
             msg = re.sub(r'"(?:' + "|".join(VOLATILE_KEYS) + ')": ?[^,}]+', '"<v>"', msg)
@@ -168,7 +194,7 @@ class Recorder:
                 rel = p.relative_to(self.tmp).as_posix()
                 raw = p.read_bytes()
                 with contextlib.suppress(UnicodeDecodeError):  # texto: uuid varia por execucao
-                    raw = _HEX_RE.sub("<hex>", raw.decode("utf-8")).encode("utf-8")
+                    raw = mask_hex(raw.decode("utf-8")).encode("utf-8")
                 rows.append([rel, hashlib.sha256(raw).hexdigest()[:12]])
         return rows
 
