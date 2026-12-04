@@ -18,6 +18,7 @@ import statistics
 import sys
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -161,10 +162,12 @@ def _price(model: str, usage: dict) -> tuple[str, str]:
     return str(priced.cost_usd), str(priced.cost_basis)
 
 
-def _hamming_threshold() -> int:
+def _hamming_threshold() -> int | None:
+    """Profile threshold, or ``None`` when the profile has none (never a silent default)."""
     from services.art_brief import load_art_profile
 
-    return int(load_art_profile().get("canon_similarity_min_hamming", 10))
+    value = load_art_profile().get("canon_similarity_min_hamming")
+    return value if _is_int(value) else None
 
 
 def _canon_hamming(output: bytes, case: Case) -> int | None:
@@ -173,7 +176,7 @@ def _canon_hamming(output: bytes, case: Case) -> int | None:
     from workers.dynamic_art_jobs import canon_similarity
 
     result = canon_similarity(
-        output, case.reference_ids, case.references, threshold=_hamming_threshold()
+        output, case.reference_ids, case.references, threshold=_hamming_threshold() or 0
     )
     return result["canon_min_hamming"]
 
@@ -330,24 +333,28 @@ def _finish_call(
     run.unpriced += 1
     run.persist()  # the paid call is on disk before anything below can fail
     try:
-        record = _record(case, generated, latency_ms, refs)
+        priced = _record(case, generated, latency_ms, refs)
     except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
         _note_error(run, run.calls[-1], "", exc)
-        return
-    run.calls[-1] = record
-    run.unpriced -= 1
-    run.spent += Decimal(record["cost_usd"])
-    run.persist()
+    else:
+        run.calls[-1] = priced
+        run.unpriced -= 1
+        run.spent += Decimal(priced["cost_usd"])
+        run.persist()
+    record = run.calls[-1]
     try:
         record["canon_min_hamming"] = _canon_hamming(generated.payload, case)
     except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
+        record["canon_min_hamming"] = None
         _note_error(run, record, "hamming:", exc)
+    run.persist()
     try:
         name = f"{index:02d}_{case.fmt}_{case.label or 'x'}_{case.model}.png"
         _write_png(out_dir / name, generated.payload)
+        record["png"] = f"{out_dir.name}/{name}"
     except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as stopped (type only)
         _note_error(run, record, "png:", exc)
-    reason = _stop_reason(record)
+    reason = _stop_reason(record) if record.get("cost_usd") is not None else None
     if reason and not run.stopped:
         run.stop("unsafe_cost", reason)
     run.persist()
@@ -588,6 +595,35 @@ def _print_canary(extra: dict) -> None:
         print("canary: 0 divergences (inside the measured band)")
 
 
+class ArchiveError(RuntimeError):
+    """An earlier report could not be set aside; the round is refused before any spend."""
+
+
+def _utc_stamp() -> str:
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _free_path(path: Path) -> Path:
+    candidate, n = path, 1
+    while candidate.exists():
+        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
+        n += 1
+    return candidate
+
+
+def _archive_existing(target: Path, stamp: str) -> Path | None:
+    """INVARIANT A between rounds: a paid record is never overwritten, only renamed aside
+    (``<name>.<UTC>.json``). No overwrite option exists."""
+    if not target.exists():
+        return None
+    archive = _free_path(target.with_name(f"{target.stem}.{stamp}{target.suffix}"))
+    try:
+        os.rename(target, archive)
+    except OSError as exc:
+        raise ArchiveError(f"cannot archive {target.name} ({type(exc).__name__})") from exc
+    return archive
+
+
 def _inside_repo(path: Path) -> bool:
     return path.resolve().is_relative_to(ROOT)
 
@@ -632,20 +668,26 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(str(exc))
     target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
+    stamp = _utc_stamp()
+    try:  # before the generator exists: nothing is spent if the old report cannot be kept
+        _archive_existing(target, stamp)
+    except ArchiveError as exc:
+        parser.error(str(exc))
+    run_dir = _free_path(args.out_dir / f"run-{stamp}")
     report: dict = {}
     try:
         calls = measure(
             plan,
             _build_generator(),
             max_usd=args.max_usd,
-            out_dir=args.out_dir,
+            out_dir=run_dir,
             report=report,
             target=target,  # persisted after every paid call; rewritten below with the verdict
         )
     except PersistenceError as exc:
         print(f"report could not be written ({exc}); the round stopped", file=sys.stderr)
         return EXIT_RUN_STOPPED
-    extra = _decide_canary(report, calls, baseline) if args.canary else {}
+    extra = _decide_canary(report, calls, baseline) if args.canary else _threshold_field()
     _atomic_write_json(target, {**report, **extra, "calls": calls})
     print(f"{len(calls)} calls, spent {report['spent_usd']} USD, stopped: {report['stopped']}")
     if args.canary:
@@ -656,17 +698,30 @@ def main(argv: list[str] | None = None) -> int:
     return EXIT_BUDGET if report["stop_kind"] == "budget" else EXIT_RUN_STOPPED
 
 
+def _threshold_field() -> dict:
+    try:
+        return {"hamming_threshold": _hamming_threshold()}
+    except Exception:  # noqa: BLE001  # silent-ok: the threshold is only informative here
+        return {"hamming_threshold": None}
+
+
 def _decide_canary(report: dict, calls: list[dict], baseline: list[dict] | None) -> dict:
     """The verdict never raises: any failure becomes "not evaluated" (rc 3) with its type."""
+    threshold = None
     try:
-        return canary_decision(report, calls, baseline, hamming_min=_hamming_threshold())
+        threshold = _hamming_threshold()
+        if threshold is None:
+            raise LookupError("hamming threshold missing")
+        extra = canary_decision(report, calls, baseline, hamming_min=threshold)
     except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as decision_error (type only)
-        return {
+        why = str(exc) if isinstance(exc, LookupError) else f"decision_error: {type(exc).__name__}"
+        extra = {
             "baseline": baseline is not None,
             "evaluated": False,
-            "not_evaluated_reason": f"decision_error: {type(exc).__name__}",
+            "not_evaluated_reason": why,
             "divergences": [],
         }
+    return {**extra, "hamming_threshold": threshold}
 
 
 if __name__ == "__main__":

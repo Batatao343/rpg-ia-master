@@ -824,3 +824,132 @@ def test_falha_ao_gravar_o_json_imprime_a_chamada_e_para(tmp_path, monkeypatch, 
     record = json.loads(line.removeprefix("UNSAVED PAID CALL: "))
     assert record["label"] == "x" or "model" in record
     assert "secret prompt" not in err and "IMG" not in err
+
+
+# --- Opus review round 5: a paid record is never destroyed, not even by the next round ---- #
+def _round(tmp_path, monkeypatch, gen, *extra, canary=False):
+    monkeypatch.setattr(mim, "_build_generator", lambda: gen)
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "default_plan", lambda: [_case(0), _case(1)])
+    monkeypatch.setattr(mim, "_canon_hamming", lambda o, c: 20)
+    out = ["--out-dir", str(tmp_path / "m"), "--confirm-spend"]
+    args = ["--canary", "--max-usd", "0.25", *out] if canary else ["--max-usd", "1", *out]
+    return mim.main([*args, *extra])
+
+
+def _archived(tmp_path, stem="medicao"):
+    return sorted(p for p in tmp_path.glob(f"{stem}.*.json"))
+
+
+def _pngs(tmp_path):
+    return sorted((tmp_path / "m").rglob("*.png"))
+
+
+def test_segunda_rodada_que_falha_na_1a_chamada_preserva_a_primeira(tmp_path, monkeypatch):
+    assert _round(tmp_path, monkeypatch, Seq()) == 0
+    first_pngs = _pngs(tmp_path)
+    assert len(first_pngs) == 2
+    assert _round(tmp_path, monkeypatch, _Down()) == mim.EXIT_RUN_STOPPED
+    old = _archived(tmp_path)
+    assert len(old) == 1 and len(_disk(old[0])["calls"]) == 2
+    assert _disk(tmp_path / "medicao.json")["calls"] == []
+    assert all(p.exists() for p in first_pngs)
+
+
+def test_segunda_rodada_parada_pelo_teto_preserva_a_primeira(tmp_path, monkeypatch):
+    assert _round(tmp_path, monkeypatch, Seq()) == 0
+    assert _round(tmp_path, monkeypatch, Seq(), "--max-usd", "0.1") != 0
+    assert len(_disk(_archived(tmp_path)[0])["calls"]) == 2 and len(_pngs(tmp_path)) == 2
+
+
+def test_duas_rodadas_completas_existem_as_duas(tmp_path, monkeypatch):
+    assert _round(tmp_path, monkeypatch, Seq()) == 0
+    assert _round(tmp_path, monkeypatch, Seq()) == 0
+    assert len(_disk(tmp_path / "medicao.json")["calls"]) == 2
+    assert len(_archived(tmp_path)) == 1 and len(_pngs(tmp_path)) == 4  # no PNG overwritten
+
+
+def test_registro_guarda_o_caminho_relativo_do_png(tmp_path, monkeypatch):
+    assert _round(tmp_path, monkeypatch, Seq()) == 0
+    for call in _disk(tmp_path / "medicao.json")["calls"]:
+        assert call["png"].startswith("run-") and (tmp_path / "m" / call["png"]).exists()
+
+
+def test_canario_duas_vezes_guarda_os_dois(tmp_path, monkeypatch):
+    (tmp_path / "medicao.json").write_text(json.dumps(_baseline()), encoding="utf-8")
+    monkeypatch.setattr(mim, "canary_plan", lambda variant: mim.case_plan(NEW, "high")[:1])
+    _round(tmp_path, monkeypatch, Fake(out_tokens=1000), canary=True)
+    _round(tmp_path, monkeypatch, Fake(out_tokens=1000), canary=True)
+    assert (tmp_path / "canario.json").exists() and len(_archived(tmp_path, "canario")) == 1
+    assert (tmp_path / "medicao.json").exists()  # the baseline is never touched by a canary
+
+
+def test_rename_que_falha_recusa_antes_de_gastar(tmp_path, monkeypatch):
+    assert _round(tmp_path, monkeypatch, Seq()) == 0
+
+    def refuse(src, dst):
+        raise OSError("locked")
+
+    monkeypatch.setattr(mim.os, "rename", refuse)
+    monkeypatch.setattr(mim, "_build_generator", lambda: pytest.fail("generator built"))
+    with pytest.raises(SystemExit) as exc:
+        mim.main(["--max-usd", "1", "--out-dir", str(tmp_path / "m"), "--confirm-spend"])
+    assert exc.value.code == 2
+    assert len(_disk(tmp_path / "medicao.json")["calls"]) == 2  # untouched
+
+
+def test_modo_plano_nao_toca_em_arquivo(tmp_path, monkeypatch):
+    (tmp_path / "medicao.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    assert mim.main(["--max-usd", "1", "--out-dir", str(tmp_path / "m")]) == 0
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+    assert not (tmp_path / "m").exists()
+
+
+def test_preco_que_falha_ainda_grava_o_png(tmp_path, monkeypatch):
+    monkeypatch.setattr(mim, "_price", lambda model, usage: 1 / 0)
+    monkeypatch.setattr(mim, "_canon_hamming", lambda o, c: 20)
+    mim.measure([_case(0)], Seq(), max_usd=Decimal("1"), out_dir=tmp_path / "o")
+    assert len(list((tmp_path / "o").glob("*.png"))) == 1
+
+
+def test_json_com_hamming_ja_esta_em_disco_antes_do_png(tmp_path, monkeypatch):
+    target = tmp_path / "medicao.json"
+    monkeypatch.setattr(mim, "_canon_hamming", lambda o, c: 20)
+    seen = []
+    real = mim._write_png
+
+    def spy(path, payload):
+        seen.append(_disk(target)["calls"][0]["canon_min_hamming"])
+        real(path, payload)
+
+    monkeypatch.setattr(mim, "_write_png", spy)
+    mim.measure([_case(0)], Seq(), max_usd=Decimal("1"), out_dir=tmp_path / "o", target=target)
+    assert seen == [20]
+
+
+def test_limiar_ausente_no_perfil_nao_cai_para_10(monkeypatch):
+    from services import art_brief
+
+    monkeypatch.setattr(art_brief, "load_art_profile", dict)
+    assert mim._hamming_threshold() is None
+
+
+def test_canario_sem_limiar_nao_avalia_e_o_relatorio_registra_o_limiar(
+    tmp_path, monkeypatch, hash_ok
+):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    _seed_baseline(tmp_path, monkeypatch)
+    monkeypatch.setattr(mim, "_hamming_threshold", lambda: None)
+    assert mim.main(_canary_args(tmp_path)) == mim.EXIT_NOT_EVALUATED
+    data = _disk(tmp_path / "canario.json")
+    assert "hamming threshold missing" in data["not_evaluated_reason"]
+    assert data["hamming_threshold"] is None
+
+
+def test_relatorio_registra_o_limiar_usado(tmp_path, monkeypatch, hash_ok):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=1000))
+    _seed_baseline(tmp_path, monkeypatch)
+    assert mim.main(_canary_args(tmp_path)) == 0
+    assert isinstance(_disk(tmp_path / "canario.json")["hamming_threshold"], int)
