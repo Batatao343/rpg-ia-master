@@ -1,7 +1,33 @@
 # SPEC-423 — revisão sol (review)
 
 > **Veredito:** `APPROVED_WITH_FOLLOWUPS`
-> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-04 · **Commit revisado:** `fe4c0010` (rodadas anteriores: `ad745215`, `52fc823c`)
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-04 · **Commit revisado:** `962bc849` (rodadas anteriores: `ad745215`, `52fc823c`, `fe4c0010`)
+
+## Confirmação do commit 962bc849 (04/12)
+
+Escopo: só `git show 962bc849 -- api.py` (import do router de abertura movido para `_mount_opening()` com
+import local; motivo: `tests/test_ruff_counts.py` reprovava `api.py×E402 12 → 13`). O veredito se mantém
+(`APPROVED_WITH_FOLLOWUPS`; follow-ups anteriores seguem abertos), agora sobre `962bc849`. Sem achado novo.
+
+1. **Rota e ordem.** `_mount_opening()` é chamado exatamente onde estava o par import+`_mount_router`, então a
+   ordem de registro não muda. Conferido importando `api` (mock): `/game/prologue/stream` no índice 55, logo
+   após `/game/{game_id}/art/{generation_id}/quality` (54, último de `art`) e antes de `/game/action` (57) e
+   `/game/action/stream` (59); as rotas finais (67–69) são `save`/`chronicle`, e o mount estático `/` (só
+   com `web/dist`) continua depois de tudo.
+2. **Referências.** Grep no repo (fora de `handoffs/`): ninguém usa `api._opening_router` nem
+   `api._mount_opening`; `tests/test_prologue_stream_route.py` importa `routes.opening` direto. `api` não
+   exporta mais `_opening_router` (era privado, sem consumidor).
+3. **Scanners.** Nenhum inventário lê o padrão `from routes.X import router as _X_router`:
+   `tests/test_spec381_structure.py` faz glob de `routes/*.py` (e `opening.py` entra pelo glob);
+   `scripts/ci_eval_scope.py`, `scripts/dev/eval_publish.py` e `scripts/project_index_ab_harness.py` usam o
+   prefixo `routes/`; `test_spec381_bundle.py` lista arquivos fixos que não incluem `opening`, como antes.
+   `opening` não sai de inventário nenhum.
+4. **Circularidade.** `routes/opening.py` importa `api_core`, `api_models`, `routes.turn._sse` e
+   `services.prologue_stream`; nada de `api`. O import local roda durante o import de `api`, na mesma altura de
+   antes.
+
+Testes: `test_ruff_counts`, `test_spec381_structure`, `test_spec381_route_label`, `test_api_surface`,
+`test_prologue_stream_route` (`-n 2`, um processo): **97 passed**.
 
 ## Confirmação do commit fe4c0010 (04/12)
 
