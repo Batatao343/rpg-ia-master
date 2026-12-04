@@ -12,13 +12,17 @@ Mutacoes de controle: `docs/spec382/golden-etapa3.md`.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import random
+import sys
+from pathlib import Path
 
 import pytest
 
 from tests import spec382_node_cases as cases
+from tests import spec382_node_golden as harness
 from tests import spec382_round_cases as round_cases
 from tests.spec382_node_golden import (
     _HEX_RE,
@@ -40,15 +44,36 @@ ALL_CASES = {
 STRICT = {*cases.COMBAT_CASES, *round_cases.ROUND_CASES}
 
 
-def _check(name: str, digest: dict) -> None:
+def _dump_divergencia(name: str, digest: dict, golden: dict | None, parts: dict) -> str:
+    """R2: grava as partes do caso divergente e devolve o trecho da mensagem do assert."""
+    divergentes = [k for k in digest if golden is None or digest[k] != golden.get(k)]
+    pasta = harness.FAIL_DUMP_DIR / name
+    try:
+        pasta.mkdir(parents=True, exist_ok=True)
+        for key, text in parts.items():
+            (pasta / f"{key}.txt").write_text(text, encoding="utf-8")
+        info = {"obtido": digest, "golden": golden, "divergentes": divergentes}
+        (pasta / "digest.json").write_text(
+            json.dumps(info, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8"
+        )
+    except OSError as exc:
+        return f"partes={divergentes} dump falhou: {type(exc).__name__}"
+    return f"partes={divergentes} dump em {pasta}"
+
+
+def _check(name: str, digest: dict, parts: dict) -> None:
     if os.getenv("SPEC382_REGEN") == "1":
         data = load_golden()
         data[name] = digest
         save_golden(data)
         pytest.skip("golden regravado")
-    golden = load_golden()
-    assert name in golden, f"caso sem golden: {name}"
-    assert digest == golden[name], f"divergiu: {name} (use SPEC382_DUMP=<pasta> para diff)"
+    golden = load_golden().get(name)
+    if golden is None:
+        onde = _dump_divergencia(name, digest, None, parts)
+        raise AssertionError(f"caso sem golden: {name} {onde}")
+    if digest != golden:
+        onde = _dump_divergencia(name, digest, golden, parts)
+        raise AssertionError(f"divergiu: {name} {onde}")
 
 
 def _run(name: str, monkeypatch, tmp_path) -> None:
@@ -58,7 +83,7 @@ def _run(name: str, monkeypatch, tmp_path) -> None:
         digest = rec.digest(name)
     finally:
         rec.close()
-    _check(name, digest)
+    _check(name, digest, rec.parts)
 
 
 @pytest.mark.parametrize("name", sorted(cases.STORY_CASES))
@@ -134,3 +159,54 @@ def test_mascara_nova_igual_a_antiga_com_digito():
 def test_palavra_so_a_f_nao_e_mascarada():
     assert mask_hex("dou uma cabecada") == "dou uma cabecada"
     assert norm({"golpe": "cabecada"}) == {"golpe": "cabecada"}
+
+
+# --- SPEC-434 R2: dump automatico na divergencia -----------------------------------------------
+
+_PARTES = {"events": "texto events", "result": "texto result"}
+_DIGEST = {"events": "aaaa", "result": "bbbb"}
+
+
+def _fixa_golden(monkeypatch, tmp_path, golden: dict) -> Path:
+    dump = tmp_path / "dump"
+    monkeypatch.setattr(harness, "FAIL_DUMP_DIR", dump)
+    monkeypatch.setattr(sys.modules[__name__], "load_golden", lambda: golden)
+    monkeypatch.delenv("SPEC382_REGEN", raising=False)
+    return dump
+
+
+def test_check_divergente_grava_dump_e_cita_pasta(monkeypatch, tmp_path):
+    dump = _fixa_golden(monkeypatch, tmp_path, {"caso": {"events": "zzzz", "result": "bbbb"}})
+    with pytest.raises(AssertionError) as exc:
+        _check("caso", _DIGEST, _PARTES)
+    assert str(dump / "caso") in str(exc.value)
+    assert "partes=['events']" in str(exc.value)
+    assert (dump / "caso" / "events.txt").read_text(encoding="utf-8") == "texto events"
+    info = json.loads((dump / "caso" / "digest.json").read_text(encoding="utf-8"))
+    assert info["divergentes"] == ["events"]
+    assert info["obtido"] == _DIGEST
+    assert info["golden"] == {"events": "zzzz", "result": "bbbb"}
+
+
+def test_check_sem_golden_grava_dump(monkeypatch, tmp_path):
+    dump = _fixa_golden(monkeypatch, tmp_path, {})
+    with pytest.raises(AssertionError, match="caso sem golden"):
+        _check("caso", _DIGEST, _PARTES)
+    info = json.loads((dump / "caso" / "digest.json").read_text(encoding="utf-8"))
+    assert info["golden"] is None
+
+
+def test_check_igual_nao_grava(monkeypatch, tmp_path):
+    dump = _fixa_golden(monkeypatch, tmp_path, {"caso": _DIGEST})
+    _check("caso", _DIGEST, _PARTES)
+    assert not dump.exists()
+
+
+def test_check_dump_falho_nao_esconde_divergencia(monkeypatch, tmp_path):
+    arquivo = tmp_path / "arquivo"
+    arquivo.write_text("x", encoding="utf-8")
+    _fixa_golden(monkeypatch, tmp_path, {"caso": {"events": "zzzz", "result": "bbbb"}})
+    monkeypatch.setattr(harness, "FAIL_DUMP_DIR", arquivo)
+    with pytest.raises(AssertionError, match="divergiu: caso") as exc:
+        _check("caso", _DIGEST, _PARTES)
+    assert "dump falhou" in str(exc.value)

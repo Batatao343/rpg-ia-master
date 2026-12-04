@@ -135,6 +135,7 @@ class Recorder:
         self.mp, self.tmp = monkeypatch, tmp_path
         self.strict = strict
         self.calls: list[Any] = []
+        self.parts: dict[str, str] = {}
         if strict:
             from tests import spec382_phase_spy
 
@@ -210,6 +211,7 @@ class Recorder:
         if self.strict:
             parts["calls"] = dumps(self.calls)
             parts["order"] = dumps(key_orders(self.results))
+        self.parts = parts
         dump = os.getenv(DUMP_ENV)
         if dump:
             out = Path(dump)
