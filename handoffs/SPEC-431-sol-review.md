@@ -1,6 +1,6 @@
 # SPEC-431 — revisão sol (review)
 
-> **Veredito:** `CHANGES_REQUIRED`
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
 > **Revisor:** Opus 5.5 / sol (independente do executor Terra) · **Data:** 2026-12-04 · **Commit revisado:** `0041ab00`
 
 ## Escopo
@@ -53,7 +53,7 @@ e a suíte completa do coordenador, que deve acusar o P1-1.
 
 ## Correções aplicadas
 
-(vazio — aguardando o executor)
+- Checagem de b17ae0aa (leitura, sem pytest): P1-1 corrigido com `Decimal("0.000612850")`, igual ao meu cálculo (0,000206 + 0,000406 + 0,00000085); P3-1 `margem.md` reescrito corretamente (texto não debita Estilhas; sobem custo registrado, teto diário e teto por tentativa); P3-2 `PROFILE_SOURCE` = "SPEC-431 renewal"; P3-3 registrado como follow-up na spec. Nada novo no delta. Veredito final: `APPROVED_WITH_FOLLOWUPS` (follow-up: P3-3 `playtest/pricing.py`).
 
 ## Pendências
 
