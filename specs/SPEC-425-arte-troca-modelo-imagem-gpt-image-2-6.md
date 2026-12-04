@@ -134,6 +134,13 @@ A troca precisa ser reversível até 10/02/2027 e não pode atrapalhar a renova�
   em `--out-dir/run-<UTC>/` e cada registro leva `png` (caminho relativo ao `--out-dir`); imagem de rodada anterior nunca é sobrescrita. O modo
   plano não toca em arquivo. O `--canary` lê a baseline sempre do caminho canônico `docs/spec425/medicao.json`; **promover uma rodada
   arquivada a baseline é renomear à mão** o arquivo `medicao.<UTC>.json` de volta para `medicao.json` (decisão de quem roda).
+  **Entre processos:** um lock exclusivo (`os.open` com `O_CREAT | O_EXCL`, gravando PID, host e UTC) por `--out-dir` (`<out-dir>/measure.lock`,
+  cobre `medicao.json`, `canario.json` e as pastas `run-*`) e outro por alvo do relatório (`<alvo>.lock`) é tomado ANTES de arquivar e de
+  construir o gerador, e liberado em `finally` (inclusive em `KeyboardInterrupt`). Lock existente: recusa com rc 2, sem gastar, dizendo quem o
+  segura. O script NUNCA rouba lock velho. **Lock esquecido (processo morto): apagar o arquivo `.lock` à mão** depois de conferir que o PID
+  não roda mais. Como só um processo roda por vez por diretório, o teto de US$ 2,00 vale por diretório, não por processo. O `.tmp` da
+  escrita atômica leva o PID no nome; `.tmp` órfão de rodada morta é arquivado no início como `<nome>.<UTC>.orphan.json`, nunca
+  apagado nem sobrescrito. O modo plano não cria lock.
 - **I7 (script de medição, invariante B)** — Condição não medida não conta como satisfeita: toda grandeza que o veredito do canário compara
   (`cost_usd`, `output_tokens`, `canon_min_hamming`) tem de estar presente e do tipo certo; senão é "não avaliado" (rc 3).
 
