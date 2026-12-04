@@ -15,6 +15,12 @@ os.environ.setdefault("RPG_LOG_PROPAGATE", "1")
 # SPEC-194: HMAC key for Play obfuscated account ids (tests that need it absent delenv it).
 os.environ.setdefault("RPG_PLAY_ACCOUNT_KEY", "test-play-account-key-0123456789abcdef")
 
+# SPEC-434 R3.4: base de logging igual em rodada estreita e completa (a coleta da suite completa ja
+# faz isto via `import api`); o `_a_restore_rpg_loggers` restaura a ESTA base depois de cada teste.
+from observability.logging_setup import configure_logging  # noqa: E402
+
+configure_logging()
+
 
 # SPEC-218 R10: marcadores de plataforma/bind do ambiente do dev/CI nunca vazam para a suíte.
 _EXPOSURE_ENV = (
@@ -64,6 +70,18 @@ def pytest_configure(config):
     if chosen:
         prune_old_basetemps(tmpdir, time.time())
         config.option.basetemp = chosen
+
+
+@pytest.fixture(autouse=True)
+def _a_restore_rpg_loggers():
+    """SPEC-434 R3: estado do logger `rpg` nao vaza entre testes. Nome comeca com `_a_` de
+    proposito: monta antes do `monkeypatch` e desmonta depois do undo dele (fixtures do conftest
+    sobem em ordem alfabetica), entao a limpeza do cache de `isEnabledFor` vem por ultimo."""
+    from tests import logger_isolation
+
+    snap = logger_isolation.snapshot()
+    yield
+    logger_isolation.restore(snap)
 
 
 @pytest.fixture(autouse=True)
