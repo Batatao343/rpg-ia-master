@@ -1,7 +1,49 @@
 # SPEC-423 — revisão sol (review)
 
 > **Veredito:** `APPROVED_WITH_FOLLOWUPS`
-> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-04 · **Commit revisado:** `ad745215` (rodadas anteriores: `52fc823c`)
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-04 · **Commit revisado:** `fe4c0010` (rodadas anteriores: `ad745215`, `52fc823c`)
+
+## Confirmação do commit fe4c0010 (04/12)
+
+Escopo: só `git show fe4c0010` (api.py, `services/prologue.py::build_start_scenario_ctx`, 1 linha na spec).
+O veredito se mantém (`APPROVED_WITH_FOLLOWUPS`; os follow-ups das rodadas anteriores seguem abertos), agora
+sobre `fe4c0010`. Sem achado novo.
+
+**`build_start_scenario_ctx` (lambda -> `_call()` com `isinstance`).** O comportamento é igual ao anterior e ao da `main`:
+- (a) LLM devolve `StartScenario`: `_call` devolve o objeto; `settle_scenario` faz `_normalize`, mede
+  `llm_ms` e loga `thread.linked`, como antes.
+- (b) `FallbackLLM` devolve `AIMessage`: `_call` devolve `None`; `settle_scenario` (linhas 545-546) cai em
+  `_template` pelo mesmo ramo `not isinstance`. Na `main` (linhas 519-520) era o mesmo ramo, sem log próprio;
+  `_template` loga `thread.downgraded reason=template` nos dois casos.
+- (c) Exceção: `.invoke` roda dentro de `_call`, e `_call` é chamado dentro do `try` de `settle_scenario`
+  (linha 543). A exceção propaga até o mesmo `except Exception` (linhas 548-551): mesmo log `prologue.failed
+  error=<tipo>`, mesmo template. `llm_ms` é medido igual.
+- (d) Telemetria: `settle_scenario` não separa `AIMessage` de `None`. Os dois caem no mesmo ramo, sem
+  log, contador ou `reason` próprios. Não se perde sinal.
+- Stream: `services/prologue_stream.py::_generate` (linhas 93-114) não chama `build_start_scenario_ctx`. Ele
+  passa a `settle_scenario` um lambda próprio sobre `sink.narrate_structured(...)`, e o guard
+  `isinstance` + `try/except` de `settle_scenario` continua valendo para ele. O commit não muda o stream.
+
+**`api.py`.** O import foi para a linha 956, logo antes de `_mount_router(_opening_router)` (958). A ordem
+de mount não mudou: auth -> ops -> read -> billing -> art -> **opening** -> turn -> play -> saves -> o
+`StaticFiles` `/` (linha 982, por último). `/game/prologue/stream` continua antes do mount estático.
+`Grep _opening_router` fora de `api.py`: nenhum uso. Nada dependia do nome no bloco de reexports.
+`test_spec381_structure.py` está verde.
+
+**Mutação** (`return raw if isinstance(raw, StartScenario) else None` -> `return raw`):
+- O scanner `test_structured_output_guards.py` reprova (`1 failed`:
+  `['prologue.py::build_start_scenario_ctx', 'prologue.py::_call']`).
+- Nenhum teste comportamental reprova (`test_prologue*` + `test_opening_stream`: 42 passed). Isso é
+  esperado: o guard de `settle_scenario` cobre o `AIMessage` de `FallbackLLM`
+  (`test_prologue.py:47`). O guard novo é redundante, mas inofensivo. Só o scanner o protege, o que basta.
+- Restaurado com `git checkout -- services/prologue.py`; `git status` limpo.
+
+**Testes** (`web/dist` ausente; um processo por vez, `-n 2`):
+| Arquivo(s) | Resultado |
+|---|---|
+| `tests/test_structured_output_guards.py` | 1 passed |
+| `tests/test_spec381_structure.py` | 60 passed |
+| `test_prologue.py` + `test_prologue_stream.py` + `test_prologue_stream_route.py` + `test_opening_stream.py` | 42 passed |
 
 ## Rodada de confirmação (04/12)
 
