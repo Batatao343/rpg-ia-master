@@ -1,5 +1,6 @@
 """SPEC-432: casos usados SO pelo pytest filho de tests/test_suite_offline.py (nao coletado por padrao)."""
 
+import contextlib
 import os
 import threading
 import time
@@ -43,10 +44,8 @@ def _late_thread():
 
     def late():
         time.sleep(0.05)
-        try:
+        with contextlib.suppress(BaseException):
             socket.create_connection(("203.0.113.1", 9), timeout=0.2)
-        except BaseException:  # noqa: BLE001  # silent-ok: o registro da guarda e o que importa
-            pass
 
     t = threading.Thread(target=late, name="late-thread")
     t.start()

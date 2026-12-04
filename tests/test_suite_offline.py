@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 import subprocess
@@ -146,10 +147,8 @@ def test_guarda_bloqueia_em_thread():
     og.drain()
 
     def work():
-        try:
+        with contextlib.suppress(og.BlockedNetworkError):
             socket.create_connection(("203.0.113.1", 9), timeout=0.2)
-        except og.BlockedNetworkError:
-            pass  # silent-ok: o registro e o que o teste mede
 
     t = threading.Thread(target=work, name="ctx-prefetch-432")
     t.start()
@@ -174,10 +173,8 @@ def test_registro_concorrente():
 
     def work():
         for _ in range(50):
-            try:
+            with contextlib.suppress(og.BlockedNetworkError):
                 socket.getaddrinfo("example.invalid", 80)
-            except og.BlockedNetworkError:
-                pass  # silent-ok: o registro e o que o teste mede
 
     threads = [threading.Thread(target=work) for _ in range(2)]
     for t in threads:
