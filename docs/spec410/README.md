@@ -68,11 +68,12 @@ remoto** (migração, flag em `shadow`/`on` e smoke do staging são do coordenad
   (`compress_chronicle`) e webhooks.
 - **Etapa 5 (`on`, deploy `6f10f34e`, 23/11 ~13:20 UTC):** `/health` com o sha; `post_deploy_smoke` e
   `vercel_smoke` verdes (crons `jobs`, `account-deletions`, `operations` = 200); cron `finops` = 200; 15 min de
-  log com 0 `RlsScopeError`. **Pendente:** `e2e_session`, `job_survival` e `account_deletion_recovery` no `on`.
-  Os três criam jogo e o staging devolve 503 `daily_spend_cap` desde 23/11 13:2x UTC (gasto 5,08 de R$ 5,00: o
-  DeepSeek passou a responder 402 às 13:11 UTC e um único `stream_interrupted` do fallback Groq foi registrado
-  com o piso de US$ 1,00 de `services/usage_metering.py`; gasto real do dia ~US$ 0,016). Voltam a rodar quando o
-  teto zerar e o DeepSeek tiver saldo.
+  log com 0 `RlsScopeError`. **Fechado em 04/12 (14:28–14:32 UTC), ainda no `6f10f34e`:** `e2e_session` verde (5 turnos SSE com LLM), `job_survival`
+  cenário A verde, `account_deletion_recovery` com `recovered_by_cron` e `persistent_failure_isolated` verdes (o
+  check `failure_alerting` segue vermelho: o script lê os logs com o `VERCEL_TOKEN` vencido), cron `finops` 200 sem
+  alerta bloqueante, 20 min de log com 0 `RlsScopeError` e 0 `pool.checkout_without_principal` (controle `rpg.cron` =
+  100). Em 23/11 os três scripts não rodaram porque o staging devolvia 503 `daily_spend_cap` (um `stream_interrupted`
+  do fallback Groq registrado com o piso de US$ 1,00; SPEC-429).
 
 ## Rollback
 

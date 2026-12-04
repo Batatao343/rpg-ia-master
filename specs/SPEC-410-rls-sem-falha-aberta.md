@@ -1,6 +1,6 @@
 # SPEC-410 — rls-sem-falha-aberta
 
-> **Status:** `in-progress` (revisão Sol APPROVED_WITH_FOLLOWUPS em `handoffs/SPEC-410-sol-review.md`: seguro pousar com a flag `off`, seguro aplicar a migração no staging com pré-checagens, seguro ligar `shadow`; NENHUM SQL novo executado ainda) (11/11: código, migração, rollback, testes Python e runbook entregues; **pendentes do coordenador**: aplicar a migração no staging, flag `shadow` -> `on`, smoke §6, rodar pgTAP e `infra_local`, revisão `spec-reviewer`). Antes `approved` (aprovada pelo coordenador por delegação do dono, "o resto é nois"; decisões do §8 = recomendações do autor; veto do dono segue possível). Evidência e runbook: `docs/spec410/`.
+> **Status:** `done` (04/12: staging com `RPG_RLS_STRICT_PRINCIPAL=on` no deploy `6f10f34e`; `e2e_session`, `job_survival` e `account_deletion_recovery` verdes no `on`, 0 `RlsScopeError`; pgTAP verde no `audit-local` do CI; registro em `docs/spec410/README.md`). Antes `in-progress` (revisão Sol APPROVED_WITH_FOLLOWUPS em `handoffs/SPEC-410-sol-review.md`: seguro pousar com a flag `off`, seguro aplicar a migração no staging com pré-checagens, seguro ligar `shadow`; NENHUM SQL novo executado ainda) (11/11: código, migração, rollback, testes Python e runbook entregues; **pendentes do coordenador**: aplicar a migração no staging, flag `shadow` -> `on`, smoke §6, rodar pgTAP e `infra_local`, revisão `spec-reviewer`). Antes `approved` (aprovada pelo coordenador por delegação do dono, "o resto é nois"; decisões do §8 = recomendações do autor; veto do dono segue possível). Evidência e runbook: `docs/spec410/`.
 > **Criada:** 2026-11-11 · **Atualizada:** 2026-11-11
 > **Depende de:** SPEC-224 `done` (RLS efetivo por request), SPEC-343 `done` (deixou o follow-up de `rate_limit_buckets`)
 > **Desbloqueia:** nada. Irmã de SPEC-409/411/412 (follow-ups da varredura de segurança de 11/11), sem dependência entre elas.
@@ -163,18 +163,18 @@ Uma etapa por vez; testes primeiro; commit por etapa (inglês, Conventional Comm
 
 ## 5. Critérios de aceite
 
-- [ ] `docs/spec410/inventario.md` classifica 100 % dos chamadores (a/b/c/d); teste de AST reprova chamador novo não classificado.
-- [ ] Modo `on`: checkout request-scoped sem principal e sem marca levanta `RlsScopeError` (teste fake e `infra_local`); modo `off` idêntico a hoje; `legacy`/`local`/pools de script sem `request_rls` inalterados.
-- [ ] Todo chamador (b) usa `admin_connection`; todo ponto de entrada de sistema (c) roda sob `system_caller`; nenhum chamador (c) editado método a método.
-- [ ] Migração aplicada no banco local e no staging; invariantes pgTAP (i)–(v) verdes; `rate_limit_buckets` com `runtime_all`/`admin_all`, rate limit funcionando.
-- [ ] pgTAP de comportamento para `image_quotes`, `operations`, `jobs`, `shared_pool` verde; negativos para as tabelas só de sistema.
-- [ ] Trigger de delete da carteira ativo e a exclusão de conta (`tests/test_account_lifecycle*_local.py`) continua verde.
-- [ ] `RLS_EXCEPTIONS` vazio em `tests/test_spec343_security.py`; mensagem do 3º assert de `rls_effective_storage_test.sql` corrigida; `comment on role rpg_api` presente.
-- [ ] Flag `RPG_RLS_STRICT_PRINCIPAL` em `config/flags.yaml` com validade; gate de flags verde.
-- [ ] Staging: `shadow` com 0 ocorrências de `pool.checkout_without_principal` (janela do §6), depois `on` verde nos mesmos gates.
-- [ ] `uv run pytest` verde (suíte completa offline, 1× pelo coordenador) e `ruff format --check`/`ruff check` limpos; `tests/test_size_budget.py` verde.
-- [ ] Revisão `spec-reviewer` APPROVED (independente; Etapas 2, 3 e 5).
-- [ ] Saves antigos continuam carregando (nenhum formato de `GameState` muda).
+- [x] `docs/spec410/inventario.md` classifica 100 % dos chamadores (a/b/c/d); teste de AST reprova chamador novo não classificado.
+- [x] Modo `on`: checkout request-scoped sem principal e sem marca levanta `RlsScopeError` (teste fake e `infra_local`); modo `off` idêntico a hoje; `legacy`/`local`/pools de script sem `request_rls` inalterados.
+- [x] Todo chamador (b) usa `admin_connection`; todo ponto de entrada de sistema (c) roda sob `system_caller`; nenhum chamador (c) editado método a método.
+- [x] Migração aplicada no banco local e no staging; invariantes pgTAP (i)–(v) verdes; `rate_limit_buckets` com `runtime_all`/`admin_all`, rate limit funcionando.
+- [x] pgTAP de comportamento para `image_quotes`, `operations`, `jobs`, `shared_pool` verde; negativos para as tabelas só de sistema.
+- [x] Trigger de delete da carteira ativo e a exclusão de conta (`tests/test_account_lifecycle*_local.py`) continua verde.
+- [x] `RLS_EXCEPTIONS` vazio em `tests/test_spec343_security.py`; mensagem do 3º assert de `rls_effective_storage_test.sql` corrigida; `comment on role rpg_api` presente.
+- [x] Flag `RPG_RLS_STRICT_PRINCIPAL` em `config/flags.yaml` com validade; gate de flags verde.
+- [x] Staging: `shadow` com 0 ocorrências de `pool.checkout_without_principal` (janela do §6), depois `on` verde nos mesmos gates.
+- [x] `uv run pytest` verde (suíte completa offline, 1× pelo coordenador) e `ruff format --check`/`ruff check` limpos; `tests/test_size_budget.py` verde.
+- [x] Revisão `spec-reviewer` APPROVED (independente; Etapas 2, 3 e 5).
+- [x] Saves antigos continuam carregando (nenhum formato de `GameState` muda).
 
 ## 6. Smoke test real (staging)
 
