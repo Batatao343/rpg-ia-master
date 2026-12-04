@@ -1,6 +1,6 @@
 # SPEC-434 — golden-382-mascara-id-e-logger-rpg
 
-> **Status:** `approved` (aprovada em 04/12 pelo coordenador (sessão rpg-ia-master-82), por delegação do dono de 22/11; decisões do §8 = recomendações do autor; veto do dono continua possível) · antes `draft`
+> **Status:** `done` (04/12: pousada; revisão terra APPROVED_WITH_FOLLOWUPS) · antes `approved` (aprovada em 04/12 pelo coordenador (sessão rpg-ia-master-82), por delegação do dono de 22/11; decisões do §8 = recomendações do autor; veto do dono continua possível) · antes `draft`
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
 > **Depende de:** SPEC-382 `done` (harness e fixture do golden; não é reaberta). Nenhuma outra.
 > **Desbloqueia:** suíte completa sem o flake `test_spec382_node_golden.py::test_campaign_fingerprints[campaign_secret_rusher_off]`; tira a linha do flake do `ESTADO_ATUAL.md`.
@@ -189,8 +189,8 @@ Um processo de pytest por vez, no máximo `-n 2` (`bash scripts/dev/pt.sh …`).
 - [x] 66 casos do golden verdes sem `SPEC382_REGEN`; `git diff --exit-code main -- tests/fixtures/spec382_node_golden.json` limpo
 - [x] Etapa 4 (itens 1-5) verde, um comando por vez; saída do `--setup-show` registrada
 - [x] `ruff check` limpo nos cinco arquivos
-- [ ] Revisão Sonnet (`spec-reviewer`, `model: sonnet`) sem bloqueio
-- [ ] Suíte completa (coordenador, `full.sh` no pouso) verde
+- [x] Revisão Sonnet (`spec-reviewer`, `model: sonnet`) sem bloqueio
+- [x] Suíte completa (coordenador, `full.sh` no pouso) verde
 - Guard de FallbackLLM / saves antigos: não se aplica (só código de teste).
 
 ## 6. Smoke test com LLM real
@@ -223,3 +223,5 @@ N/A — não toca LLM, provider, rota nem infraestrutura; só harness de teste e
 ### Nota para o coordenador (`ESTADO_ATUAL.md`, subagente não edita)
 
 Trocar, na linha de flakes (`:18`), `test_spec382_node_golden[campaign_secret_rusher_off]` por: "`test_spec382_node_golden[campaign_secret_rusher_off]` — causa achada: `event_id[:8]` sem dígito escapa do `_HEX_RE` (1 em 2.557 por id); correção na SPEC-434". No follow-up (`:24`), apagar "na suíte que falhou cada log chegou 2× ao root… falta achar o teste que deixa o handler duplicado" (a duplicação é da captura do pytest em `rpg` com `propagate=False`, não chega ao `_Sink`; R3 da SPEC-434 a remove).
+
+**Fechamento (2026-12-04):** revisão `terra` APPROVED_WITH_FOLLOWUPS (`handoffs/SPEC-434-terra-review.md`), sem P0/P1; o revisor provou vermelho-antes à mão (3 testes de R1 e 4 de R3 falham com a lógica revertida). Suíte completa no worktree: 12038 passed, 330 skipped, 1 xfailed (`FULL_N=2 bash scripts/dev/full.sh`), sobre `36d527d1`; a `main` ganhou depois só docs e dependências do front (`web/package*.json`), sem Python, e a suíte não foi repetida. Os 66 digests de `tests/fixtures/spec382_node_golden.json` não mudaram. Follow-ups: `scripts/dev/red_green.py` roda a `main` com os helpers de `tests/` da branch e não prova vermelho em spec que só mexe em `tests/` (P2-1); `_ID_PREFIX_RE` sem guarda de dígito, 0 casos no corpus (P2-2).
