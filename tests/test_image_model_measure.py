@@ -158,3 +158,132 @@ def test_recusa_out_dir_dentro_do_repo(monkeypatch):
     monkeypatch.setattr(mim, "default_plan", lambda: [_case(0)])
     with pytest.raises(SystemExit):
         mim.main(["--max-usd", "1", "--out-dir", str(mim.ROOT / "docs" / "x"), "--confirm-spend"])
+
+
+# --- SPEC-425 stage 1 preparation: plan must prove identity (04/12) -------------- #
+class Seq(Fake):
+    """Distinct bytes per call so a test can tell which output was sent as reference."""
+
+    def generate(self, request):
+        generated = super().generate(request)
+        return GeneratedImage(
+            f"IMG{len(self.calls)}".encode(), "image/png", "req", request.model, generated.usage
+        )
+
+
+@pytest.fixture
+def no_hash(monkeypatch):
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: None)
+
+
+def _identity_preamble() -> str:
+    from services.art_brief import load_art_profile
+
+    return load_art_profile()["reference_preambles"]["identity"]
+
+
+def _location_preamble() -> str:
+    from services.art_brief import load_art_profile
+
+    return load_art_profile()["reference_preambles"]["canon_location"]
+
+
+def test_plano_padrao_nao_loga_reference_missing(monkeypatch):
+    from workers import dynamic_art_jobs
+
+    events = []
+    monkeypatch.setattr(
+        dynamic_art_jobs, "log_event", lambda *args, **kwargs: events.append((args, kwargs))
+    )
+    plan = mim.default_plan()
+    assert [e for e in events if "reference_missing" in e[0]] == []
+    assert len(plan) == 16
+
+
+def test_epico_envia_retrato_do_elfo_primeiro_e_prompt_na_mesma_ordem(tmp_path, no_hash):
+    fake = Seq()
+    plan = mim.case_plan(NEW, "high")
+    assert [c.label for c in plan] == ["elfo", "epico"]
+    assert mim.measure(plan, fake, max_usd=Decimal("1"), out_dir=tmp_path) != []
+    epic = fake.calls[1]
+    assert epic.reference_payloads[0] == b"IMG1"  # the Elf portrait generated just before
+    assert len(epic.reference_payloads) == 2  # MAX_REFERENCES still holds
+    prompt = epic.prompt
+    first = prompt.index("REFERENCE IMAGE 1: " + _identity_preamble())
+    second = prompt.index("REFERENCE IMAGE 2: " + _location_preamble())
+    assert first < second
+    assert plan[1].reference_ids == ("location:brekmar",)
+
+
+def test_plano_16_casos_na_ordem_de_prioridade():
+    plan = mim.default_plan()
+    got = [(c.model, c.complexity, c.label) for c in plan]
+    high = ["elfo", "vrel", "kahen", "epico", "elfo_rep"]
+    expected = [(v, "high", label) for v in mim.VARIANTS for label in high]
+    expected += [(v, "medium", label) for v in mim.VARIANTS for label in ("elfo", "epico")]
+    expected += [(mim.BASE_MODEL, None, "elfo"), (mim.BASE_MODEL, None, "epico")]
+    assert got == expected
+    rep = next(c for c in plan if c.label == "elfo_rep")
+    assert rep.portrait_from == "elfo"
+    assert "identity" in rep.prompt.lower() or _identity_preamble() in rep.prompt
+    assert rep.prompt.index(_identity_preamble()) < rep.prompt.index("SUBJECT DATA")
+
+
+def test_dependente_sem_o_retrato_nao_roda_sem_referencia(tmp_path, no_hash):
+    fake, report = Seq(), {}
+    plan = mim.case_plan(NEW, "high")
+    reordered = [plan[1], plan[0]]  # epic before the portrait it needs
+    calls = mim.measure(reordered, fake, max_usd=Decimal("1"), out_dir=tmp_path, report=report)
+    assert calls == [] and fake.calls == []
+    assert "portrait" in report["stopped"] and "epico" in report["stopped"]
+
+
+def test_falha_no_primeiro_retrato_nao_dispara_dependentes(tmp_path, no_hash):
+    class Boom(Seq):
+        def generate(self, request):
+            self.calls.append(request)
+            raise RuntimeError("down")
+
+    fake, report = Boom(), {}
+    calls = mim.measure(
+        mim.case_plan(NEW, "high"), fake, max_usd=Decimal("1"), out_dir=tmp_path, report=report
+    )
+    assert calls == [] and len(fake.calls) == 1
+    assert report["stopped"] == "provider_error: RuntimeError"
+
+
+def test_retrato_de_outra_complexidade_nao_serve_de_referencia(tmp_path, no_hash):
+    other = mim.case_plan(NEW, "medium")[0]  # same model, other complexity
+    epic = mim.case_plan(NEW, "high")[1]
+    report: dict = {}
+    fake = Seq()
+    calls = mim.measure([other, epic], fake, max_usd=Decimal("1"), out_dir=tmp_path, report=report)
+    assert len(calls) == 1 and "portrait" in report["stopped"]
+
+
+def _baseline(tokens=1000):
+    return {"calls": [{"model": NEW, "format": "portrait", "usage": {"output_tokens": tokens}}]}
+
+
+def test_canary_compara_com_medicao_e_grava_divergencias(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake(out_tokens=3000))
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    (tmp_path / "medicao.json").write_text(json.dumps(_baseline()), encoding="utf-8")
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: 1)
+    args = ["--canary", "--max-usd", "0.25", "--out-dir", str(tmp_path / "o"), "--confirm-spend"]
+    assert mim.main(args) == 0
+    data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
+    assert len(data["divergences"]) == 2
+    assert any("output_tokens" in d for d in data["divergences"])
+    assert any("canon_min_hamming" in d for d in data["divergences"])
+    assert "divergence" in capsys.readouterr().out.lower()
+
+
+def test_canary_sem_medicao_nao_inventa_divergencia(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(mim, "_build_generator", lambda: Fake())
+    monkeypatch.setattr(mim, "_PROJECT_OUT", tmp_path / "medicao.json")
+    monkeypatch.setattr(mim, "_canon_hamming", lambda output, case: None)
+    args = ["--canary", "--max-usd", "0.25", "--out-dir", str(tmp_path / "o"), "--confirm-spend"]
+    assert mim.main(args) == 0
+    data = json.loads((tmp_path / "canario.json").read_text(encoding="utf-8"))
+    assert data["divergences"] == [] and data["baseline"] is False

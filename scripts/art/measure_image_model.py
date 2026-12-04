@@ -52,16 +52,26 @@ class Case:
 # --------------------------------------------------------------------------- #
 # Plano (builders de produção)
 # --------------------------------------------------------------------------- #
+PORTRAIT_ID = "player:approved_portrait"
+
+
 def _case_from_brief(
     model: str, fmt: str, brief: dict, complexity: str | None, label: str, portrait_from: str = ""
 ) -> Case:
+    """Com ``portrait_from`` o retrato aprovado é o da rodada (anteposto em ``measure``): fora da
+    resolução (sem aviso ``reference_missing``), mas primeiro no prompt, na ordem das imagens."""
     from services.art_brief import render_image_prompt
     from workers.dynamic_art_jobs import resolve_reference_payloads
 
+    if portrait_from:
+        brief = {**brief, "reference_asset_ids": [
+            i for i in brief.get("reference_asset_ids") or [] if i != PORTRAIT_ID
+        ]}  # fmt: skip
     ids, payloads = resolve_reference_payloads(brief, blob_store=None, approved_portrait_key=None)
+    shown = (PORTRAIT_ID, *ids) if portrait_from else ids
     return Case(
         model, fmt, brief["size"], brief.get("quality", "medium"), complexity,
-        render_image_prompt(brief, ids), payloads, ids, label, portrait_from,
+        render_image_prompt(brief, shown), payloads, ids, label, portrait_from,
     )  # fmt: skip
 
 
@@ -69,33 +79,45 @@ def _player(race: str) -> dict:
     return {"name": race, "race": race, "class_name": "Sangromante"}
 
 
-def case_plan(model: str, complexity: str | None) -> list[Case]:
-    """Retrato Elfo e épico em Brekmar (o épico leva o retrato do Elfo da mesma rodada)."""
+def _elf_cases(model: str, complexity: str | None) -> tuple[Case, Case, Case]:
+    """Retrato Elfo, épico em Brekmar e repetição do Elfo (retrato aprovado como referência)."""
     from services.art_brief import build_epic_art_brief, build_player_art_brief
 
     elf = _player("Elfo")
     state = {"player": elf, "world": {"current_location_id": "brekmar"}, "enemies": []}
-    return [
-        _case_from_brief(model, "portrait", dict(build_player_art_brief(elf)), complexity, "elfo"),
-        _case_from_brief(
-            model, "epic_scene", dict(build_epic_art_brief(state, {})), complexity, "epico", "elfo"
-        ),
-    ]
+    portrait = _case_from_brief(
+        model, "portrait", dict(build_player_art_brief(elf)), complexity, "elfo"
+    )
+    epic = _case_from_brief(
+        model, "epic_scene", dict(build_epic_art_brief(state, {})), complexity, "epico", "elfo"
+    )
+    repeat_brief = dict(build_player_art_brief(elf, reformulation=True))
+    repeat = _case_from_brief(model, "portrait", repeat_brief, complexity, "elfo_rep", "elfo")
+    return portrait, epic, repeat
+
+
+def case_plan(model: str, complexity: str | None) -> list[Case]:
+    """Retrato Elfo e épico em Brekmar (o épico leva o retrato do Elfo da mesma rodada)."""
+    portrait, epic, _ = _elf_cases(model, complexity)
+    return [portrait, epic]
 
 
 def default_plan() -> list[Case]:
-    """Matriz da §4 Etapa 1 em ordem de prioridade (o teto corta o fim)."""
+    """Matriz da §4 Etapa 1 (16 chamadas) em ordem de prioridade: o teto corta o fim."""
     from services.art_brief import build_npc_art_brief, build_player_art_brief
 
     plan: list[Case] = []
     for model in VARIANTS:
-        plan += case_plan(model, "high")
-        for race, label in (("Vrel", "vrel"),):
-            brief = dict(build_player_art_brief(_player(race)))
-            plan.append(_case_from_brief(model, "portrait", brief, "high", label))
+        elf, epic, repeat = _elf_cases(model, "high")
+        vrel = dict(build_player_art_brief(_player("Vrel")))
         npc = {"npcs": {"kahen": {"name": "Kahen", "role": "Mercador", "race_id": "race_cinzeus"}}}
-        npc_brief = dict(build_npc_art_brief(npc, "kahen"))
-        plan.append(_case_from_brief(model, "portrait", npc_brief, "high", "kahen"))
+        plan += [
+            elf,
+            _case_from_brief(model, "portrait", vrel, "high", "vrel"),
+            _case_from_brief(model, "portrait", dict(build_npc_art_brief(npc, "kahen")), "high", "kahen"),
+            epic,
+            repeat,
+        ]  # fmt: skip
     for model in VARIANTS:
         plan += case_plan(model, "medium")
     return plan + case_plan(BASE_MODEL, None)
@@ -129,14 +151,20 @@ def _price(model: str, usage: dict) -> tuple[str, str]:
     return str(priced.cost_usd), str(priced.cost_basis)
 
 
+def _hamming_threshold() -> int:
+    from services.art_brief import load_art_profile
+
+    return int(load_art_profile().get("canon_similarity_min_hamming", 10))
+
+
 def _canon_hamming(output: bytes, case: Case) -> int | None:
     if not case.references:
         return None
-    from services.art_brief import load_art_profile
     from workers.dynamic_art_jobs import canon_similarity
 
-    threshold = int(load_art_profile().get("canon_similarity_min_hamming", 10))
-    result = canon_similarity(output, case.reference_ids, case.references, threshold=threshold)
+    result = canon_similarity(
+        output, case.reference_ids, case.references, threshold=_hamming_threshold()
+    )
     return result["canon_min_hamming"]
 
 
@@ -170,6 +198,11 @@ def _stop_reason(record: dict) -> str | None:
     return None
 
 
+def _output_key(case: Case, label: str) -> tuple[str, str | None, str]:
+    """A portrait only serves cases of the same model and complexity."""
+    return case.model, case.complexity, label
+
+
 def measure(
     plan: list[Case],
     generator: ImageGenerator,
@@ -183,7 +216,7 @@ def measure(
         raise ValueError(f"max_usd above {MAX_USD_CEILING}")
     out_dir.mkdir(parents=True, exist_ok=True)
     calls: list[dict] = []
-    outputs: dict[str, bytes] = {}
+    outputs: dict[tuple[str, str | None, str], bytes] = {}
     spent, stopped = Decimal(0), None
     for index, case in enumerate(plan):
         if spent + PER_CALL_CEILING > max_usd:
@@ -192,8 +225,12 @@ def measure(
             )
             break
         refs = case.references
-        if case.portrait_from in outputs:
-            refs = (outputs[case.portrait_from], *refs)
+        if case.portrait_from:
+            portrait = outputs.get(_output_key(case, case.portrait_from))
+            if portrait is None:
+                stopped = f"missing_reference: portrait {case.portrait_from!r} for {case.label!r}"
+                break
+            refs = (portrait, *refs)
         started = time.perf_counter()
         try:
             generated = generator.generate(
@@ -211,7 +248,7 @@ def measure(
         record = _record(case, generated, latency_ms, len(refs))
         calls.append(record)
         spent += Decimal(record["cost_usd"])
-        outputs[case.label or str(index)] = generated.payload
+        outputs[_output_key(case, case.label or str(index))] = generated.payload
         name = f"{index:02d}_{case.fmt}_{case.label or 'x'}_{case.model}.png"
         (out_dir / name).write_bytes(generated.payload)
         stopped = _stop_reason(record)
@@ -249,6 +286,30 @@ def canary_verdict(call: dict, baseline: list[dict], *, hamming_min: int) -> lis
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
+def _canary_report(calls: list[dict]) -> dict:
+    """R15: compara o canário com ``medicao.json`` (se existir) pelo mesmo limiar do guard."""
+    if not _PROJECT_OUT.exists():
+        return {"baseline": False, "divergences": []}
+    baseline = json.loads(_PROJECT_OUT.read_text(encoding="utf-8")).get("calls", [])
+    found = [
+        problem
+        for call in calls
+        for problem in canary_verdict(call, baseline, hamming_min=_hamming_threshold())
+    ]
+    return {"baseline": True, "divergences": found}
+
+
+def _print_canary(extra: dict) -> None:
+    if not extra["baseline"]:
+        print("canary: no medicao.json to compare against (divergences not evaluated)")
+    elif extra["divergences"]:
+        print(f"canary: {len(extra['divergences'])} divergence(s)")
+        for item in extra["divergences"]:
+            print(f"  - {item}")
+    else:
+        print("canary: 0 divergences (inside the measured band)")
+
+
 def _inside_repo(path: Path) -> bool:
     return path.resolve().is_relative_to(ROOT)
 
@@ -281,8 +342,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.confirm_spend:
         print(f"plan: {len(plan)} calls, max {args.max_usd} USD (add --confirm-spend to run)")
         for case in plan:
+            sent = len(case.references) + (1 if case.portrait_from else 0)
             print(
-                f"  {case.model} {case.fmt} complexity={case.complexity} refs={len(case.references)}"
+                f"  {case.model} {case.label} {case.fmt} complexity={case.complexity} refs={sent}"
             )
         return 0
     report: dict = {}
@@ -291,8 +353,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     target = _PROJECT_OUT.with_name("canario.json") if args.canary else _PROJECT_OUT
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({**report, "calls": calls}, indent=2), encoding="utf-8")
+    extra = _canary_report(calls) if args.canary else {}
+    target.write_text(json.dumps({**report, **extra, "calls": calls}, indent=2), encoding="utf-8")
     print(f"{len(calls)} calls, spent {report['spent_usd']} USD, stopped: {report['stopped']}")
+    if args.canary:
+        _print_canary(extra)
     return 0
 
 
