@@ -21,7 +21,6 @@ FUND = ("nova_arcadia", "na_anel_dourado", "na_anel_ferro", "na_anel_lama")
 @pytest.fixture(autouse=True)
 def _mode_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
 
 
 def _rows(st: dict) -> dict:

@@ -23,7 +23,6 @@ READERS = [
     ("services.npc_world", "mode", "RPG_NPC_WORLD"),
     ("services.rumors", "proposed_mode", "RPG_RUMORS_PROPOSED"),
     ("services.rumor_adoption", "mode", "RPG_RUMORS_ADOPTED"),
-    ("services.world_calendar", "mode", "RPG_CALENDAR"),
     ("services.npc_knowledge", "mode", "RPG_NPC_KNOWLEDGE"),
     ("services.law", "mode", "RPG_LAW"),
     ("services.opening_threads", "mode", "RPG_OPENING_THREAD"),

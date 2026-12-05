@@ -23,6 +23,21 @@ os.environ["RPG_WORLD_ENGINE"] = "on"
 os.environ.setdefault("RPG_FORCE_MOCK", "1")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+
+_CALENDAR_MODE = None  # `world_calendar.mode` original (segue o motor), guardado na 1a troca
+
+
+def _set_calendar(value: str) -> None:
+    """SPEC-384: `RPG_CALENDAR` foi aposentada (o calendario segue o motor); para comparar
+    `--calendar on|off` o simulador troca `world_calendar.mode` e `on` restaura o original."""
+    global _CALENDAR_MODE
+    from services import world_calendar as wcal
+
+    if _CALENDAR_MODE is None:
+        _CALENDAR_MODE = wcal.mode
+    wcal.mode = _CALENDAR_MODE if value == "on" else (lambda: value)  # type: ignore[assignment]
+
+
 EVAL_REGIONS = ("nova_arcadia", "brekmar", "pradaria_ruinas", "pantano_melancolia")
 
 
@@ -183,9 +198,9 @@ def evaluate_s303(seeds: int = 20, days: int = 120) -> dict:
     try:
         s2_extra = []
         for seed in range(1, seeds + 1):
-            os.environ["RPG_CALENDAR"] = "on"
+            _set_calendar("on")
             on = run_campaign(seed, days)
-            os.environ["RPG_CALENDAR"] = "off"
+            _set_calendar("off")
             off = run_campaign(seed, days)
             key = lambda c: (c["region_id"], c["kind"])  # noqa: E731
             base = {key(c) for c in off["crises"]}
@@ -196,7 +211,7 @@ def evaluate_s303(seeds: int = 20, days: int = 120) -> dict:
             ]
     finally:
         cfg["constants"]["surge_p"], cfg["causes"] = saved
-        os.environ["RPG_CALENDAR"] = "on"
+        _set_calendar("on")
     s3_ok, s3_days = True, []
     per_year: dict[tuple[str, str, int], int] = {}
     outcome: dict[str, dict[str, int]] = {}
@@ -343,7 +358,7 @@ if __name__ == "__main__":
         )
         raise SystemExit(0)
 
-    os.environ["RPG_CALENDAR"] = args.calendar
+    _set_calendar(args.calendar)
     result = evaluate(args.seeds, args.days)
     if args.s303:
         result = {"S1": result, **evaluate_s303(args.seeds, args.days)}

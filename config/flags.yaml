@@ -129,11 +129,10 @@ RPG_BROWSER_EXECUTABLE:
   spec: SPEC-201
   note: "só teste/CI/desenvolvimento (browser executable)"
 RPG_CALENDAR:
-  kind: release
-  default: "on"
+  kind: dev
+  default: null
   spec: SPEC-303
-  expires: 2027-01-25
-  note: "calendário de mundo vivo"
+  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_CARD_DECK:
   kind: release
   default: "off"

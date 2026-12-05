@@ -78,3 +78,37 @@ def test_flag_rumors_ignora_env(monkeypatch, valor):
 
 def test_flag_rumors_fora_do_registro():
     _fora_do_registro("RPG_RUMORS", removida_do_vercel=True)
+
+
+@pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
+def test_flag_calendar_ignora_env(monkeypatch, valor):
+    from services import world_calendar
+
+    _mundo_on(monkeypatch)
+    monkeypatch.setenv("RPG_CALENDAR", valor)
+    assert world_calendar.mode() == "on"
+
+
+@pytest.mark.parametrize("motor", ["off", "shadow", "on"])
+def test_flag_calendar_repassa_o_modo_do_motor(monkeypatch, motor):
+    from services import world_calendar
+
+    monkeypatch.setenv("RPG_WORLD_ENGINE", motor)
+    monkeypatch.setenv("RPG_CALENDAR", "off")
+    assert world_calendar.mode() == motor
+
+
+def test_flag_calendar_shadow_ainda_grava_calendar_shadow(monkeypatch):
+    from tests.spec303_helpers import cal_for, cal_state, step
+
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "shadow")
+    monkeypatch.setenv("RPG_CALENDAR", "on")
+    st = cal_state(cal_for("primavera", 1))
+    st["world_sim"].pop("calendar")
+    step(st, 2)
+    sim = st["world_sim_shadow"]
+    assert "calendar" not in sim and sim["calendar_shadow"]["anchor_day"] == 1
+
+
+def test_flag_calendar_fora_do_registro():
+    _fora_do_registro("RPG_CALENDAR", removida_do_vercel=False)

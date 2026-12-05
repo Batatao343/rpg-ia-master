@@ -17,7 +17,6 @@ from tests.spec309_helpers import world_state_two_regions
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
 
@@ -52,7 +51,6 @@ def test_compose_lore_query_includes_public_state_label_only_with_engine_on(monk
 
 def test_compose_lore_query_omits_state_when_engine_off(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "off")
-    monkeypatch.setenv("RPG_CALENDAR", "off")
     q = lq.compose_lore_query(_skall("inverno"), "oi")
     assert q == "Skallgard oi"
 
