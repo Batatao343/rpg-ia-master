@@ -1,0 +1,158 @@
+# SPEC-433 — revisão sol (review)
+
+> **Revisor:** Opus 5.5 / Sol (`spec-reviewer`, independente) · **Data:** 2026-12-05 · **Commit revisado:** `ec083029`
+
+## Escopo
+
+Branch `spec-433`, `git diff main...HEAD` (só `ec083029`, Etapa 0): `services/speech_pricing.py`,
+`services/speech_to_text.py`, `observability/telemetry.py`, `scripts/speech/measure_stt_model.py`,
+`tests/test_speech_to_text.py`, `tests/test_pricing_card_files.py`, `tests/test_stt_model_measure.py`,
+`tests/size_budget.json`, `docs/spec433/README.md` e o registro de desvios na spec. Fora: Etapas 1–3
+(card de janeiro, medição paga, troca, staging), testes `*_local.py` (Postgres), qualquer chamada real.
+
+**Resumo.** O código de produção está correto e inerte: com o card instalado (`speech_rate_card_2026-12-04.json`,
+sem entrada `per_minute`) nenhuma transcrição que funciona hoje muda de custo, de `cost_basis` nem de candidato.
+Os P1 estão todos no script de medição paga (`scripts/speech/measure_stt_model.py`). Ele não segue o caso
+`api` de `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md:40` (o molde `scripts/art/measure_image_model.py` já resolve
+isso): o relatório só vai ao disco no fim, a rodada nova sobrescreve a paga anterior, não há lock, e o teto do
+dono (US$ 1,00 no total, D4) vale só por processo. Nada disso gasta na Etapa 0, mas o script pousa na `main`
+para ser usado com a chave na Etapa 1, e o conserto precisa vir antes.
+
+### Os 8 pontos do coordenador
+
+1. **Inércia: confirmada por oráculo próprio.** Executei o `speech_pricing.py` da `main` (`git show main:`)
+   lado a lado com o da branch, aplicando a regra de `duration` de cada lado (antes `provider == "groq"`, agora
+   `time_billed`). Cobri 3.584 casos: Groq turbo, `gpt-4o-mini-transcribe` e `gpt-transcribe` (sem card nos
+   dois lados) × status 200/204/400/500 × 14 durações (−1, 0, 0,001, …, 60, 60,0001, 600) × 8 `usage` (vazio,
+   `duration` com `seconds`, tokens exatos, tokens acima do teto, tokens com texto, `provider_cost_usd`) ×
+   `success`/`error`. Resultado: **0 diferenças** no `UsageEvent` inteiro. Groq 5 s = US$ 0,000111112
+   (piso de 10 s), igual ao teste I1.
+   Seleção de candidatos: hoje uma configuração só transcreve se **todo** candidato com chave que passa em
+   circuito e switch tem card (senão `begin` levanta `PricingUnavailable`, `infrastructure/speech_finance.py:39-41`).
+   Então, em toda configuração que funciona hoje, o filtro R4 não remove ninguém. A única diferença é o rótulo
+   do log quando um candidato sem card também estava com o circuito aberto ou desligado por switch:
+   antes saía `circuit_open`/`kill_switch`, agora sai `unpriced`.
+2. **Conta do `per_minute`: confere.** A US$ 0,0045/min, com incremento de 60 s e mínimo 0 (D2), sai
+   US$ 0,004500000 para 0,001 s, 1 s, 5 s, 59,999 s e 60 s. Acima de 60 s dá `None`, e o evento sai `estimated`
+   com o teto. O teste com incremento de 15 s e mínimo de 10 s também fecha: 1 s cobra 15 s
+   (US$ 0,001125), 16 s cobra 30 s (US$ 0,00225). A duração vem só de `prepare_audio`
+   (`_billable_duration`, `speech_to_text.py:363-366`). Em `speech_event`, o ramo de tempo não lê
+   `usage["seconds"]` nem tokens, e `audio_units` é sobrescrito pela duração local. O `provider_cost_usd`
+   tem precedência, mas o `HttpSpeechProvider` saneado nunca o repassa (código anterior, sem mudança).
+3. **Desvio 1 (R4 para todo candidato): aceito.** O texto de R4 já é geral ("Candidato sem entrada no
+   card…"). O Groq sem card passa de 503 `speech_pricing_unavailable` (`routes/billing.py:386-387`) para
+   503 `speech_unavailable`. Nenhum dos dois faz claim nem reserva. O `if not candidates` de
+   `speech_to_text.py:390-391` vem antes de `gate.begin`, e o teste `test_so_candidato_sem_card_da_503_speech_unavailable`
+   prova isso: `FakeFinance` não recebe chamada. Nenhuma configuração que transcreve hoje passa a dar 503
+   (ver ponto 1). E o OpenAI não vira primário quando o Groq cai: `_allowed_by_switches(c, primary=candidates[0])`
+   (`:182`) continua usando o Groq da lista completa como primário, então o OpenAI sozinho ainda exige
+   `stt_fallback_expensive`.
+4. **`_form_fields`: correto e isolado.** O palpite `languages[]` está num ponto só (`speech_to_text.py:81`),
+   com comentário. Está marcado para a Etapa 1 confirmar na spec (R8) e no README. Groq e mini mandam o mesmo
+   **conjunto** de partes multipart, mas **não** os mesmos bytes: `language` passou de 2º para 4º campo (P3-1).
+   Para `gpt-transcribe` saem `model`, `temperature=0`, `response_format=json` e `languages[]=pt`, sem
+   `language`. Conferi no corpo codificado pelo httpx.
+5. **Script: não gasta sem a flag e não passa do teto. P1 no registro do gasto.** Sem `--confirm-spend`,
+   `_build_provider` nunca é chamado (só `build_plan`). O teto (`--max-usd`, entre 0 e 1,00) é checado antes
+   de cada chamada com `speech_bound`. Como o custo de cada evento é ≤ ao teto do card, `spent` nunca passa
+   de `max`. Falha do provider conta o teto inteiro. O script para em `cost_basis != rate_card` na OpenAI,
+   recusa `--out-dir` dentro do repo, e no JSON não vão transcript, áudio nem chave (só nomes de variáveis
+   no erro). Falhas: P1-1, P1-2, P2-1, P2-2.
+6. **`unpriced` na telemetria: ok.** `observability/events.py:435` registra campos, não valores. Métrica e log
+   aceitam o rótulo novo. Nenhum consumidor faz `match` exaustivo do outcome. Falta atualizar o runbook (P3-2).
+7. **`tests/size_budget.json`: só encolheu**, `transcribe_audio` 111 → 109. `test_size_budget.py` verde.
+8. **Logs e guard: ok.** O único log novo é `log_provider_attempt(..., "unpriced")` com provider/model (o modelo
+   passa pela regex de `:169`). Sem transcript, áudio ou chave. Não há structured output de LLM (critério de aceite).
+
+### Desvios do executor
+
+(1) R4 geral: aceito (ponto 3). (2) `unpriced` em `_PROVIDER_OUTCOMES`: aceito e necessário, senão o log
+viraria `transport_error`. (3) `_form_fields`/`_billable_duration`: aceitos. Ambos têm ≤ 15 linhas, e o
+segundo reduz o baseline. (4) R0 (b)–(d) "não medido": aceito, R0 prevê. (5) R8 reescrito para `languages`:
+aceito, é o que `docs/spec433/fontes.md:36-47` e o §8 dizem.
+
+## Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-1 | P1 | `scripts/speech/measure_stt_model.py:126-148`, `:232-245` | O relatório só vai ao disco depois de `_measure` terminar. `KeyboardInterrupt`, falha de disco no `write_text` do transcript fora do `try`, ou exceção em `_corpus_sha256`/`_summary` apagam o registro de chamadas já pagas (`except Exception` não pega `KeyboardInterrupt`). Contraria `CASOS_QUE_O_REVISOR_PEDE.md:40`. | Persistir o JSON (atômico, como `_write_report`) depois de **cada** chamada paga, e no `finally`. Calcular `corpus_sha256` antes da 1ª chamada. Molde: `_Run.persist` em `scripts/art/measure_image_model.py:274-308`. Teste: a 2ª chamada levanta `KeyboardInterrupt` e o JSON em disco já tem a 1ª. |
+| P1-2 | P1 | `scripts/speech/measure_stt_model.py:235-236` | Toda rodada sobrescreve `docs/spec433/medicao.json` e não há lock. Uma 2ª rodada (depois de `stopped`, ou em paralelo) apaga a evidência paga da 1ª. O teto é por processo, então duas rodadas podem gastar US$ 2,00 contra a autorização de até US$ 1,00 no total (D4). | Antes de gastar: (a) lock exclusivo `O_EXCL` no alvo e no `--out-dir`, liberado no `finally`; (b) arquivar o relatório anterior com carimbo (molde `_archive_existing`/`_acquire`/`_locked`, `measure_image_model.py:609-677`); (c) somar o `spent_usd` dos relatórios arquivados desta spec ao gasto inicial, para que `--max-usd` limite o total. Ou recusar a rodada se já existe relatório pago, com override explícito. Testes: 2 rodadas com a 2ª falhando preservam a 1ª; lock ocupado é recusado sem chamada; gasto acumulado respeita o teto. |
+| P2-1 | P2 | `scripts/speech/measure_stt_model.py:70-79`, `:108` | `build_plan` só confere se o arquivo existe. WAV inválido, clipe > 60 s ou `reference` não-string só aparecem dentro de `_one_call`, depois de pagar os clipes anteriores (vira `provider_error` e para a rodada). `CASOS:40` pede validar toda entrada antes da 1ª chamada. | No plano, rodar `prepare_audio` sobre cada clipe (offline, sem rede), validar os tipos de `id`/`reference`/`names` e recusar antes de qualquer chamada. Teste: o 3º clipe é inválido e o fake não é chamado nenhuma vez. |
+| P2-2 | P2 | `scripts/speech/measure_stt_model.py:34` | A ordem é Groq → mini → candidato. A spec (§4, Etapa 1, passo 3) diz Groq → candidato → mini. Desvio não declarado. Com a parada em `non_exact_openai_cost` valendo para qualquer modelo OpenAI, um `usage` não exato do mini (linha de base) aborta a rodada antes de o candidato ser medido. Também gasta US$ 0,03 antes do candidato de US$ 0,0045. | `MODELS = (groq, CANDIDATE, BASELINE)`, como a spec manda. Se a parada no mini não for desejada, registrar na spec qual modelo aciona a parada de R10 (hoje o texto diz "chamada OpenAI"). |
+| P3-1 | P3 | `services/speech_to_text.py:72-84` | Groq e mini não mandam os mesmos bytes de antes: `language` mudou de posição no multipart (mesmo conjunto de partes; sem efeito esperado no provider). | Opcional: montar o dict com `language`/`languages[]` logo depois de `model`, e o teste `test_modelos_antigos_seguem_com_language` compara o corpo com o de antes. |
+| P3-2 | P3 | `docs/operacao/RUNBOOK_DEBUG.md:167` | A lista fechada de `outcome` de `provider.attempt` não inclui `unpriced`. É o único sinal de que um candidato mal configurado saiu da lista (o 503 `speech_unavailable` não diz por quê). | Acrescentar `unpriced` (candidato sem entrada no card instalado; ver R4 da SPEC-433). |
+| P3-3 | P3 | `tests/test_speech_to_text.py:906` | O teste confere o nome `languages[]`, mas não o valor `pt`. Falta caso de Groq sem card + OpenAI com card e `stt_fallback_expensive` desligado → `[]`, que prova que o OpenAI não vira primário. | Afirmar `b'name="languages[]"\r\n\r\npt'`. Acrescentar o caso do switch. |
+| P3-4 | P3 | `scripts/speech/measure_stt_model.py:209`, `:221` | `--corpus` dentro do repo não é recusado (áudio do dono no checkout). A checagem de `--out-dir` usa só o `ROOT` do checkout que roda o script. | Recusar `--corpus` dentro de `ROOT`, como já se faz com `--out-dir`. |
+
+## Evidência verificada
+
+Saída de `bash scripts/dev/red_green.sh 433` (rodada pelo revisor no worktree, 05/12):
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_pricing_card_files.py::test_no_speech_card_lists_the_retired_model_after_shutdown | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_pricing_card_files.py::test_per_minute_max_cost_matches_sixty_seconds | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_pricing_card_files.py::test_retired_stt_rule_flags_a_late_card | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_adapter_repassa_duracao_a_modelo_cobrado_por_tempo | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_candidato_sem_card_nao_recebe_ticket | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_default_openai_stt_model_e_coerente_e_precificado | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_gpt_transcribe_manda_languages_e_nao_language | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_groq_custo_igual_com_per_minute | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_modelo_tokens_continua_sem_duracao | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_modelos_antigos_seguem_com_language | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_per_minute_arredonda_ao_incremento_e_respeita_o_minimo | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_cobra_pela_duracao_local | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_ignora_seconds_e_tokens_do_provider | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_sem_duracao_fica_estimado | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_so_candidato_sem_card_da_503_speech_unavailable | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_time_billed_segue_o_modo_do_card | vermelho | verde | OK |
+| tests/test_stt_model_measure.py::test_chave_ausente_recusa_sem_chamar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_elegibilidade_segue_o_r11 | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_falha_do_provider_grava_json_parcial_sem_vazar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_json_sem_transcript_nem_audio | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_modelo_sem_card_para_antes_da_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_names_hit_ignora_acento_e_caixa | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_para_antes_de_passar_do_teto | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_para_na_primeira_chamada_openai_sem_rate_card | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_recusa_out_dir_dentro_do_repo | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_sem_confirm_spend_nenhuma_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_teto_acima_de_um_dolar_recusado | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_wer_conta_palavras | vermelho (import) | verde | OK |
+
+red_green: 20/28 OK
+
+Os 8 verde/verde são esperados, porque são oráculos de invariante: I1 (Groq igual), I2 (tokens sem duração),
+R6 ("hoje passa", diz a spec), gates R5/R1 sobre os cards existentes, regressão do multipart antigo e `estimated`
+sem duração (já era assim na `main`). Nenhum prova mudança, e nenhum deveria. O coordenador decide se passa
+`--allow-green` no pouso. As mudanças de comportamento (R1–R4, R8, script) têm teste vermelho→verde.
+
+Oráculo próprio de inércia (`scratchpad/inertia.py`, `main` × branch sobre o card instalado): 3.584 casos,
+**0 diferenças** de `UsageEvent`.
+
+## Correções aplicadas
+
+Nenhuma até aqui (o revisor não edita código).
+
+## Pendências
+
+- P1-1, P1-2, P2-1, P2-2: executor, nesta branch, antes do pouso da Etapa 0.
+- P3-1 a P3-4: executor, junto, se couber; senão, na Etapa 1 (antes de qualquer `--confirm-spend`).
+- Etapa 1: confirmar `languages[]` com a chamada real (4xx = definitivo sem cobrança). Conferir também que o
+  campo não é ignorado em silêncio: a resposta traz `languages` detectados (`fontes.md:83`).
+
+## Comandos rodados
+
+```text
+git diff main...HEAD --stat → 11 arquivos, +839/−24 (só ec083029)
+bash scripts/dev/red_green.sh 433 → 20/28 OK (8 verde/verde são oráculos de invariante, ver acima)
+bash scripts/dev/py.sh scratchpad/inertia.py → 3584 casos main×branch, 0 diferenças; per_minute 0,001–60 s = 0.004500000; 60,001 s = None
+bash scripts/dev/py.sh scratchpad/form.py → Groq/mini: mesmo dict e mesmas partes, bytes diferentes (ordem); gpt-transcribe sem `language`, com `languages[]=pt`
+bash scripts/dev/pt.sh tests/test_speech_to_text.py tests/test_speech_api.py tests/test_pricing_card_files.py tests/test_provider_logging.py tests/test_stt_model_measure.py tests/test_shard_pricing.py tests/test_bug_finops_wallet_jobs.py tests/test_flag_registry.py tests/test_size_budget.py -n 2 → 172 passed
+ruff check (arquivos tocados) → All checks passed
+dup_helpers.py --diff main...HEAD → só nomes privados homônimos (_words, _record, _parser), sem duplicata real; sem `def wer` prévio
+```
+
+Não verificado: `tests/test_speech_finance_local.py` (Postgres ausente), comportamento real da OpenAI com
+`languages[]`, R0 (b)–(d) no staging.
+
+> **Veredito:** CHANGES_REQUIRED
