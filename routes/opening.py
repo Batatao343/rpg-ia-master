@@ -1,14 +1,20 @@
-"""SPEC-423: abertura ao vivo. Fase A: `POST /game/prologue/stream` (SSE).
+"""SPEC-423: abertura ao vivo. Fase A: `POST /game/prologue/stream`; Fase B2: `POST /game/new/stream`.
 
 A rota so apresenta eventos que um worker produziu: cota diaria (`_enforce_owner_budget`) roda na
 thread da requisicao ANTES do `StreamingResponse`; a medicao (`_meter_auxiliary_operation`), o LLM e o
 guard rodam no worker, que conclui mesmo se o cliente cair (o provider nao e cancelavel, SPEC-143).
 Com `RPG_PROLOGUE_STREAM=off` responde 404 `stream_disabled` antes de cota, claim, RAG ou LLM.
+
+`/game/new/stream` (B2) usa o laco do turno (`routes/sse_core.py`): `_begin_create_operation` e a cota
+rodam na thread da requisicao (recibo/409/400/429 como HTTP); o worker roda `_create_game` com
+`progress`, e o evento `state` so sai depois de `commit_create` (R13). `RPG_OPENING_STREAM=off` e o
+perfil sem banco respondem 404 antes de claim, cota ou LLM.
 """
 
 import queue
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 from typing import Any
 
@@ -18,13 +24,22 @@ from fastapi.responses import StreamingResponse
 import api_core
 from api_core import (
     QuotaExceeded,
+    _bind_corr,
+    _captured_usage,
     _current_request_id,
+    _embedding_attempt_events,
+    _embedding_telemetry_hook,
     _enforce_owner_budget,
+    _fail_operation,
+    _llm_attempt_events,
+    _llm_turn_events,
     _meter_auxiliary_operation,
     _prologue_owner,
+    _release_failed,
 )
 from api_models import CreateCharacterRequest
 from routes.sse_core import sse as _sse  # mesmo framing SSE do turno (SPEC-423 B1)
+from routes.sse_core import sse_log, stream_worker_events
 from services import prologue_stream as ps
 
 router = APIRouter()
@@ -123,4 +138,157 @@ def game_prologue_stream(req: CreateCharacterRequest):
     _enforce_owner_budget("llm_aux")  # 429/503 como HTTP normal, antes de qualquer LLM
     budget_ms = int((time.perf_counter() - t0) * 1000)
     events = _prologue_events(ps.char_input_of(req), principal, _prologue_owner(), mode, budget_ms)
+    return StreamingResponse(events, media_type="text/event-stream", headers=_HEADERS)
+
+
+# --- B2: POST /game/new/stream --------------------------------------------------------------------
+
+_NEW_ROUTE = "/game/new/stream"
+_TRANSPORT = "opening_stream"  # R18: marca propria; nao mistura com os numeros do turno
+
+
+def _opening_log(event: str, *, level: str = "info", **fields: Any) -> None:
+    """Logger do laco SSE para a abertura: os eventos `sse.*` levam `transport=opening_stream`."""
+    sse_log(event, level=level, transport=_TRANSPORT, **fields)
+
+
+class _Handoff:
+    """Quem fica com o claim: o worker (se chegou a rodar) ou o gerador (se fechou antes disso)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.started = False
+        self.abandoned = False
+
+    def start(self) -> None:
+        with self._lock:
+            if self.abandoned:
+                raise RuntimeError("cliente saiu antes do worker iniciar")
+            self.started = True
+
+    def abandon(self) -> bool:
+        """True se o worker nunca iniciou (o chamador deve falhar o claim)."""
+        with self._lock:
+            if not self.started:
+                self.abandoned = True
+            return self.abandoned
+
+
+def _fail_with_usage(claim, exc: BaseException) -> None:
+    """Marca o claim `fail` COM o uso capturado (R15); dentro do `operation_scope` o uso ainda vale."""
+    from infrastructure.runtime import get_runtime
+
+    try:
+        get_runtime().turn_coordinator.fail(
+            claim, type(exc).__name__, usage_events=_captured_usage(claim)
+        )
+    except Exception as fail_exc:  # noqa: BLE001 - o log do `_release_failed` e o rastro
+        _release_failed(claim, fail_exc, exc)
+
+
+def _creation_runner(req, claim, timer, timeline, handoff: _Handoff) -> Callable:
+    """Worker da abertura: contextvars de uso, cerca do claim e `_create_game(progress=...)`."""
+
+    def run(progress, _on_response):
+        from infrastructure.runtime import get_runtime
+        from rag import embedding_usage_scope
+        from routes import turn
+        from services.turn_effects import effect_scope
+        from services.turn_execution import operation_scope
+
+        handoff.start()
+        tokens = (
+            _llm_turn_events.set([]),
+            _llm_attempt_events.set([]),
+            _embedding_attempt_events.set([]),
+        )
+        try:
+            with (
+                operation_scope(get_runtime().turn_coordinator, claim),
+                effect_scope(),
+                embedding_usage_scope(_embedding_telemetry_hook),
+            ):
+                try:
+                    return turn._create_game(req, claim, progress=progress, timeline=timeline)
+                except Exception as exc:
+                    _fail_with_usage(claim, exc)
+                    raise
+        finally:
+            timer.log(_llm_attempt_events.get())
+            _llm_turn_events.reset(tokens[0])
+            _llm_attempt_events.reset(tokens[1])
+            _embedding_attempt_events.reset(tokens[2])
+
+    return run
+
+
+def _opening_events(
+    run: Callable, timeline, principal: Any, cap: str, claim=None, handoff: _Handoff | None = None
+) -> Iterator[str]:
+    """Laco do turno com a marca `opening_stream`; publica a entrega mesmo se o cliente cair."""
+    from routes import turn
+
+    outcome = {
+        "value": "client_gone",
+        "phase": "start",
+        "gone": False,
+        "worker": None,
+        "_lock": threading.Lock(),
+        "_t0": time.monotonic(),
+    }
+    sse_log("started", transport=_TRANSPORT)
+    try:
+        yield from stream_worker_events(
+            run,
+            accepted={},  # R13: nada que revele o `game_id` antes do `state`
+            timeline=timeline,
+            outcome=outcome,
+            route=_NEW_ROUTE,
+            principal=principal,
+            sse_log=_opening_log,
+            cap=cap,
+        )
+    finally:
+        if handoff is not None and handoff.abandon():
+            _fail_operation(claim, "client_gone_before_start")  # worker nunca iniciou
+        with outcome["_lock"]:
+            outcome["gone"] = outcome["value"] == "client_gone"
+        turn._log_turn_delivery(timeline, outcome["value"], outcome.get("error_type"), outcome)
+        turn._publish_timeline(timeline, outcome["value"])
+
+
+def _charge_budget(claim) -> None:
+    """Cota diaria `llm_aux` UMA vez, antes do LLM; 429/503 sobem como HTTP e encerram o claim."""
+    try:
+        _enforce_owner_budget("llm_aux")
+    except Exception as exc:
+        _fail_operation(claim, type(exc).__name__)
+        raise
+
+
+@router.post("/game/new/stream")
+def game_new_stream(req: CreateCharacterRequest):
+    """Mesmo corpo do `/game/new` (`action_id` obrigatorio); `text/event-stream` (R12).
+
+    `off` e o perfil sem banco (sem idempotencia de criacao) respondem 404 antes de claim e cota."""
+    from infrastructure.request_context import current_principal
+    from observability import latency
+    from services.new_game_state import NewGameTimer, opening_stream_mode
+
+    mode = opening_stream_mode()
+    if mode == "off" or not api_core._database_profile():
+        raise HTTPException(404, "stream_disabled")
+    timeline = latency.TurnTimeline(transport=_TRANSPORT)  # t0 = entrada do handler
+    _bind_corr(None, req.action_id)
+    timer = NewGameTimer(req, transport="stream")
+    claim, _request_hash, prior = timer.begin()  # 400/409 como HTTP; recibo = replay
+    handoff = _Handoff()
+    if prior is not None:  # recibo: `accepted` + narrativa + `state`, sem claim, cota nem grafo
+        run: Callable = lambda _progress, _on_response: prior  # noqa: E731
+    else:
+        _charge_budget(claim)
+        run = _creation_runner(req, claim, timer, timeline, handoff)
+    events = _opening_events(
+        run, timeline, current_principal(), "shadow" if mode == "shadow" else "on", claim, handoff
+    )
     return StreamingResponse(events, media_type="text/event-stream", headers=_HEADERS)

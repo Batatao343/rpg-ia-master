@@ -827,6 +827,12 @@ RPG_PROMPT_STATIC_FIRST:
   spec: SPEC-317
   expires: 2027-01-25
   note: "prompt com parte estática primeiro"
+RPG_OPENING_STREAM:
+  kind: release
+  default: "off"
+  spec: SPEC-423
+  expires: 2027-02-22
+  note: "abertura ao vivo em /game/new/stream (off|shadow|on); só no perfil com banco; off = 404 sem claim, cota ou LLM; a leitura ignora caixa e espaços nas pontas; qualquer outro valor é off"
 RPG_PROLOGUE_STREAM:
   kind: release
   default: "off"

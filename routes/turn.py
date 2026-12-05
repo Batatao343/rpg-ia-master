@@ -22,7 +22,7 @@ from llm_setup import is_simulated
 from main import app as game_graph
 from persistence import save_path
 from services.new_game_state import build_new_game
-from routes.sse_core import bind_stream_sinks, stream_worker_events
+from routes.sse_core import bind_stream_sinks, execute_with_sinks, stream_worker_events
 from routes.sse_core import sse_log as _sse_log
 from services.usage_metering import normalize_attempts, operation_cost
 from services.visual_catalog import resolve_turn_visual_state
@@ -96,16 +96,16 @@ def new_game(req: CreateCharacterRequest):
         _embedding_attempt_events.reset(embedding_token)
 
 
-def _create_game(req: CreateCharacterRequest, claim):
+def _create_game(req: CreateCharacterRequest, claim, *, progress=None, timeline=None):
     _log_event("api", "character_create", level="info")
 
-    seed = build_new_game(req)  # SPEC-423 R9: estado inicial puro (services/new_game_state.py)
+    seed = build_new_game(req, owner=api_core._prologue_owner())  # SPEC-423 R9: estado inicial puro
     initial_state, char_input = seed["state"], seed["char_input"]
     new_game_id, pool_pending = seed["game_id"], seed["pool_pending"]
 
     # 3. Roda o Grafo
     try:
-        final_state = game_graph.invoke(initial_state)
+        final_state = execute_with_sinks(game_graph, initial_state, progress, timeline)  # R12
         # A abertura posiciona a linha do tempo, mas não é ação do jogador.
         from services.continuity import mark_checkpoint
 

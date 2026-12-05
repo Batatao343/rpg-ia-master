@@ -142,6 +142,27 @@ def bind_stream_sinks(progress, timeline, early_state: dict):
     return timeline_progress, sink_token
 
 
+def execute_with_sinks(graph, state: dict, progress, timeline):
+    """Roda o grafo; sem `progress` e exatamente `invoke` (POST/CLI/playtest). Com `progress`
+    (stream) liga os sinks do R11 e a linha do tempo (a abertura usa o mesmo caminho do turno)."""
+    if progress is None:
+        return graph.invoke(state)
+    from observability import latency as lat
+    from services import narrative_sink as nsink
+    from services.turn_execution import execute_graph
+
+    timeline_progress, sink_token = bind_stream_sinks(progress, timeline, {"acc": state})
+    timeline_token = lat.bind(timeline)
+    try:
+        return execute_graph(
+            graph, state, progress=timeline_progress if hasattr(graph, "stream") else progress
+        )
+    finally:
+        if sink_token is not None:
+            nsink.unbind(sink_token)
+        lat.unbind(timeline_token)
+
+
 # --- R10: laco de eventos ---------------------------------------------------------------------
 
 
@@ -212,16 +233,23 @@ def _start_worker(run, q: queue.Queue, principal, outcome: dict, after, sse_log)
     threading.Thread(target=contextualize(_worker), daemon=True).start()
 
 
+def _capped(mode: str, cap: str) -> str:
+    """`cap="shadow"` (SPEC-423 R17): a entrega ao vivo vira so medicao (`on` -> `shadow`)."""
+    return "shadow" if cap == "shadow" and mode == "on" else mode
+
+
 class _Presenter:
     """Estado de entrega do laco: o que ja foi mostrado ao jogador (tokens/antecipada)."""
 
-    def __init__(self, timeline, outcome: dict, route: str, sse_log) -> None:
+    def __init__(self, timeline, outcome: dict, route: str, sse_log, cap: str = "on") -> None:
         from services.narrative_sink import token_stream_mode
         from services.turn_delivery import early_mode
 
         self.timeline, self.outcome, self.route, self.sse_log = timeline, outcome, route, sse_log
-        self.delivery_mode = early_mode()  # `off` ignora; `shadow` mede; `on` antecipa
-        self.token_mode = token_stream_mode()
+        self.delivery_mode = _capped(
+            early_mode(), cap
+        )  # `off` ignora; `shadow` mede; `on` antecipa
+        self.token_mode = _capped(token_stream_mode(), cap)
         self.emitted_text: str | None = None  # narracao ja entregue ao cliente (modo `on`)
         self.shadow_text: str | None = None
         self.tok = {"text": "", "shadow": ""}  # entregue por deltas / medido
@@ -425,10 +453,12 @@ def stream_worker_events(
     after: Callable[[], None] | None = None,
     principal=None,
     sse_log: Callable[..., None] = sse_log,
+    cap: str = "on",
 ) -> Iterator[str]:
     """SSE cujo worker (`run(progress, on_response) -> GameResponse`) possui lock, execucao e
     persistencia. Se o consumidor desconectar, a thread termina o que comecou; o gerador apenas
-    apresenta eventos ja produzidos. `after` roda na thread, depois da resposta entregue."""
+    apresenta eventos ja produzidos. `after` roda na thread, depois da resposta entregue. `cap="shadow"`: nenhum texto ao vivo
+    (so mede), como o `shadow` da abertura."""
     from observability.metrics import metrics
 
     outcome["phase"] = "accepted"
@@ -440,7 +470,7 @@ def stream_worker_events(
         )
     q: queue.Queue = queue.Queue()
     _start_worker(run, q, principal, outcome, after, sse_log)
-    presenter = _Presenter(timeline, outcome, route, sse_log)
+    presenter = _Presenter(timeline, outcome, route, sse_log, cap)
     while not presenter.finished:
         try:
             kind, payload = q.get(timeout=SSE_PING_S)

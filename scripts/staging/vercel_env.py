@@ -93,6 +93,7 @@ OPTIONAL_FLAGS = (
     "RPG_ARCHIVE_RECORD",
     "RPG_NARRATION_SIZE",
     "RPG_PROLOGUE_STREAM",
+    "RPG_OPENING_STREAM",
     "RPG_LLM_HEDGE_MS",
     "RPG_NPC_TWO_PHASE",
     "RPG_REPLAN_AFTER",
@@ -165,6 +166,7 @@ WORLD_FLAGS = (
     "RPG_ARCHIVE_RECORD",  # SPEC-422 R1: off|shadow|on (ausente = off)
     "RPG_NARRATION_SIZE",  # SPEC-428 R1: off|shadow|on (ausente = off)
     "RPG_PROLOGUE_STREAM",  # SPEC-423 R7: off|shadow|on (ausente = off)
+    "RPG_OPENING_STREAM",  # SPEC-423 R17: off|shadow|on (ausente = off)
     "RPG_LLM_HEDGE_MS",  # SPEC-319 R5: ms ate o 2o candidato (ausente = 0 = sem hedge)
     "RPG_PROMPT_STATIC_FIRST",  # SPEC-317 R9: on|off (ausente = off)
     "RPG_NPC_TWO_PHASE",  # SPEC-318 R1: off|on (ausente = on)

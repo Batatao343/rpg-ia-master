@@ -10,6 +10,7 @@ mudanca de comportamento de `routes/turn.py::_create_game`. O oraculo e
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from typing import Any, TypedDict
@@ -31,6 +32,12 @@ class NewGameSeed(TypedDict):
     game_id: str
     # SPEC-351 R18: (scenario, semente verificada, region_id) para depois de persistir
     pool_pending: tuple[Any, Any, str] | None
+
+
+def opening_stream_mode() -> str:
+    """`RPG_OPENING_STREAM=off|shadow|on` (default `off`; valor invalido = `off`)."""
+    raw = os.getenv("RPG_OPENING_STREAM", "off").strip().lower()
+    return raw if raw in ("off", "shadow", "on") else "off"
 
 
 def attempt_summary(events: list[dict] | None) -> list[dict[str, Any]]:
@@ -204,10 +211,9 @@ def _base_state(req, final_char: dict, game_id: str) -> dict:
     }
 
 
-def _apply_scenario(req, state: dict, char_input: dict, game_id: str):
+def _apply_scenario(req, state: dict, char_input: dict, game_id: str, owner: str):
     """spec inicio-personalizado (R5): cenario aprovado semeia plano pessoal, capitulo 1, NPCs
     da historia e a cena de abertura. Devolve `pool_pending` (SPEC-351 R18) ou None."""
-    from api_core import _prologue_owner
     from services import opening_threads
     from services.prologue import revalidate_scenario, verified_seed
 
@@ -226,7 +232,7 @@ def _apply_scenario(req, state: dict, char_input: dict, game_id: str):
             race=req.race,
         )
         scenario_in = revalidate_scenario(scenario_in, menu)
-        pool_seed = verified_seed(scenario_in, req.scenario_token, _prologue_owner(), start_loc_id)
+        pool_seed = verified_seed(scenario_in, req.scenario_token, owner, start_loc_id)
         pool_pending = (scenario_in, pool_seed, region_id)
     seed = scenario_to_state_seed(
         scenario_in,
@@ -243,9 +249,10 @@ def _apply_scenario(req, state: dict, char_input: dict, game_id: str):
     return pool_pending
 
 
-def build_new_game(req) -> NewGameSeed:
+def build_new_game(req, *, owner: str) -> NewGameSeed:
     """Estado inicial (compativel com a memoria hibrida) de um `CreateCharacterRequest`.
-    Sem cenario o estado do fluxo classico fica intocado (R6 da spec inicio-personalizado)."""
+    Sem cenario o estado do fluxo classico fica intocado (R6 da spec inicio-personalizado).
+    `owner` = dono do selo do cenario, resolvido pela rota (a camada de servico nao importa HTTP)."""
     char_input = {
         "name": req.name,
         "class_name": req.class_name,
@@ -268,7 +275,7 @@ def build_new_game(req) -> NewGameSeed:
     world_calendar.init_new_game(state)  # SPEC-303 R5: calendario ancorado no dia 1
     pool_pending = None
     if req.scenario is not None:
-        pool_pending = _apply_scenario(req, state, char_input, game_id)
+        pool_pending = _apply_scenario(req, state, char_input, game_id, owner)
     return {
         "state": state,
         "char_input": char_input,
