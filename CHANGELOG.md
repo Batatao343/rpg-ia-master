@@ -44,8 +44,11 @@ recomendação dos autores.
 - **423, Fase A `on` no staging** (preset em `0852cb49`, registro em `6f75d73f`): `shadow` com 15 prólogos e
   `would_replace` 0 de 15; `on` com 6 aberturas, 1º texto do prólogo p50 1,73 s por API e ~2,9 s no navegador, prólogo
   completo 7,84 s (limite 8,03 s), 0 partida duplicada; em 1440 e 390 os botões só ligam no fim. Faltam B1 e B2.
-- **392 `approved`**: draft completo do autor Opus (6 etapas; `useAuthSession`, `useTurn`, `useGameActions`); D1 a D6
-  pela recomendação.
+- **392 `done`** (`87fb419c`): `App.tsx` de 965 para 274 linhas, com `useAccountBalance` e `useAuthSession`, `useTurn`
+  e `useGameActions` extraídos sem mudar comportamento. A spec previa 5 commits; as Etapas 2 e 3 foram fundidas porque
+  o compilador do `react-hooks` passa a analisar o `App` assim que o saldo vira hook. Caso novo no `turn-retry`: 401 no
+  meio do turno não pede custo nem saldo (derrubado por mutação). Lint 0 erros e 0 warnings; bundle +0,2 %. Revisão
+  Sonnet aprovou com o move refeito trecho a trecho. Suíte 12449 passed; e2e completo 534 passed, 21 skipped.
 - **Arte** (`d4d623c8`): 13 documentos de `docs/arte/` (bestiário e criaturas novas) versionados.
 - **Dependabot:** o #84 foi substituído pelo #85 (51 updates). Nele o `requirements.txt` foi regerado do lock (31
   pins estavam acima do `uv.lock`) e o baseline do ruff apertado. Achado: nenhum PR fica verde, porque os dois
