@@ -129,3 +129,21 @@ def test_flag_companion_soul_ignora_env(monkeypatch, valor):
 
 def test_flag_companion_soul_fora_do_registro():
     _fora_do_registro("RPG_COMPANION_SOUL", removida_do_vercel=False)
+
+
+@pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
+def test_flag_npc_two_phase_ignora_env(monkeypatch, valor):
+    from agents import storyteller
+    from tests.test_npc_two_phase import NAME, _full_sheet, _narrate
+
+    monkeypatch.setenv("RPG_NPC_TWO_PHASE", valor)
+    calls = []
+    monkeypatch.setattr(
+        storyteller, "generate_new_npc", lambda *a, **k: calls.append(a) or _full_sheet()
+    )
+    _state, out = _narrate(monkeypatch)
+    assert calls == [] and out["npcs"][NAME]["sheet_status"] == "stub"
+
+
+def test_flag_npc_two_phase_fora_do_registro():
+    _fora_do_registro("RPG_NPC_TWO_PHASE", removida_do_vercel=False)

@@ -1,6 +1,5 @@
 """SPEC-318: flags do trabalho pos-narracao (lidas a cada chamada; nunca levantam).
 
-  RPG_NPC_TWO_PHASE=off|on        ficha de NPC em duas fases + memoria de NPC pelo arquivista (default on)
   RPG_REPLAN_AFTER=off|on         replan do arco depois da entrega (default on)
   RPG_DAY_DIGEST=llm|inline       digest do dia: chamada `narrate_day` ou bloco factual (default inline)
   RPG_ARCHIVE_POLICY=legacy|lean  gate do arquivista (default legacy)
@@ -18,10 +17,6 @@ import os
 from services.env import env_choice
 
 _choice = env_choice
-
-
-def two_phase_on() -> bool:
-    return _choice("RPG_NPC_TWO_PHASE", ("off", "on"), "on") == "on"
 
 
 def replan_after_on() -> bool:

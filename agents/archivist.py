@@ -439,8 +439,7 @@ def _drain_npc_memory(
     remaining_npc_memory: list = []
     # SPEC-318 R2: com a escrita fora do no de NPC, a entrada NUNCA tentada (sem `attempts`)
     # grava ja neste turno; so as que falharam esperam a janela de retry.
-    deferred_mode = latency_flags.two_phase_on()
-    fresh_npc_memory = deferred_mode and any(not w.get("attempts") for w in pending_npc_memory)
+    fresh_npc_memory = any(not w.get("attempts") for w in pending_npc_memory)
     if pending_npc_memory and int(turn) % _VECTOR_RETRY_EVERY != 0 and not fresh_npc_memory:
         remaining_npc_memory = list(pending_npc_memory)  # fora da janela de retry
     elif pending_npc_memory:
@@ -449,7 +448,7 @@ def _drain_npc_memory(
         all_fresh = True  # SPEC-318: primeira escrita = o que o no de NPC fazia direto
         retry_window = int(turn) % _VECTOR_RETRY_EVERY == 0
         for write in pending_npc_memory:
-            if deferred_mode and write.get("attempts") and not retry_window:
+            if write.get("attempts") and not retry_window:
                 remaining_npc_memory.append(write)  # ja falhou antes: aguarda a janela
                 continue
             try:
@@ -498,12 +497,10 @@ def _drain_npc_memory(
             if not ok:
                 remaining_npc_memory.append(
                     {**write, "attempts": int(write.get("attempts") or 0) + 1}
-                    if deferred_mode
-                    else write
                 )
             else:
                 committed_npc_records.extend(npc_records)
-                all_fresh = all_fresh and deferred_mode and not write.get("attempts")
+                all_fresh = all_fresh and not write.get("attempts")
         if committed_npc_records:
             memory_facts, promoted = commit_memory_facts(
                 memory_facts,
@@ -555,7 +552,7 @@ def _lean_skip_updates(state: GameState, game_id, turn) -> dict:
     out: dict = {}
     if state.get("memory_fact_policy"):
         out["memory_fact_policy"] = None
-    if state.get("pending_npc_memory") and latency_flags.two_phase_on():
+    if state.get("pending_npc_memory"):
         drained, *_rest = _drain_npc_memory(
             state,
             game_id,

@@ -3,7 +3,6 @@
 import random
 from types import SimpleNamespace
 
-import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 import gamedata
@@ -312,12 +311,6 @@ def _dialogue_state():
     }
 
 
-@pytest.fixture(autouse=True)
-def _legacy_npc_memory(monkeypatch):
-    """SPEC-318: estes testes cobrem a escrita direta (legado); a fila diferida tem testes proprios."""
-    monkeypatch.setenv("RPG_NPC_TWO_PHASE", "off")
-
-
 def test_npc_dialogue_marks_memory_as_canonical_only(monkeypatch):
     monkeypatch.setattr(npc_mod, "get_llm", lambda *_args, **_kwargs: _DialogueLLM())
     monkeypatch.setattr(
@@ -332,13 +325,12 @@ def test_npc_dialogue_marks_memory_as_canonical_only(monkeypatch):
 
     result = npc_mod.npc_actor_node(state)
 
+    # SPEC-384: a escrita direta saiu do no (duas fases sempre ligadas): o fato entra na fila
+    # e o arquivista o grava e o promove (provenance `npc_claim`: test_conflict_summary_lifecycle).
     assert result["memory_fact_policy"] == "canonical_only"
-    assert result["pending_npc_memory"] == []
+    assert [w["npc_id"] for w in result["pending_npc_memory"]] == ["npc_grum"]
     assert result["rag_persistence_error"] is None
-    assert len(result["memory_facts"]) == 1
-    assert result["memory_facts"][0]["provenance"] == "npc_claim"
-    assert result["memory_facts"][0]["confidence"] == "reported"
-    assert result["memory_facts"][0]["source_id"] == "npc:npc_grum"
+    assert result["memory_facts"] == []
 
 
 def test_npc_dialogue_varia_abertura_sem_ocultar_repeticao(monkeypatch):
@@ -378,7 +370,7 @@ def test_npc_dialogue_varia_abertura_sem_ocultar_repeticao(monkeypatch):
     assert '""Ela' not in visible
     assert (
         'respondeu "Ela te encara por um longo momento antes de responder."'
-        in result["memory_facts"][0]["text"]
+        in result["pending_npc_memory"][0]["facts"][0]
     )
 
     from playtest.invariants import check_repeated_opening
@@ -389,35 +381,9 @@ def test_npc_dialogue_varia_abertura_sem_ocultar_repeticao(monkeypatch):
     ]
 
 
-def test_npc_dialogue_success_is_idempotent_in_global_ledger(monkeypatch):
-    monkeypatch.setattr(npc_mod, "get_llm", lambda *_args, **_kwargs: _DialogueLLM())
-    monkeypatch.setattr(
-        npc_mod,
-        "build_context_pack",
-        lambda *_args, **_kwargs: SimpleNamespace(
-            memory_block="", lore_block="", world_state_block=""
-        ),
-    )
-    writes = []
-    monkeypatch.setattr(
-        npc_mod,
-        "add_npc_memory",
-        lambda *_args, **_kwargs: writes.append(1) or True,
-    )
-    state = _dialogue_state()
-
-    first = npc_mod.npc_actor_node(state)
-    state.update(first)
-    # Reproduz a mesma fala observável no mesmo turno: o vetor pode receber a
-    # chamada normal, mas o ledger global continua com um único registro.
-    state["messages"] = [HumanMessage(content="Que rumores correm pela cidade?")]
-    second = npc_mod.npc_actor_node(state)
-
-    assert len(writes) == 2
-    assert len(second["memory_facts"]) == 1
-
-
-def test_npc_dialogue_promotes_same_text_from_inference_to_reported(monkeypatch):
+def test_npc_claim_promotes_same_text_from_inference_to_reported(monkeypatch):
+    """SPEC-384: a escrita direta saiu do no; quem grava e promove e o arquivista (drena a fila)."""
+    from agents import archivist
     from services.memory_provenance import make_memory_fact
 
     monkeypatch.setattr(npc_mod, "get_llm", lambda *_args, **_kwargs: _DialogueLLM())
@@ -428,50 +394,24 @@ def test_npc_dialogue_promotes_same_text_from_inference_to_reported(monkeypatch)
             memory_block="", lore_block="", world_state_block=""
         ),
     )
-    monkeypatch.setattr(npc_mod, "add_npc_memory", lambda *_args, **_kwargs: True)
-    baseline = npc_mod.npc_actor_node(_dialogue_state())
+    queued = npc_mod.npc_actor_node(_dialogue_state())["pending_npc_memory"]
     state = _dialogue_state()
-    state["memory_facts"] = [
-        make_memory_fact(
-            baseline["memory_facts"][0]["text"],
-            provenance="inference",
-            source_id="archivist:summary",
-            source_turn=3,
-        )
-    ]
-
-    result = npc_mod.npc_actor_node(state)
-
-    assert result["memory_facts"][0]["confidence"] == "reported"
-    assert result["memory_promotions"][-1] == {
-        "turn": 3,
-        "count": 1,
-        "reason": "npc_claim_direct_write",
-    }
-
-
-def test_npc_dialogue_failure_enqueues_operation_scoped_retry(monkeypatch):
-    monkeypatch.setattr(npc_mod, "get_llm", lambda *_args, **_kwargs: _DialogueLLM())
-    monkeypatch.setattr(
-        npc_mod,
-        "build_context_pack",
-        lambda *_args, **_kwargs: SimpleNamespace(
-            memory_block="", lore_block="", world_state_block=""
-        ),
+    state["pending_npc_memory"] = queued
+    inferred = make_memory_fact(
+        queued[0]["facts"][0],
+        provenance="inference",
+        source_id="archivist:summary",
+        source_turn=3,
     )
-    monkeypatch.setattr(npc_mod, "add_npc_memory", lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(archivist, "add_npc_memory", lambda *_args, **_kwargs: True)
 
-    result = npc_mod.npc_actor_node(_dialogue_state())
+    _updates, facts, promotions, remaining, _ok = archivist._drain_npc_memory(
+        state, "game-1", 3, [inferred], [], [], {}
+    )
 
-    assert result["rag_persistence_error"]
-    assert result["archive_due"] is True
-    assert result["memory_fact_policy"] == "canonical_only"
-    assert len(result["pending_npc_memory"]) == 1
-    pending = result["pending_npc_memory"][0]
-    assert pending["operation"] == "add_npc_memory"
-    assert pending["npc_id"] == "npc_grum"
-    assert "Turno 3" in pending["facts"][0]
-    assert "memory_update" not in pending["facts"][0]
+    assert remaining == []
+    assert facts[0]["confidence"] == "reported"
+    assert promotions[-1] == {"turn": 3, "count": 1, "reason": "npc_claim_direct_write"}
 
 
 def test_npc_dialogue_success_does_not_erase_old_retry(monkeypatch):
@@ -496,5 +436,7 @@ def test_npc_dialogue_success_does_not_erase_old_retry(monkeypatch):
 
     result = npc_mod.npc_actor_node(state)
 
-    assert result["pending_npc_memory"] == state["pending_npc_memory"]
+    # SPEC-384: o fato novo entra na fila depois do antigo; o retry antigo e o erro seguem
+    assert result["pending_npc_memory"][0] == state["pending_npc_memory"][0]
+    assert [w["npc_id"] for w in result["pending_npc_memory"]] == ["npc_antigo", "npc_grum"]
     assert result["rag_persistence_error"] == "falha antiga"

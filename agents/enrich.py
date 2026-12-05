@@ -229,11 +229,10 @@ def enrich_node(state: GameState) -> dict:
         return {}
     with latency.accumulate("enrich_ms"):
         out: dict = {}
-        if latency_flags.two_phase_on():
-            try:
-                out.update(_enrich_npcs(state))
-            except Exception as exc:
-                log_fallback("enrich", "npc_sheets_failed", exc)
+        try:
+            out.update(_enrich_npcs(state))
+        except Exception as exc:
+            log_fallback("enrich", "npc_sheets_failed", exc)
         if latency_flags.replan_after_on():
             try:
                 out.update(_enrich_plan({**state, **out}))

@@ -696,11 +696,10 @@ RPG_NPC_SELF:
   spec: SPEC-310
   note: "desligamento de emergência do NPC com vida própria; SPEC-384 D1"
 RPG_NPC_TWO_PHASE:
-  kind: release
-  default: "on"
+  kind: dev
+  default: null
   spec: SPEC-318
-  expires: 2027-01-25
-  note: "ficha de NPC em duas fases"
+  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_NPC_WORLD:
   kind: release
   default: "off"
