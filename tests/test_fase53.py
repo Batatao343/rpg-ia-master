@@ -146,9 +146,24 @@ def test_baseline_gera_deltas(tmp_path):
 def test_custo_por_modelo_da_tabela():
     # 1M tokens de entrada, 0 de saída → exatamente o preço_in do modelo.
     assert pricing.estimate_cost("gemini-pro-latest", 1_000_000, 0) == 1.25
-    assert pricing.estimate_cost("openai/gpt-oss-20b", 0, 1_000_000) == 0.30
+    assert pricing.estimate_cost("llama-3.3-70b-versatile", 0, 1_000_000) == 0.79
     # modelo desconhecido cai no default.
     assert pricing.estimate_cost("modelo-fantasma", 1_000_000, 0) == 1.00
+
+
+def test_custo_dos_modelos_do_card_segue_o_card_instalado():
+    """SPEC-431 P3-3: modelo do rate card instalado usa o preço do card, não cópia curada."""
+    import json
+
+    from services.shard_pricing import _INSTALLED_CARD_PATH
+
+    models = json.loads(_INSTALLED_CARD_PATH.read_text(encoding="utf-8"))["models"]
+    assert models, "rate card instalado sem modelos"
+    for key, row in models.items():
+        model = key.split(":", 1)[-1]
+        assert pricing.estimate_cost(model, 1_000_000, 0) == float(row["input_per_million"])
+        assert pricing.estimate_cost(model, 0, 1_000_000) == float(row["output_per_million"])
+        assert model not in pricing._CURATED_PRICE_PER_MTOK, f"{model}: cópia curada do card"
 
 
 def _emit_wrapper(main_mod, monkeypatch):
