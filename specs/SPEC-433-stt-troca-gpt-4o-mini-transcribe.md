@@ -1,7 +1,7 @@
 # SPEC-433 — stt-troca-gpt-4o-mini-transcribe
 
-> **Status:** `draft`
-> **Criada:** 2026-12-04 · **Atualizada:** 2026-12-04
+> **Status:** `approved` (05/12, dono: seguir as recomendações do autor; D1 = opção A, confirmada pelas fontes de 05/12 em `docs/spec433/fontes.md`. Só a Etapa 0 roda agora; a Etapa 1 espera a chave, o gasto de até US$ 1,00 e o corpus de voz gravado pelo dono)
+> **Criada:** 2026-12-04 · **Atualizada:** 2026-12-05
 > **Depende de:** SPEC-186, SPEC-196, SPEC-197 e SPEC-409 (`done`). SPEC-431 (`approved` na branch `spec-431`, `bcfa52a6`): o card de STT de 04/12 dela é a base, e esta spec não gera card fora do ciclo mensal.
 > **Desbloqueia:** STT com fallback pago depois de 26/02/2027, quando `gpt-4o-mini-transcribe` desliga. Também a renovação de março, que não pode mais listar esse modelo (R5).
 > **Risco:** `alto`. Mexe no caminho de pagamento: o card de STT decide o teto da reserva (`infrastructure/speech_finance.py:39-44`) e se o débito do jogador é exato (`services/speech_pricing.py:101-133`). O evento carrega a versão do card, que `quote_usage` confere (`services/shard_pricing.py:320-342`). Além disso, troca uma API externa paga. → `spec-reviewer` obrigatório.
@@ -181,6 +181,19 @@ Nada muda em runtime enquanto o card instalado não tiver entrada `per_minute`. 
 - **MockLLM/FallbackLLM:** não se aplicam. Os testes usam provider fake e `httpx.MockTransport`.
 
 ## 8. Decisões do dono
+
+**Decididas em 05/12 (dono, pelo diálogo do coordenador: "Sim, as duas", seguir as recomendações):** D1 = A
+(`gpt-transcribe`) · D2 = minuto cheio por clipe, porque a página não dá incremento nem mínimo · D3 = descartar
+candidato sem card com log `unpriced` · D5 = trocar só o nome do modelo (retenção igual, por endpoint) · D6 a D8
+como recomendado · D9 = não existe snapshot datada: registrar "sem snapshot" no `source`. **D4 segue aberta:** o
+gasto de até US$ 1,00 e o corpus de 12 frases gravadas são ação do dono, e a Etapa 1 só começa com eles.
+
+O que as fontes de 05/12 mudaram em relação ao rascunho (`docs/spec433/fontes.md`):
+- **Opção B caiu:** `gpt-4o-transcribe` está deprecado e desliga no mesmo 26/02/2027.
+- **R8 muda:** para `gpt-transcribe`, o campo é `languages` (lista ISO-639-1) no lugar de `language`, e os dois
+  juntos não podem ir. `response_format=json`.
+- **R2 confirmado:** o exemplo da referência traz `usage` do tipo `tokens` num modelo cobrado por minuto; o
+  débito sai só da duração medida no servidor.
 
 | # | Decisão | Recomendação |
 |---|---|---|
