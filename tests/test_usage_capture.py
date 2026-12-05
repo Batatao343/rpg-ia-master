@@ -173,7 +173,7 @@ class _TwoChunkClient:
     def stream(self, _input):
         yield self.first
         if self.fail:
-            raise RuntimeError("SECRET_connection_reset")
+            raise RuntimeError("connection_reset")
         yield AIMessageChunk(content="SECRET_NOT_CONSUMED")
 
 

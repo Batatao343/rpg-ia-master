@@ -4,6 +4,8 @@
 
 Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`, `instance_ref` e, quando houver, `request_id`/`game_ref`/`action_ref`/`owner_ref`. Campos abaixo sao os conhecidos por evento (podem variar por chamada).
 
+`llm.attempt.cost_basis`: `none` (sem uso), `usage` (uso do provedor) ou `estimated` (tokens estimados num corte de stream, SPEC-429).
+
 | evento | campos |
 |---|---|
 | `abuse.blocked` | `cls`, `ip_ref`, `limit`, `owner_ref`, `retry_after_s`, `scope` |
@@ -230,6 +232,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `llm.fallback_llm_selected` | `profile`, `reason` |
 | `llm.hedge` | `hedge_ms`, `hedge_won`, `hedged`, `node`, `tier` |
 | `llm.mock_selected` | `profile`, `reason` |
+| `llm.route_thin` | `constructible`, `providers`, `tier` |
 | `llm.routes_invalid` | `error_type` |
 | `logging.config_invalid_level` | `fallback` |
 | `loot.corpse_already_looted` | — |

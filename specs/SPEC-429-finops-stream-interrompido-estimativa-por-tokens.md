@@ -1,6 +1,6 @@
 # SPEC-429 — finops-stream-interrompido-estimativa-por-tokens
 
-> **Status:** `approved` (05/12, dono: seguir as recomendações do autor; D-1 a D-6 registradas na §8)
+> **Status:** `in-progress` (aprovada em 05/12, dono: seguir as recomendações do autor; D-1 a D-6 registradas na §8)
 > **Criada:** 2026-11-23 · **Atualizada:** 2026-12-05
 > **Depende de:** SPEC-236, SPEC-237, SPEC-319, SPEC-248 (todas `done`)
 > **Desbloqueia:** staging sem corte diário (`503 daily_spend_cap`) causado por uma estimativa fixa de US$ 1
@@ -317,6 +317,19 @@ no hedge (`llm_setup.py:1633-1700`), cada `_stream_attempt` roda na própria thr
    ou o CI, ver "Não rodou").
 2. R9 com env sintético, se aprovado.
 3. Verificação: `ruff check`; testes do escopo; o coordenador roda a suíte completa no `/spec-land`.
+
+### Desvios registrados pelo executor (05/12)
+
+- I6: a tabela de equivalência exclui só o que a própria spec muda: `stream_interrupted`/`hedge_lost` em modelo do
+  card sem leitura completa (D-4). Leitura completa (`full`, `cached`, `reported`) segue no oráculo.
+- R3/D-4: contagem `0` (ou ausente) numa das metades conta como "não medida" e entra no máximo do card, para o
+  custo nunca ser 0 (I2). `hedge_lost` ignora `units_estimated` (R4) e vai ao `bound` sem leitura completa.
+- R1: `cut_usage(usage, input, schema, chunks, received)` e `cost_basis_of` ficam no módulo novo; em `stream` o
+  schema da ferramenta não entra na contagem de entrada (o contrato Pydantic fica no cliente já transformado).
+- R9: o critério é "provedores distintos com chave" (< 2); duas rotas do mesmo provedor contam uma (CLASSIFY só com
+  Groq avisa). Código em `services/llm_route_health.py`, chamado por `assert_boot_policy` (perfis não legacy).
+- `normalize_attempts` caiu para ≤ 100 linhas: entrada removida de `tests/size_budget.json`.
+- R7: `docs/operacao/EVENTOS_DE_LOG.md` é gerado; a nota do valor `estimated` mora em `scripts/gen_event_catalog.py`.
 
 ## 5. Critérios de aceite
 

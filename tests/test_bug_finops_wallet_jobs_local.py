@@ -230,6 +230,58 @@ def test_failed_attempt_is_persisted_at_zero_outside_turn_cost(db_case):
     assert mine and all(g.cost_usd == 0 and not g.counts_as_spend for g in mine)
 
 
+def test_legacy_stream_interrupted_row_round_trips(db_case):
+    """SPEC-429 I7: the US$ 1 row written before the estimate still reads and replays unchanged."""
+    from dataclasses import replace
+
+    from infrastructure.finops_reader import PostgresFinopsReader
+    from infrastructure.usage_events import append_usage_events
+
+    c = db_case
+    op = _operation(c, "running", "turn")
+    floor = normalize_attempts(
+        [
+            {
+                "provider": "groq",
+                "model": "mystery-model",
+                "outcome": "stream_interrupted",
+                "network_attempted": True,
+                "usage": None,
+            }
+        ],
+        operation_id=op,
+    )[0]
+    legacy = replace(floor, model="openai/gpt-oss-120b")  # how the 23/11 incident was recorded
+    assert (legacy.cost_usd, legacy.pricing_version) == (
+        Decimal("1.000000000"),
+        "unknown-conservative-v1",
+    )
+    for _ in range(2):  # the replay must not raise Conflict
+        append_usage_events(
+            c.db, owner_id=c.owner.user_id, operation_id=op, game_id=None, events=[legacy]
+        )
+    row = c.db.execute(
+        "select cost_usd,cost_basis,pricing_version,counts_as_spend,billing_exact "
+        "from app.usage_events where operation_id=%s",
+        (op,),
+    ).fetchone()
+    assert (row["cost_usd"], row["cost_basis"], row["pricing_version"]) == (
+        Decimal("1.000000000"),
+        "estimated",
+        "unknown-conservative-v1",
+    )
+    assert row["counts_as_spend"] is True and row["billing_exact"] is False
+    reader = PostgresFinopsReader(c.pool)
+    since, until = datetime(2000, 1, 1, tzinfo=UTC), datetime(2100, 1, 1, tzinfo=UTC)
+    groups = [
+        g
+        for g in reader.usage_groups(since, until)
+        if g.pricing_version == "unknown-conservative-v1" and g.outcome == "stream_interrupted"
+    ]
+    assert groups and sum(g.cost_usd for g in groups) >= Decimal("1.000000000")
+    assert reader.owner_usage(since, until)[str(c.owner.user_id)]
+
+
 # --- R4 -------------------------------------------------------------------------------------
 def test_cron_recovers_orphan_reservation(db_case):
     from services.wallet_recovery import recover_wallet_reservations

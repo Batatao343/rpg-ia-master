@@ -152,7 +152,6 @@
   "services/rule_engine.py::execute_action": 102,
   "services/shared_pool.py::promote_due": 138,
   "services/speech_to_text.py::transcribe_audio": 111,
-  "services/usage_metering.py::normalize_attempts": 104,
   "services/world_director.py::recovery_step": 102,
   "services/world_director.py::step_crises": 226,
   "services/world_engine.py::_tick_day": 232,

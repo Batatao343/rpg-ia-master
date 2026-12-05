@@ -297,6 +297,7 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "llm.fallback_llm_selected": ("profile", "reason"),
     "llm.hedge": ("hedge_ms", "hedge_won", "hedged", "node", "tier"),
     "llm.mock_selected": ("profile", "reason"),
+    "llm.route_thin": ("constructible", "providers", "tier"),
     "llm.routes_invalid": ("error_type",),
     "logging.config_invalid_level": ("fallback",),
     "loot.corpse_already_looted": (),

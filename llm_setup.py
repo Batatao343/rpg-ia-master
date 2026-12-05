@@ -20,17 +20,18 @@ import os
 import re
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Literal, Optional
-from collections.abc import Callable
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel
+
+from services.stream_usage_estimate import CountingStream, cost_basis_of, cut_usage
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseLanguageModel
@@ -204,7 +205,7 @@ def _log_attempt(
             provider_error_code=provider_error_code,
             latency_ms=int(latency_ms),
             fell_back=bool(fell_back),
-            cost_basis="usage" if usage else "none",
+            cost_basis=cost_basis_of(usage),
         )
     except Exception:  # silent-ok: o log nunca derruba o turno
         pass
@@ -1240,7 +1241,7 @@ class RoutedLLM:
             t0 = time.perf_counter()
             _authorize_provider_attempt(provider, model)
             try:
-                it = iter(client.stream(input))
+                it = CountingStream(iter(client.stream(input)))
                 first = next(it)
             except StopIteration:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -1292,7 +1293,7 @@ class RoutedLLM:
                     outcome="stream_interrupted",
                     error="consumer_closed",
                     structured=structured,
-                    usage=usage_snapshot,
+                    usage=it.cut_usage(usage_snapshot, input),
                 )
                 raise
             except Exception as e:  # falha no meio do stream: encerra o que veio
@@ -1309,7 +1310,7 @@ class RoutedLLM:
                     error_type=type(e).__name__,
                     http_status=_http_status(e),
                     structured=structured,
-                    usage=usage_snapshot,
+                    usage=it.cut_usage(usage_snapshot, input),
                 )
                 _open_circuit_if_permanent(provider, model, e)
                 return
@@ -1545,7 +1546,7 @@ class RoutedLLM:
                 http_status=_http_status(e),
                 provider_error_code=_provider_error_code(e),
                 structured=structured,
-                usage=usage,
+                usage=cut_usage(usage, input, schema, chunks, args_parts + content_parts),
             )
             _open_circuit_if_permanent(provider, model, e)
             return None

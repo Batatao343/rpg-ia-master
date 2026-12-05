@@ -282,6 +282,9 @@ def render_doc(events: dict[str, tuple[str, ...]]) -> str:
         "`instance_ref` e, quando houver, `request_id`/`game_ref`/`action_ref`/`owner_ref`. "
         "Campos abaixo sao os conhecidos por evento (podem variar por chamada).",
         "",
+        "`llm.attempt.cost_basis`: `none` (sem uso), `usage` (uso do provedor) ou `estimated` "
+        "(tokens estimados num corte de stream, SPEC-429).",
+        "",
         "| evento | campos |",
         "|---|---|",
     ]
