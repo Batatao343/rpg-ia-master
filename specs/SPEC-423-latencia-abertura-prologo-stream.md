@@ -1,6 +1,6 @@
 # SPEC-423 — Latência: prólogo e primeira narração ao vivo na abertura do jogo
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11: "pode. e execute elas"; Etapa 0 e Fase A implementadas, revisão Sol `APPROVED_WITH_FOLLOWUPS` com confirmação em 04/12, medição da Etapa 0 no staging em 04/12; flag `RPG_PROLOGUE_STREAM` `off` por padrão; faltam a Fase A com `on` no staging e as fases B1 e B2)
+> **Status:** `in-progress` (aprovada pelo dono em 13/11: "pode. e execute elas"; Etapa 0 e Fase A implementadas, revisão Sol `APPROVED_WITH_FOLLOWUPS` com confirmação em 04/12, medição da Etapa 0 no staging em 04/12; flag `RPG_PROLOGUE_STREAM` `off` por padrão; **Fase A promovida a `on` no staging em 05/12** (critério da §5 atendido, números na §6 item 2); faltam as fases B1 e B2)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-22
 > **Depende de:** SPEC-316 (`done`, narração antecipada no SSE + R5 "não salvo"), SPEC-319 (`done`, `stream_structured`, `StreamGuard`, `NarrativeExtractor`), SPEC-320 (`done`, typewriter/selo/retry no cliente), SPEC-351 e SPEC-366 (`done`, prólogo ligado às tramas + guard de vazamento do prólogo), SPEC-247 (`done`, worker SSE conclui após desconexão)
 > **Desbloqueia:** follow-up C8 (bundle/bootstrap) mede a abertura com esta spec já ligada
@@ -471,8 +471,10 @@ Confirmar com `bash scripts/dev/py.sh scripts/dev/size_budget.py` em cada pouso 
 - [ ] B1: goldens de equivalência iguais; testes de stream existentes sem edição; `routes/turn.py` menor.
 - [ ] Guard de FallbackLLM: `isinstance(result, StartScenario)` no caminho de stream; template sem 500.
 - [ ] `config/flags.yaml` com as duas flags; gate de flags verde; `off` como default.
-- [ ] **Promoção da Fase A no staging** (`shadow` → `on`): `would_replace` < 5 % em ≥ 15 prólogos;
+- [x] **Promoção da Fase A no staging** (`shadow` → `on`): `would_replace` < 5 % em ≥ 15 prólogos;
       tempo até o 1º texto do prólogo, p50 ≤ 4 s no cliente; tempo total do prólogo ≤ baseline + 10 %; 0 erro.
+      (05/12: `would_replace` 0 de 15; 1º texto p50 1,73 s por API e 2,9 s no navegador; prólogo completo p50
+      7,84 s contra o limite de 8,03 s; 0 erro em 21 prólogos e 6 partidas criadas.)
 - [ ] **Promoção da Fase B no staging** (`shadow` → `on`): tempo de "Começar a jornada" até o 1º texto,
       p50 ≤ 6 s no cliente; `state` ≤ baseline + 10 %; `token_replace` < 5 %; **0 partida duplicada e 0
       save parcial** em ≥ 12 aberturas, incluindo 3 com desconexão forçada.
@@ -494,6 +496,24 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
 2. **A shadow → on:** 15 prólogos com `RPG_PROLOGUE_STREAM=shadow` (`would_replace`, `ttft_shadow_ms`).
    Se < 5 %, ligar `on` e fazer mais 6 aberturas com tempo até o 1º texto. Browser (Chromium 1440 + mobile
    390): o prólogo cresce na tela, e os botões só ligam no fim.
+   **Resultado (05/12, coordenador; o dono liberou a escrita no staging no mesmo dia).** O script
+   `opening_measure.py` citado acima não existe; a medição usou `s423_prologue.py` e `s423_browser.py`, guardados com
+   os resultados em `docs/auditorias/latencia-staging-2026-12-05/` (só contagens e tempos, nenhum texto).
+   - `shadow` (deploy `81b844c1`): 15 de 15 prólogos com 200 e cenário; log `prologue.stream_shadow` em 15 de 15,
+     `would_replace` 0 de 15 (somando os 6 de 04/12, 0 de 21); `ttft_shadow_ms` p50 1.076 (743 a 2.168); prólogo
+     completo no cliente p50 7,59 s (6,59 a 9,09 s). Um dos 15 veio sem `scenario_token`: é o caso previsto de
+     cenário sem `personal_npc` (`services/prologue.py`, `sign_for_client`), não erro.
+   - `on` (deploy `0852cb49`, `GET /data/options` com `prologue_stream = on`): 6 aberturas completas por API, 6 de 6
+     com 200. 1º trecho do prólogo p50 1,73 s (1,53 a 1,79 s), 7 a 12 trechos, 0 `reset`, `replace` falso nas 6;
+     prólogo completo p50 7,84 s (7,45 a 8,43 s), dentro de baseline + 10 % (7,3 s → 8,03 s). `POST /game/new`
+     200 nas 6, 1 save por conta (0 partida duplicada), p50 18,6 s (15,6 a 19,9 s). A criação da partida não muda
+     nesta fase, mas ficou acima dos 15,8 s medidos em 04/12; a medição rodou com a suíte local ocupando a máquina
+     e não isola a causa.
+   - Navegador (Chromium, assistente de criação até "Tecer o prólogo", DOM amostrado a cada 120 ms): em 1440×900 o
+     1º texto aparece em 2,96 s e os botões ligam em 8,74 s; em 390×844, 2,86 s e 9,40 s. Nos dois o texto cresce em
+     9 degraus sem encolher, "Começar a jornada" fica desligado enquanto o texto cresce, o título e os chips só
+     aparecem no fim, e a tela faz 1 `POST /game/prologue/stream` e nenhum `POST /game/prologue`.
+   - Deploy `0852cb49`: `post_deploy_smoke`, `vercel_smoke` e `e2e_session` verdes.
 3. **B shadow:** 6 aberturas com `RPG_OPENING_STREAM=shadow`. `early_gain_ms` e `would_replace` com
    `transport=opening_stream`; 0 erro.
 4. **B on:** 6 aberturas. Tempo até o 1º texto da abertura e `state`. Browser: a narração inicial cresce
