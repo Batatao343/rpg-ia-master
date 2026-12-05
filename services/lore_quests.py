@@ -7,7 +7,7 @@ uma lista fechada (`<GANCHOS_POSSIVEIS>`) e, no maximo, redige titulo/descricao 
 Este modulo NAO monta dict de quest (SPEC-305 R7: so `services/world_quests.py` faz isso);
 ele devolve `QuestSeed`. Tudo e Python puro e deterministico (sem `random`).
 
-Modos `RPG_LORE_QUESTS=off|shadow|on` (so valem com `RPG_WORLD_QUESTS` efetivamente `on`).
+Sempre `on` quando `RPG_WORLD_QUESTS` esta efetivamente `on`, senao `off` (flag aposentada, SPEC-384).
 """
 
 from __future__ import annotations
@@ -19,10 +19,7 @@ from collections.abc import Callable
 from typing import Any
 
 from services import world_pressures as wp
-from services.env import env_choice
 
-MODES = ("off", "shadow", "on")
-DEFAULT_MODE = "on"
 LORE_KINDS = frozenset(
     {"cacar_criatura", "entregar_material", "escoltar", "investigar_rumor", "recolher_mortos"}
 )
@@ -52,11 +49,10 @@ _TIME_OR_MONEY = re.compile(
 
 
 def mode() -> str:
-    """`RPG_LORE_QUESTS`; so vale `on`/`shadow` com `RPG_WORLD_QUESTS` efetivamente `on` (R32)."""
-    m = env_choice("RPG_LORE_QUESTS", MODES, DEFAULT_MODE)
+    """`on` so com `RPG_WORLD_QUESTS` efetivamente `on` (R32); senao `off` (SPEC-384: sem env)."""
     from services import world_quests
 
-    return m if world_quests.mode() == "on" else "off"
+    return "on" if world_quests.mode() == "on" else "off"
 
 
 def _log(action: str, **fields: Any) -> None:
@@ -294,11 +290,10 @@ def _route_items(
 def anchor_menu(state: dict, npc_key: str) -> tuple[str, list[dict]]:
     """`(bloco, itens)`. Bloco vazio se nada elegivel ou modo != on. Nunca inclui verdade de
     rumor, numero, perigo ou fraqueza (R11)."""
-    m = mode()
-    if m == "off" or not _npc_here(state, npc_key):
+    if mode() == "off" or not _npc_here(state, npc_key):
         return "", []
     if cap_reached(state):
-        return _empty_notice(m), []
+        return _empty_notice(), []
     from services import ecology
 
     day, cur = _day(state), _cur(state)
@@ -364,16 +359,12 @@ def anchor_menu(state: dict, npc_key: str) -> tuple[str, list[dict]]:
                 }
             )
             n += 1
-    if m == "shadow":  # R32: calcula e loga; nao emite o menu (a LLM nunca ancora)
-        if items:
-            _log("shadow_offer", kind="menu", channel="npc", count=len(items))
-        return "", []
     if (
         not items
         and on_cooldown(state, "cacar_criatura", {"type": "enemy", "id": ""}, origin, day)
         == "origin_cooldown"
     ):
-        return _empty_notice(m), []
+        return _empty_notice(), []
     items = _opaque_keys(state, _interleave(items))
     while items:
         block = _render_menu(items, state)
@@ -386,11 +377,9 @@ def anchor_menu(state: dict, npc_key: str) -> tuple[str, list[dict]]:
 MENU_TOKEN_BUDGET = 150
 
 
-def _empty_notice(m: str) -> str:
+def _empty_notice() -> str:
     """Menu vazio por teto/cooldown: avisa a LLM para nao ancorar (ela lembra de menus
-    anteriores e repetiria o anchor_id). Em `shadow` nada e emitido."""
-    if m != "on":
-        return ""
+    anteriores e repetiria o anchor_id)."""
     return (
         "<GANCHOS_POSSIVEIS>\nNenhuma tarefa do mundo para oferecer agora: "
         'use sempre kind="comum" e deixe anchor_id vazio.\n</GANCHOS_POSSIVEIS>'

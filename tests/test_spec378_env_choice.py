@@ -21,7 +21,6 @@ DEPS = ("RPG_WORLD_ENGINE", "RPG_WORLD_QUESTS", "RPG_RUMORS", "RPG_RUMORS_PROPOS
 READERS = [
     ("services.world_engine", "mode", "RPG_WORLD_ENGINE"),
     ("services.world_quests", "mode", "RPG_WORLD_QUESTS"),
-    ("services.lore_quests", "mode", "RPG_LORE_QUESTS"),
     ("services.npc_world", "mode", "RPG_NPC_WORLD"),
     ("services.rumors", "mode", "RPG_RUMORS"),
     ("services.rumors", "proposed_mode", "RPG_RUMORS_PROPOSED"),

@@ -61,7 +61,11 @@ PREVIEW_LITERALS = {"RPG_RUNTIME_PROFILE": "hosted-supabase", "RPG_BIND_HOST": "
 # (SPEC-218 boot fail-closed) e LLM_PROVIDER forcaria um provider unico fora de ROUTES.
 # SPEC-217: RPG_JEV_ROUTER_PRIMARY_APPROVED e aprovacao exclusiva do dono para o Jev em `primary`; so e enviada
 # com ``--jev-router-mode primary --owner-approved-primary`` (OPTIONAL_FLAGS: apagada em off/shadow).
-REMOVED_NAMES = ("RPG_FORCE_MOCK", "LLM_PROVIDER")
+REMOVED_NAMES = (
+    "RPG_FORCE_MOCK",
+    "LLM_PROVIDER",
+    "RPG_LORE_QUESTS",
+)  # SPEC-384 R1.4: ultima so ate 1 deploy
 # Pares exclusivos do modo RLS (SPEC-224): ao alternar rollback <-> RLS o upsert deixaria a variavel do
 # outro modo para tras (ex.: RPG_REQUEST_RLS=off sobrevivendo a volta ao RLS efetivo).
 MODE_EXCLUSIVE = ("RPG_REQUEST_RLS", "RPG_ADMIN_DATABASE_URL")
@@ -81,7 +85,6 @@ OPTIONAL_FLAGS = (
     "RPG_NPC_SELF",
     "RPG_RUMORS",
     "RPG_RUMORS_PROPOSED",
-    "RPG_LORE_QUESTS",
     "RPG_DYNAMIC_ART_ENABLED",
     "RPG_IMAGE_PRICE_PROFILE_PORTRAIT",
     "RPG_IMAGE_PRICE_PROFILE_SCENE",
@@ -158,7 +161,6 @@ WORLD_FLAGS = (
     "RPG_NPC_SELF",
     "RPG_RUMORS",
     "RPG_RUMORS_PROPOSED",
-    "RPG_LORE_QUESTS",
     "RPG_ROUTER_DETERMINISTIC_NPC",  # SPEC-317 R2: off|shadow|on (ausente = shadow)
     "RPG_EARLY_NARRATIVE",  # SPEC-316: off|shadow|on (ausente = shadow)
     "RPG_TOKEN_STREAM",  # SPEC-319 R8: off|shadow|on (ausente = shadow)

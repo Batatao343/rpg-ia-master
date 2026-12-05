@@ -16,25 +16,15 @@ def test_mode_off_downgrades_and_hides_menu(monkeypatch):
     st = npc_state()
     _b, menu = lq.anchor_menu(st, NPC_KEY)
     aid = first_anchor(menu, "cacar_criatura")
-    setup_env(monkeypatch, lore="off")
+    setup_env(monkeypatch)
+    monkeypatch.setenv(
+        "RPG_WORLD_ENGINE", "off"
+    )  # SPEC-384: o `off` vem da mae, nao mais da env propria
     assert lq.anchor_menu(st, NPC_KEY) == ("", [])
     quests, created, reason = wq.offer_from_proposal(
         st, proposal("cacar_criatura", aid), NPC_KEY, menu, 17
     )
     assert created is None and reason == "mode_off" and reason in lq.DOWNGRADE_REASONS
-
-
-def test_shadow_writes_nothing(monkeypatch):
-    setup_env(monkeypatch, lore="shadow")
-    st = npc_state()
-    assert lq.anchor_menu(st, NPC_KEY) == ("", [])
-    from tests.spec313_helpers import add_rumor
-
-    st2 = npc_state(loc="nova_arcadia")
-    st2["npcs"] = {}
-    add_rumor(st2)
-    quests, created = wq.offer_from_heard(st2, 17)
-    assert created == [] and not [q for q in quests if q.get("world_kind")]
 
 
 def test_requires_world_quests_on(monkeypatch):

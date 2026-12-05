@@ -1,0 +1,52 @@
+"""SPEC-384 D1: flags `release` aposentadas ignoram a env e ficam fora do preset do staging.
+
+Um bloco por flag. Nomes que existem no projeto Vercel ficam em `REMOVED_NAMES` (R1.4) e no
+registro como `kind: dev` ate o deploy seguinte.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from scripts.staging import vercel_env as ve
+
+ROOT = Path(__file__).resolve().parent.parent
+REGISTRY = yaml.safe_load((ROOT / "config" / "flags.yaml").read_text(encoding="utf-8"))
+PRESET = (ROOT / "scripts" / "staging" / "staging_flags.json").read_text(encoding="utf-8")
+
+
+def _fora_do_registro(name: str, *, removida_do_vercel: bool) -> None:
+    entry = REGISTRY.get(name)
+    if removida_do_vercel:
+        assert entry is not None and entry["kind"] == "dev"
+        assert name in ve.REMOVED_NAMES
+    else:
+        assert entry is None
+        assert name not in ve.REMOVED_NAMES
+    assert name not in ve.OPTIONAL_FLAGS and name not in ve.WORLD_FLAGS
+    assert name not in ve.WORLD_FLAG_VALUES
+    assert f'"{name}"' not in PRESET
+    assert name not in (ROOT / ".env.example").read_text(encoding="utf-8")
+
+
+def _mundo_on(monkeypatch) -> None:
+    for var in ("RPG_WORLD_ENGINE", "RPG_WORLD_QUESTS"):
+        monkeypatch.setenv(var, "on")
+
+
+@pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
+def test_flag_lore_quests_ignora_env(monkeypatch, valor):
+    from services import lore_quests
+
+    _mundo_on(monkeypatch)
+    monkeypatch.setenv("RPG_LORE_QUESTS", valor)
+    assert lore_quests.mode() == "on"
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "off")  # a mae continua mandando
+    assert lore_quests.mode() == "off"
+
+
+def test_flag_lore_quests_fora_do_registro():
+    _fora_do_registro("RPG_LORE_QUESTS", removida_do_vercel=True)

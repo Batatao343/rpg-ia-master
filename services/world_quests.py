@@ -769,8 +769,7 @@ def _offer(state: dict, day: int, perceived: list[dict] | None) -> tuple[list[di
     for _key, seed, (channel, event_id, origin) in ready:
         if seed.kind in lq.LORE_KINDS:
             # SPEC-313: teto proprio (R18) e anti-farm (R17); sem vaga => nenhuma quest.
-            lore_mode = lq.mode()
-            if lore_mode == "off":
+            if lq.mode() == "off":
                 continue
             if lq.cap_reached({"quests": quests}) or active_all >= MAX_ACTIVE_QUESTS:
                 lq._log("cap_reached", kind=seed.kind)
@@ -778,9 +777,6 @@ def _offer(state: dict, day: int, perceived: list[dict] | None) -> tuple[list[di
             if lq.on_cooldown(
                 {"quests": quests}, seed.kind, seed.anchor, seed.origin_key or "engine", day
             ):
-                continue
-            if lore_mode == "shadow":
-                lq._log("shadow_offer", kind=seed.kind, channel=channel)
                 continue
         elif active_world >= MAX_WORLD_QUESTS_ACTIVE or active_all >= MAX_ACTIVE_QUESTS:
             _log("cap_reached", kind=seed.kind)
@@ -832,9 +828,8 @@ def offer_from_proposal(
 
     quests = [dict(q) for q in (state.get("quests") or [])]
     kind = str(getattr(proposal, "kind", None) or (proposal or {}).get("kind", "comum") or "comum")
-    m = lq.mode()
     reason = ""
-    if m == "off":
+    if lq.mode() == "off":
         reason = "mode_off"
     elif kind not in lq.NPC_PROPOSABLE:
         reason = "bad_kind"
@@ -868,9 +863,6 @@ def offer_from_proposal(
         lq._log("ignored", kind=kind, reason="title_duplicate")
         return quests, None, "title_duplicate"
     quest["origin_entity_id"] = origin_entity_id
-    if m == "shadow":
-        lq._log("shadow_offer", kind=kind, channel="npc")
-        return quests, None, "shadow"
     quests.append(quest)
     lq._log("offered", kind=kind, channel="npc")
     return quests, quest, ""

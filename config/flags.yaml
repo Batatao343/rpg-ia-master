@@ -650,11 +650,10 @@ RPG_LOG_PROPAGATE:
   spec: SPEC-239
   note: "ajuste operacional (log propagate)"
 RPG_LORE_QUESTS:
-  kind: release
-  default: "on"
+  kind: dev
+  default: null
   spec: SPEC-313
-  expires: 2027-01-25
-  note: "quests de lore"
+  note: "aposentada (SPEC-384); só listada em REMOVED_NAMES até o deploy seguinte"
 RPG_MEDIATED_STREAM:
   kind: release
   default: "off"

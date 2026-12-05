@@ -8,10 +8,9 @@ NPC_KEY = "Rolf"
 NPC_REF = "npc_rolf"
 
 
-def setup_env(monkeypatch, lore: str = "on", npc_world: str = "on") -> None:
+def setup_env(monkeypatch, npc_world: str = "on") -> None:
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
     monkeypatch.setenv("RPG_WORLD_QUESTS", "on")
-    monkeypatch.setenv("RPG_LORE_QUESTS", lore)
     monkeypatch.setenv("RPG_NPC_WORLD", npc_world)
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
