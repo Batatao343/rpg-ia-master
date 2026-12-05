@@ -22,7 +22,7 @@ import argparse
 import json
 import sys
 import time
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import httpx
@@ -115,6 +115,54 @@ PLAN: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
 )
 
+# Plano curto so para RPG_COMPANION_SOUL: a relacao sobe no maximo 1 por turno e o recrutamento pede
+# relacao >= 7 e 2 conversas, entao o plano conversa com o mesmo NPC antes de cada convite.
+PLAN_COMPANION: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "talk",
+        "Me aproximo da primeira pessoa que vejo, me apresento e pergunto o nome dela.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+    (
+        "bond",
+        "Converso com {npc} com calma, ouço a história dela e ofereço ajuda no que precisar.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+    (
+        "bond",
+        "Divido minha comida com {npc} e agradeço pela companhia.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+    (
+        "bond",
+        "Ajudo {npc} na tarefa que ela está fazendo, sem pedir nada em troca.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+    (
+        "bond",
+        "Conto a {npc} de onde vim e pergunto o que ela mais deseja da vida.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+    ("recruit", "{npc}, venha comigo: junte-se a mim na jornada.", ("RPG_COMPANION_SOUL",)),
+    (
+        "bond",
+        "Elogio a coragem de {npc} e prometo dividir com ela tudo o que eu ganhar na estrada.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+    (
+        "bond",
+        "Defendo {npc} diante dos outros e digo que confio nela.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+    ("recruit", "{npc}, venha comigo: junte-se a mim na jornada.", ("RPG_COMPANION_SOUL",)),
+    (
+        "bond",
+        "Pergunto a {npc} o que achou do caminho até aqui e ouço com atenção.",
+        ("RPG_COMPANION_SOUL",),
+    ),
+)
+PLANS = {"world": PLAN, "companion": PLAN_COMPANION}
+
 SIGNALS: dict[str, dict[str, str]] = {
     "RPG_LORE_QUESTS": {
         "signal": "log lore_quest.offered (ou world_quest.offered com kind de lore); quest com world_kind de lore em app.games.state",
@@ -172,22 +220,26 @@ def render_action(kind: str, text: str, ctx: dict) -> str:
         return "Peço a quem está por perto: venha comigo, junte-se a mim."
     if kind == "travel" and not ctx.get("dest"):
         return "Viajo para o povoado vizinho."
+    if kind == "bond" and not ctx.get("npc"):
+        return "Converso com quem está por perto, ouço com atenção e ofereço ajuda."
     return text.format(npc=ctx.get("npc", ""), dest=ctx.get("dest", ""))
 
 
-def build_plan(max_turns: int) -> list[dict]:
-    n = max(1, min(int(max_turns), len(PLAN)))
+def build_plan(max_turns: int, plan: str = "world") -> list[dict]:
+    steps = PLANS[plan]
+    n = max(1, min(int(max_turns), len(steps)))
     return [
         {"turn": i + 1, "kind": k, "text": t, "targets": list(f)}
-        for i, (k, t, f) in enumerate(PLAN[:n])
+        for i, (k, t, f) in enumerate(steps[:n])
     ]
 
 
-def dry_run_report(max_turns: int) -> dict:
+def dry_run_report(max_turns: int, plan: str = "world") -> dict:
     return {
         "dry_run": True,
         "max_turns": max_turns,
-        "plan": build_plan(max_turns),
+        "plan_name": plan,
+        "plan": build_plan(max_turns, plan),
         "expected_signals": {f: SIGNALS[f] for f in FLAGS},
         "network": False,
     }
@@ -199,7 +251,8 @@ def dry_run_report(max_turns: int) -> dict:
 def summarize_db_state(state: dict) -> dict:
     """So contagens de `app.games.state`; nenhum texto."""
     quests = [q for q in state.get("quests") or [] if isinstance(q, dict)]
-    sim = state.get("world_sim") if isinstance(state.get("world_sim"), dict) else {}
+    raw_sim = state.get("world_sim")
+    sim: dict = raw_sim if isinstance(raw_sim, dict) else {}
     npcs = [n for n in (state.get("npcs") or {}).values() if isinstance(n, dict)]
     souls = state.get("companion_souls")
     return {
@@ -453,8 +506,10 @@ def _read_game(env: dict, game_id: str) -> tuple[dict, dict]:
         ).fetchall()
         return row, jobs
 
-    row, jobs = s192.query(env, fn)
-    summary = summarize_db_state((row or {}).get("state") or {})
+    found = s192.query(env, fn)
+    row = cast("dict[str, Any]", found[0] or {})  # `s192.query` abre a conexao com dict_row
+    jobs = cast("list[dict[str, Any]]", found[1])
+    summary = summarize_db_state(row.get("state") or {})
     return summary, {f"{j['kind']}:{j['status']}": int(j["n"]) for j in jobs}
 
 
@@ -496,14 +551,14 @@ def _play(c: httpx.Client, base: str, csrf: str, gid: str, plan: list[dict], ids
                 k: row[k]
                 for k in ("status", "has_done", "has_error", "turn_count", "narration_chars")
             }
-            | {"turn": step["turn"], "kind": step["kind"]}
+            | {"turn": step["turn"], "kind": step["kind"], "party": len(st.get("party") or [])}
         )
     return turns, states, e5xx
 
 
-def run(base: str, env: dict, max_turns: int, skip_logs: bool = False) -> dict:
+def run(base: str, env: dict, max_turns: int, skip_logs: bool = False, plan: str = "world") -> dict:
     admin = s192.Admin(env)
-    out: dict = {"base": base, "at": s192.now_iso(), "max_turns": max_turns}
+    out: dict = {"base": base, "at": s192.now_iso(), "max_turns": max_turns, "plan": plan}
     user, gid, ids = admin.create_user(), "", []
     c = httpx.Client(timeout=60, follow_redirects=False, transport=httpx.HTTPTransport(retries=3))
     t0 = time.time()
@@ -521,7 +576,7 @@ def run(base: str, env: dict, max_turns: int, skip_logs: bool = False) -> dict:
         gid = (r.json() if r.status_code == 200 else {}).get("game_id", "")
         if not gid:
             raise RuntimeError(f"new game failed: {r.status_code}")
-        turns, states, e5xx = _play(c, base, csrf, gid, build_plan(max_turns), ids)
+        turns, states, e5xx = _play(c, base, csrf, gid, build_plan(max_turns, plan), ids)
         out.update(turns=turns, errors_5xx=e5xx + int(r.status_code >= 500))
         db, jobs = _read_game(env, gid)
         events: list[dict] = []
@@ -570,7 +625,7 @@ def _cleanup(env: dict, admin: Any, user: dict, gid: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--base", default=s192.BASE)
     ap.add_argument("--out", default=None, help="arquivo .json de saida")
     ap.add_argument("--max-turns", type=int, default=DEFAULT_MAX_TURNS, help="teto de custo")
@@ -578,11 +633,17 @@ def main(argv: list[str] | None = None) -> int:
         "--skip-logs", action="store_true", help="nao le `vercel logs` (so estado e banco)"
     )
     ap.add_argument("--dry-run", action="store_true", help="mostra plano e sinais; sem rede")
+    ap.add_argument(
+        "--plan",
+        choices=sorted(PLANS),
+        default="world",
+        help="`companion`: plano curto que so tenta provar RPG_COMPANION_SOUL",
+    )
     a = ap.parse_args(argv)
     if a.dry_run:
-        print(json.dumps(dry_run_report(a.max_turns), ensure_ascii=False, indent=2))
+        print(json.dumps(dry_run_report(a.max_turns, a.plan), ensure_ascii=False, indent=2))
         return 0
-    res = run(a.base, s192.load_env(), a.max_turns, a.skip_logs)
+    res = run(a.base, s192.load_env(), a.max_turns, a.skip_logs, a.plan)
     path = s192.common.write_evidence("spec384_world_smoke", res, a.out)
     print(
         json.dumps(

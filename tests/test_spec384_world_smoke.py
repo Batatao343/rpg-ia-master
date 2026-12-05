@@ -190,6 +190,32 @@ def test_plano_vira_o_dia_e_respeita_o_teto():
     assert targeted == ALL_FLAGS
 
 
+def test_plano_companheiro_conversa_antes_de_cada_convite():
+    import party
+
+    plan = smoke.build_plan(99, "companion")
+    assert len(plan) == len(smoke.PLAN_COMPANION)
+    kinds = [p["kind"] for p in plan]
+    first, last = kinds.index("recruit"), len(kinds) - 1 - kinds[::-1].index("recruit")
+    assert kinds[:first].count("bond") >= 3  # a relacao sobe no maximo 1 por turno
+    assert first != last and kinds[first + 1 : last].count("bond") >= 2
+    assert kinds[-1] == "bond"  # um turno com o companheiro no grupo, para os rotulos aparecerem
+    for step in plan:
+        text = smoke.render_action(step["kind"], step["text"], {"npc": "Brunna"})
+        assert (party.detect_party_command(text) == "recruit") == (step["kind"] == "recruit")
+        assert "{" not in smoke.render_action(step["kind"], step["text"], {})
+    assert {f for p in plan for f in p["targets"]} == {"RPG_COMPANION_SOUL"}
+    assert len(smoke.build_plan(4, "companion")) == 4
+    assert smoke.build_plan(14) == smoke.build_plan(14, "world")
+
+
+def test_dry_run_do_plano_companheiro(capsys):
+    assert smoke.main(["--dry-run", "--plan", "companion", "--max-turns", "99"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["plan_name"] == "companion" and out["network"] is False
+    assert len(out["plan"]) == len(smoke.PLAN_COMPANION)
+
+
 def test_destino_de_outra_regiao_e_fallback_sem_destino():
     world_map = {
         "locations": [
