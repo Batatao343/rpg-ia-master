@@ -320,7 +320,6 @@ def test_npc_dialogue_marks_memory_as_canonical_only(monkeypatch):
             memory_block="", lore_block="", world_state_block=""
         ),
     )
-    monkeypatch.setattr(npc_mod, "add_npc_memory", lambda *_args, **_kwargs: True)
     state = _dialogue_state()
 
     result = npc_mod.npc_actor_node(state)
@@ -355,7 +354,6 @@ def test_npc_dialogue_varia_abertura_sem_ocultar_repeticao(monkeypatch):
             memory_block="", lore_block="", world_state_block=""
         ),
     )
-    monkeypatch.setattr(npc_mod, "add_npc_memory", lambda *_args, **_kwargs: True)
     state = _dialogue_state()
     state["messages"] = [
         AIMessage(content=('**Grum:** "Ela te encara por um longo momento e aponta a saída."')),
@@ -427,7 +425,6 @@ def test_npc_dialogue_success_does_not_erase_old_retry(monkeypatch):
             memory_block="", lore_block="", world_state_block=""
         ),
     )
-    monkeypatch.setattr(npc_mod, "add_npc_memory", lambda *_args, **_kwargs: True)
     state = _dialogue_state()
     state["pending_npc_memory"] = [
         {

@@ -192,7 +192,10 @@ def test_npc_memory_pending_not_embedded_in_node(monkeypatch):
     def boom(*_a, **_k):
         raise AssertionError("embedding dentro do nó")
 
-    monkeypatch.setattr(npc_mod, "add_npc_memory", boom)
+    # O nó não importa mais a escrita (SPEC-384 D1); as duas trocas pegam um import de volta no
+    # topo do módulo e um import tardio dentro do nó.
+    monkeypatch.setattr(npc_mod, "add_npc_memory", boom, raising=False)
+    monkeypatch.setattr("rag.add_npc_memory", boom)
     monkeypatch.setattr(npc_mod, "get_llm", lambda *_a, **_k: _DialogueLLM())
     monkeypatch.setattr(
         npc_mod,

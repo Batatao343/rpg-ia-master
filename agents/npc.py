@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from agents.librarian import find_existing_entity
 from llm_setup import ModelTier, get_llm
 from observability.telemetry import log_event as _log_event
-from rag import add_npc_memory, query_npc_memory, query_rag
+from rag import query_npc_memory, query_rag
 from services import graph_resolver as gr
 from services import latency_flags, quest_log
 from services.ambient import ambient_block

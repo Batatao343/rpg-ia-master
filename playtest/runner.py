@@ -614,7 +614,6 @@ def _offline_embeddings(active: bool):
     import persistence
     import rag
     from agents import archivist as archivist_module
-    from agents import npc as npc_module
     from agents import world_simulator as world_module
 
     session_store: dict[str, list[str]] = {}
@@ -712,7 +711,6 @@ def _offline_embeddings(active: bool):
         (rag, "add_npc_memory", _write_npc),
         (archivist_module, "add_memory_to_session", _write_session),
         (archivist_module, "add_npc_memory", _write_npc),
-        (npc_module, "add_npc_memory", _write_npc),
         (world_module, "add_memory_to_session", _write_session),
         (persistence, "capture_session_memory", _capture_offline_memory),
         (persistence, "restore_captured_session_memory", _restore_offline_memory),

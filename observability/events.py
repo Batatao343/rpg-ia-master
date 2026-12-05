@@ -479,7 +479,6 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "rumor.proposed_accepted": ("family",),
     "rumor.proposed_rejected": ("reason",),
     "rumor.proposed_seen": ("count",),
-    "rumor.shadow_born": ("family", "truth"),
     "rumor_adopt.adopted": ("kind",),
     "rumor_adopt.expired_unmaterialized": ("kind",),
     "rumor_adopt.materialized": ("kind",),
