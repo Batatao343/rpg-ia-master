@@ -35,6 +35,7 @@ WRAPPERS: dict[str, tuple] = {
     "log_event": ("both", 0, 1),
     "_log_event": ("both", 0, 1),
     "_sse_log": ("fixed", "sse", 0),
+    "sse_log": ("fixed", "sse", 0),
     "_db_conflict": ("fixed", "db", 0),
     "db_log.conflict": ("fixed", "db", 0),
     "reject": ("fixed", "auth", 0),

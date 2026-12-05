@@ -1347,7 +1347,7 @@ def _stream_turn_events(
         route=_STREAM_ROUTE,
         after=_drain_creature_gen,
         principal=principal,
-        log=_sse_log,  # resolvido a cada chamada: testes espionam `routes.turn._sse_log`
+        sse_log=_sse_log,  # resolvido a cada chamada: testes espionam `routes.turn._sse_log`
     )
 
 

@@ -43,7 +43,7 @@ def sse_log(event: str, *, level: str = "info", **fields: Any) -> None:
         pass
 
 
-def worker_done(outcome: dict, result: str) -> None:
+def worker_done(outcome: dict, result: str, sse_log: Callable[..., None] = sse_log) -> None:
     with outcome["_lock"]:
         outcome["worker"] = result
         gone = outcome["gone"]
@@ -58,7 +58,7 @@ def record_early_delivery(
     early_on: bool,
     shadow_text: str | None,
     final_text: str,
-    log: Callable[..., None] = sse_log,
+    sse_log: Callable[..., None] = sse_log,
 ) -> None:
     """SPEC-316 R7/R8: ganho da entrega antecipada (`state_ms - ttlt_ms`); no `shadow`
     o ganho e hipotetico (texto calculado, nao emitido) e vai ao log `sse.early_narrative_shadow`."""
@@ -74,7 +74,7 @@ def record_early_delivery(
         gain = None if shadow_ms is None else max(0, state_ms - shadow_ms)
         outcome["early_narrative"] = False
         outcome["early_gain_ms"] = gain
-        log("early_narrative_shadow", gain_ms=gain, identical=shadow_text == final_text)
+        sse_log("early_narrative_shadow", gain_ms=gain, identical=shadow_text == final_text)
 
 
 # --- R11: sinks do stream ---------------------------------------------------------------------
@@ -159,7 +159,7 @@ def _http_error_payload(exc: HTTPException) -> dict:
     return payload
 
 
-def _start_worker(run, q: queue.Queue, principal, outcome: dict, after, log) -> None:
+def _start_worker(run, q: queue.Queue, principal, outcome: dict, after, sse_log) -> None:
     def _worker():
         result = "ok"
         try:
@@ -182,7 +182,7 @@ def _start_worker(run, q: queue.Queue, principal, outcome: dict, after, log) -> 
             payload = _http_error_payload(exc)
             result = "error"
             outcome["error_type"] = type(exc).__name__
-            log(
+            sse_log(
                 "error",
                 level="warning",
                 code=payload["error_code"],
@@ -195,7 +195,7 @@ def _start_worker(run, q: queue.Queue, principal, outcome: dict, after, log) -> 
             outcome["error_type"] = type(exc).__name__
             from observability.telemetry import safe_stack
 
-            log(
+            sse_log(
                 "error",
                 level="error",
                 code="internal_turn_error",
@@ -204,7 +204,7 @@ def _start_worker(run, q: queue.Queue, principal, outcome: dict, after, log) -> 
             )
             q.put(("exc", exc))
         finally:
-            worker_done(outcome, result)
+            worker_done(outcome, result, sse_log)
 
     from observability.telemetry import contextualize
 
@@ -215,11 +215,11 @@ def _start_worker(run, q: queue.Queue, principal, outcome: dict, after, log) -> 
 class _Presenter:
     """Estado de entrega do laco: o que ja foi mostrado ao jogador (tokens/antecipada)."""
 
-    def __init__(self, timeline, outcome: dict, route: str, log) -> None:
+    def __init__(self, timeline, outcome: dict, route: str, sse_log) -> None:
         from services.narrative_sink import token_stream_mode
         from services.turn_delivery import early_mode
 
-        self.timeline, self.outcome, self.route, self.log = timeline, outcome, route, log
+        self.timeline, self.outcome, self.route, self.sse_log = timeline, outcome, route, sse_log
         self.delivery_mode = early_mode()  # `off` ignora; `shadow` mede; `on` antecipa
         self.token_mode = token_stream_mode()
         self.emitted_text: str | None = None  # narracao ja entregue ao cliente (modo `on`)
@@ -278,7 +278,7 @@ class _Presenter:
             self.outcome["token_replace"] = True
             common = len(os.path.commonprefix([shown, final_text]))
             # P2-4: motivo do replace (a §6 separa formatacao/abertura de guard de conteudo)
-            self.log(
+            self.sse_log(
                 "token_replace",
                 reason=replace_reason(shown, final_text),
                 shown_len=len(shown),
@@ -365,7 +365,7 @@ class _Presenter:
 
         if self.token_mode == "shadow" and self.tok["shadow"]:  # noqa: S105  # nome de modo
             shadow = self.tok["shadow"]
-            self.log(
+            self.sse_log(
                 "token_stream_shadow",
                 ttft_shadow_ms=self.timeline.mark_ms("first_token_shadow"),
                 identical_to_final=shadow.strip() == narrative.strip(),
@@ -408,7 +408,7 @@ class _Presenter:
             early_on=self.emitted_text is not None,
             shadow_text=self.shadow_text,
             final_text=narrative,
-            log=self.log,
+            sse_log=self.sse_log,
         )
         self.outcome["value"] = "ok"
         self.finished = True
@@ -424,7 +424,7 @@ def stream_worker_events(
     route: str,
     after: Callable[[], None] | None = None,
     principal=None,
-    log: Callable[..., None] = sse_log,
+    sse_log: Callable[..., None] = sse_log,
 ) -> Iterator[str]:
     """SSE cujo worker (`run(progress, on_response) -> GameResponse`) possui lock, execucao e
     persistencia. Se o consumidor desconectar, a thread termina o que comecou; o gerador apenas
@@ -439,8 +439,8 @@ def stream_worker_events(
             "rpg_sse_ack_seconds", {"route": route}, (timeline.mark_ms("accepted") or 0) / 1000
         )
     q: queue.Queue = queue.Queue()
-    _start_worker(run, q, principal, outcome, after, log)
-    presenter = _Presenter(timeline, outcome, route, log)
+    _start_worker(run, q, principal, outcome, after, sse_log)
+    presenter = _Presenter(timeline, outcome, route, sse_log)
     while not presenter.finished:
         try:
             kind, payload = q.get(timeout=SSE_PING_S)
