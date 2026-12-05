@@ -22,7 +22,12 @@ from uuid import UUID
 
 import httpx
 
-from services.speech_pricing import is_definitive_no_charge, speech_event
+from services.speech_pricing import (
+    is_definitive_no_charge,
+    speech_bound,
+    speech_event,
+    time_billed,
+)
 from services.usage_metering import UsageEvent
 
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
@@ -64,16 +69,26 @@ class SpeechProvider(Protocol):
     async def transcribe(self, candidate: Candidate, audio: Path) -> ProviderReading: ...
 
 
+def _form_fields(candidate: Candidate) -> dict:
+    data: dict = {
+        "model": candidate.model,
+        "temperature": "0",
+        "response_format": "verbose_json" if candidate.provider == "groq" else "json",
+    }
+    if (candidate.provider, candidate.model) == ("openai", "gpt-transcribe"):
+        # SPEC-433 R8: `languages` (ISO-639-1 list) replaces `language`; never both.
+        # The bracket form is the SDK's multipart array style; the page does not state it.
+        data["languages[]"] = ["pt"]
+    else:
+        data["language"] = "pt"
+    return data
+
+
 class HttpSpeechProvider:
     """Fixed HTTPS origins; bounded response and total timeout; no SDK retries."""
 
     async def transcribe(self, candidate: Candidate, audio: Path) -> ProviderReading:
-        data = {
-            "model": candidate.model,
-            "language": "pt",
-            "temperature": "0",
-            "response_format": "verbose_json" if candidate.provider == "groq" else "json",
-        }
+        data = _form_fields(candidate)
         async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
             with audio.open("rb") as stream:
                 async with client.stream(
@@ -159,7 +174,10 @@ def configured_candidates() -> list[Candidate]:
     for c in candidates:
         if not os.getenv(_KEYS[c.provider]):
             continue
-        if not SPEECH_CIRCUIT.available(c):
+        if speech_bound(c.provider, c.model) is None:
+            # SPEC-433 R4: no card -> no ticket and no call; the others keep working
+            log_provider_attempt("stt", c.provider, c.model, "unpriced")
+        elif not SPEECH_CIRCUIT.available(c):
             log_provider_attempt("stt", c.provider, c.model, "circuit_open")
         elif not _allowed_by_switches(c, primary=candidates[0]):
             log_provider_attempt("stt", c.provider, c.model, "kill_switch")
@@ -342,6 +360,12 @@ class _FinanceGate:
             )
 
 
+def _billable_duration(candidate: Candidate, status: int, duration: Decimal) -> Decimal | None:
+    """SPEC-433 R3: the local duration prices only a 2xx answer of a time-billed model."""
+    ok = 200 <= status < 300 and time_billed(candidate.provider, candidate.model)
+    return duration if ok else None
+
+
 async def transcribe_audio(
     payload: bytes,
     mime: str,
@@ -408,9 +432,7 @@ async def transcribe_audio(
                             candidate.model,
                             "success" if success else "error",
                             reading.usage,
-                            duration=duration
-                            if 200 <= reading.status < 300 and candidate.provider == "groq"
-                            else None,
+                            duration=_billable_duration(candidate, reading.status, duration),
                         )
                     status = reading.status
                     outcome = (

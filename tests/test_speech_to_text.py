@@ -191,8 +191,8 @@ def test_configurable_models_and_local_circuit(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "fake-secret")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setenv("RPG_SPEECH_GROQ_MODEL", "future-id")
-    assert configured_candidates() == [Candidate("groq", "future-id")]
     assert speech_bound("groq", "future-id") is None  # no billable authorization
+    assert configured_candidates() == []  # SPEC-433 R4: no card, no ticket (503 upstream)
     circuit = SpeechCircuit()
     for _ in range(3):
         circuit.record(GROQ, False)
@@ -725,3 +725,190 @@ def test_cancelar_durante_finish_nao_executa_duas_vezes():
 
     asyncio.run(scenario())
     assert finance.log.count("finish:start") == 1 and finance.log.count("finish:end") == 1
+
+
+# --- SPEC-433 Etapa 0: per_minute card, unpriced candidates, gpt-transcribe request ---- #
+NEXT = Candidate("openai", "gpt-transcribe")
+PER_MINUTE_CARD = {
+    "mode": "per_minute",
+    "usd_per_minute": "0.0045",
+    "billing_increment_seconds": 60,
+    "minimum_seconds": "0",
+    "max_cost_usd": "0.004500000",
+    "source": "test card (no snapshot)",
+}
+
+
+@pytest.fixture
+def per_minute_card(monkeypatch):
+    from services import speech_pricing
+
+    monkeypatch.setitem(speech_pricing._MODELS, "openai:gpt-transcribe", PER_MINUTE_CARD)
+
+
+def _next_event(usage, duration):
+    return speech_event(uuid4(), 0, NEXT.provider, NEXT.model, "success", usage, duration=duration)
+
+
+def test_per_minute_cobra_pela_duracao_local(per_minute_card):
+    event = _next_event({}, Decimal("5"))
+    assert event.cost_basis == "rate_card" and event.billing_exact
+    assert event.cost_usd == Decimal("0.004500000")  # D2: whole minute per clip
+    assert event.audio_units == 5000
+
+
+def test_per_minute_arredonda_ao_incremento_e_respeita_o_minimo(monkeypatch, per_minute_card):
+    from services import speech_pricing
+
+    card = {**PER_MINUTE_CARD, "billing_increment_seconds": 15, "minimum_seconds": "10"}
+    monkeypatch.setitem(speech_pricing._MODELS, "openai:gpt-transcribe", card)
+    assert _next_event({}, Decimal("1")).cost_usd == Decimal("0.001125000")  # 15 s
+    assert _next_event({}, Decimal("16")).cost_usd == Decimal("0.002250000")  # 30 s
+    assert _next_event({}, Decimal("60")).cost_usd == Decimal("0.004500000")
+
+
+def test_per_minute_ignora_seconds_e_tokens_do_provider(per_minute_card):
+    for usage in (
+        {"type": "duration", "seconds": 59},
+        {"input_tokens": 1, "output_tokens": 1, "audio_tokens": 1, "text_tokens": 0},
+        {"provider_cost_usd": None},
+    ):
+        event = _next_event(usage, Decimal("5"))
+        assert event.cost_usd == Decimal("0.004500000") and event.audio_units == 5000
+        assert event.billing_exact and event.cost_basis == "rate_card"
+
+
+@pytest.mark.parametrize("duration", [None, Decimal("0"), Decimal("-1"), Decimal("60.01")])
+def test_per_minute_sem_duracao_fica_estimado(per_minute_card, duration):
+    event = _next_event({"type": "duration", "seconds": 5}, duration)
+    assert not event.billing_exact and event.cost_basis == "estimated"
+    assert event.cost_usd == Decimal("0.004500000")
+
+
+def test_groq_custo_igual_com_per_minute(per_minute_card):
+    short = speech_event(uuid4(), 0, "groq", GROQ.model, "success", {}, duration=Decimal("5"))
+    long = speech_event(uuid4(), 0, "groq", GROQ.model, "success", {}, duration=Decimal("30"))
+    assert (short.cost_usd, short.cost_basis, short.audio_units) == (
+        Decimal("0.000111112"),
+        "rate_card",
+        5000,
+    )
+    assert (long.cost_usd, long.audio_units) == (Decimal("0.000333334"), 30000)
+
+
+def test_time_billed_segue_o_modo_do_card(per_minute_card):
+    from services.speech_pricing import time_billed
+
+    assert time_billed("groq", GROQ.model) and time_billed("openai", "gpt-transcribe")
+    assert not time_billed("openai", OPENAI.model)  # tokens
+    assert not time_billed("openai", "modelo-sem-card")
+
+
+def test_adapter_repassa_duracao_a_modelo_cobrado_por_tempo(per_minute_card):
+    provider = FakeProvider(ProviderReading(200, "Texto", {"type": "duration", "seconds": 59}))
+    _, finance = run(provider, candidates=[NEXT], payload=wav_bytes(2))
+    assert finance.events[0].cost_basis == "rate_card" and finance.events[0].audio_units == 2000
+    assert finance.events[0].cost_usd == Decimal("0.004500000")
+
+
+def test_modelo_tokens_continua_sem_duracao():
+    provider = FakeProvider(ProviderReading(200, "Texto", {"type": "duration", "seconds": 1}))
+    _, finance = run(provider, candidates=[OPENAI])
+    assert not finance.events[0].billing_exact and finance.events[0].cost_basis == "estimated"
+
+
+def test_candidato_sem_card_nao_recebe_ticket(monkeypatch):
+    import observability.telemetry as telemetry
+
+    logged = []
+    monkeypatch.setattr(telemetry, "log_provider_attempt", lambda *a, **k: logged.append(a))
+    monkeypatch.setenv("GROQ_API_KEY", "fake-g")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-o")
+    monkeypatch.setenv("RPG_SPEECH_OPENAI_MODEL", "modelo-sem-card")
+    assert configured_candidates() == [GROQ]
+    assert ("stt", "openai", "modelo-sem-card", "unpriced") in logged
+    from observability.telemetry import _PROVIDER_OUTCOMES
+
+    assert "unpriced" in _PROVIDER_OUTCOMES  # else the log would be relabelled transport_error
+    provider, finance = FakeProvider(ProviderReading(200, "Texto", {})), FakeFinance()
+    asyncio.run(
+        transcribe_audio(
+            wav_bytes(), "audio/wav", uuid4(), finance, provider=provider, circuit=SpeechCircuit()
+        )
+    )
+    assert provider.calls == [GROQ] and [c[0] for c in finance.calls] == [
+        "begin",
+        "admit",
+        "finish",
+    ]
+
+
+def test_so_candidato_sem_card_da_503_speech_unavailable(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "fake-g")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("RPG_SPEECH_GROQ_MODEL", "modelo-sem-card")
+    assert configured_candidates() == []
+    with pytest.raises(SpeechError) as caught:
+        asyncio.run(
+            transcribe_audio(
+                wav_bytes(),
+                "audio/wav",
+                uuid4(),
+                FakeFinance(),
+                provider=FakeProvider(),
+                circuit=SpeechCircuit(),
+            )
+        )
+    assert (caught.value.code, caught.value.status) == ("speech_unavailable", 503)
+
+
+def test_default_openai_stt_model_e_coerente_e_precificado(monkeypatch):
+    import re
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setenv("GROQ_API_KEY", "fake-g")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-o")
+    monkeypatch.delenv("RPG_SPEECH_OPENAI_MODEL", raising=False)
+    in_code = [c for c in configured_candidates() if c.provider == "openai"]
+    assert len(in_code) == 1  # an unpriced default would be dropped (R4)
+    registered = yaml.safe_load((root / "config/flags.yaml").read_text(encoding="utf-8"))[
+        "RPG_SPEECH_OPENAI_MODEL"
+    ]["default"]
+    env = (root / ".env.example").read_text(encoding="utf-8")
+    in_env = re.search(r"^RPG_SPEECH_OPENAI_MODEL=(\S+)$", env, re.MULTILINE).group(1)
+    assert in_code[0].model == registered == in_env
+    assert speech_bound("openai", registered) is not None
+
+
+def _post(monkeypatch, candidate):
+    captured = {}
+
+    def respond(request):
+        captured["body"] = request.content
+        return httpx.Response(200, json={"text": "ok"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-o")
+    monkeypatch.setenv("GROQ_API_KEY", "fake-g")
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(respond)),
+    )
+    run(HttpSpeechProvider(), candidates=[candidate])
+    return captured["body"]
+
+
+def test_gpt_transcribe_manda_languages_e_nao_language(monkeypatch):
+    body = _post(monkeypatch, NEXT)
+    assert b'name="languages[]"' in body and b'name="language"' not in body
+    assert b"gpt-transcribe" in body and b'name="response_format"' in body
+    assert b"verbose_json" not in body
+
+
+@pytest.mark.parametrize("candidate", [OPENAI, GROQ], ids=["openai-mini", "groq"])
+def test_modelos_antigos_seguem_com_language(monkeypatch, candidate):
+    body = _post(monkeypatch, candidate)
+    assert b'name="language"' in body and b"languages" not in body
