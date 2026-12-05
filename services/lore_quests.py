@@ -270,6 +270,24 @@ def _hunt_anchor(enemy_id: str, region: str) -> dict:
     return {"type": "enemy", "id": enemy_id, "region_id": region}
 
 
+def _route_items(state: dict, npc_key: str, region: str, maxn: int, free) -> list[dict]:
+    """Rotas de entrega ofertaveis aqui: filtra (regiao, validade, patrono, cooldown) e so
+    entao limita a `maxn` (SPEC-404 R1), na ordem do arquivo."""
+    out: list[dict] = []
+    for r in cfg()["delivery_routes"]:
+        if len(out) >= maxn:
+            break
+        if (
+            r.get("origin_region") == region
+            and _route_valid(r)
+            and _patron_match(state, npc_key, r)
+            and free("entregar_material", {"type": "route", "id": r["id"]})
+        ):
+            label = f"levar {r['qty']} {_item_name(r['item_id'])} a {_loc_name(r['to'])}"
+            out.append({"kind": "entregar_material", "anchor_id": r["id"], "label": label})
+    return out
+
+
 def anchor_menu(state: dict, npc_key: str) -> tuple[str, list[dict]]:
     """`(bloco, itens)`. Bloco vazio se nada elegivel ou modo != on. Nunca inclui verdade de
     rumor, numero, perigo ou fraqueza (R11)."""
@@ -313,20 +331,7 @@ def anchor_menu(state: dict, npc_key: str) -> tuple[str, list[dict]]:
                 "label": f"{e.get('name')} anda rondando a região",
             }
         )
-    for r in cfg()["delivery_routes"][:maxn]:
-        if (
-            r.get("origin_region") == region
-            and _route_valid(r)
-            and _patron_match(state, npc_key, r)
-            and free("entregar_material", {"type": "route", "id": r["id"]})
-        ):
-            items.append(
-                {
-                    "kind": "entregar_material",
-                    "anchor_id": r["id"],
-                    "label": f"levar {r['qty']} {_item_name(r['item_id'])} a {_loc_name(r['to'])}",
-                }
-            )
+    items.extend(_route_items(state, npc_key, region, maxn, free))
     if _escort_ok(state, npc_key) and free("escoltar", {"type": "npc", "id": origin}):
         from services import npc_world
 
