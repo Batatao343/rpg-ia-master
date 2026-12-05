@@ -8,19 +8,19 @@
 
 ## Estado em 10 linhas
 
-- **staging = `36d527d1` (04/12)**: card `2026-12-04-v1` publicado (`spec431-staging-2026-12-04`), `RPG_RLS_STRICT_PRINCIPAL=on`, `RPG_MEDIATED_STREAM=on`, `RPG_ARCHIVE_RECORD=shadow`, `RPG_NARRATION_SIZE=shadow`, `RPG_ACTION_QUEUE=on`. `post_deploy`, `vercel_smoke`, `e2e_session`, `voice_smoke`, cotação de imagem e cron `finops` verdes. Kill switch `image_generation` fica desligado lá.
+- **staging = `960b5ea2` (04/12)**: card `2026-12-04-v1` publicado (`spec431-staging-2026-12-04`), `RPG_RLS_STRICT_PRINCIPAL=on`, `RPG_MEDIATED_STREAM=on`, `RPG_ARCHIVE_RECORD=shadow`, `RPG_NARRATION_SIZE=shadow`, `RPG_ACTION_QUEUE=on`. `post_deploy`, `vercel_smoke`, `e2e_session`, `voice_smoke`, cotação de imagem e cron `finops` verdes. Kill switch `image_generation` fica desligado lá.
 - **Rate cards renovados em 04/12 (431 `done`):** a Groq subiu (`gpt-oss-20b` 0,17/0,09/0,36; `gpt-oss-120b` 0,33/0,17/0,71 por 1M); resto igual. **Próximo vencimento 03/01/2027; a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): `docs/spec197/runbooks/budget.md` § Renovação.
 - **Fechadas:** 409, 410 (RLS `on` verde no staging, 04/12), 411, 424, 426, 431. **413** `in-progress` só por 2 critérios que não rodam nesta máquina (RPCs com JWT de usuário; `rollback.sql` em Postgres local).
 - **`VERCEL_TOKEN` do `.env.staging` venceu em 14/11:** `vercel_env.py` dá 403. Variáveis não secretas vão pela CLI logada (`npx vercel@64.2.0 env add NOME production --force`); segredos intocados desde 10/11.
 - **425 (troca do modelo de imagem; `gpt-image-2` desliga em 10/02/2027):** Etapa 0 e a preparação da Etapa 1 na `main` (04/12). O plano prova identidade (16 chamadas) e o script de gasto passou por 7 rodadas de revisão Opus. Nada foi gasto. Falta o dono: US$ 2,00 garantem 8 das 16 chamadas no pior caso; **uma autorização = uma rodada**.
 - **434 `done` (04/12):** o flake do golden 382 era sorteio (`event_id` só com letras a–f escapava da máscara de hex do harness); corrigido sem mudar digest. **432 `done` (04/12):** teste rodado na raiz não chama mais provider pago (credenciais e `.env` neutralizados fora de `-m llm_contract`/`llm_playtest`; guarda de socket `--net-guard`, default `enforce`, falha o teste que sair de loopback; pegou 3 testes com DNS/POST reais); **433** (troca do STT `gpt-4o-mini-transcribe`, desliga 26/02/2027) `draft`.
-- **Latência (sessão `fb`):** 419–422, 427, 428 na `main` e no staging; 04/12: 421 `on` (1º texto 2,85 s, sem vazamento), 420 e 427 conferidas em navegador, 428 e 422 em `shadow`; 419 itens 2–3 em curso; 423 na branch; 429 `draft` (piso de US$ 1 por `stream_interrupted`) espera o dono; 430 (fallback Groq do roteador) na branch. Detalhe: `CHANGELOG.md`.
+- **Latência (sessão `fb`):** 419, 421 e 430 `done`; 423 Fase A pousada (`RPG_PROLOGUE_STREAM` `off`; faltam `on` no staging e B1/B2); 420 (faltam 2 itens de navegador), 422 (`shadow`: só ~40 % dos descansos sem IA), 427 e 428 `in-progress`; 429 `draft` espera o dono (A ou B). Relatório: `docs/auditorias/latencia-staging-2026-12-04.md`.
 - **Achados de produto das gravações de vídeo:** `docs/descricao_projeto/achados-produto-2026-11.md` (7 itens, quase todos sem spec).
 - Suíte: última completa verde em 04/12, 12024 passed (`FULL_N=2 bash scripts/dev/full.sh`, ~13 min com a máquina quieta). Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes".
 
 ## Próximos 3 passos
 
-1. **Sessões em curso (coordenador encerrou em 04/12):** `fb` fecha 419 itens 2–3, 430 e 423 e devolve o staging no HEAD da `main`; `f8` encerrou (432, 434 e a preparação da 425 pousadas). Cada uma atualiza só a própria linha deste arquivo. Deploy no staging só com aviso entre as sessões.
+1. **Sessões em curso (coordenador encerrou em 04/12):** `fb` encerrou (419, 421, 430 `done`; 423 Fase A pousada; staging no HEAD); `f8` encerrou (432, 434 e a preparação da 425 pousadas). Cada uma atualiza só a própria linha deste arquivo. Deploy no staging só com aviso entre as sessões.
 2. **Até 24/12:** renovar os 4 rate cards de novo (runbook).
 3. **Follow-ups:** `playtest/pricing.py` com preço antigo da Groq (431 P3-3); `smoke_ab.py` não loga com Turnstile real; `account_deletion_recovery`/`s192.vercel` leem log com o token vencido; `red_green.py` não prova vermelho em spec só de `tests/`; mexeu em `tests/conftest.py` → esperar `audit-local` verde antes de `done` (432).
 
