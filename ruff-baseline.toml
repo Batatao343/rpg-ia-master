@@ -52,7 +52,7 @@
 "infrastructure/stripe_payments.py" = ["BLE001", "F401", "I001", "SIM105"]
 "infrastructure/wallet.py" = ["F401", "I001", "SIM102"]
 "inventory.py" = ["C420", "C901", "ERA001", "F401", "UP035"]
-"llm_setup.py" = ["BLE001", "C901", "F401", "I001", "SIM105"]
+"llm_setup.py" = ["BLE001", "C901", "F401", "SIM105"]
 "main.py" = ["BLE001", "E402", "SIM105"]
 "mock_llm.py" = ["BLE001"]
 "observability/auth_log.py" = ["BLE001"]

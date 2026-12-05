@@ -1,6 +1,6 @@
 # SPEC-429 — finops-stream-interrompido-estimativa-por-tokens
 
-> **Status:** `in-progress` (aprovada em 05/12, dono: seguir as recomendações do autor; D-1 a D-6 registradas na §8)
+> **Status:** `in-progress` (aprovada em 05/12, dono: seguir as recomendações do autor; D-1 a D-6 registradas na §8. Código pousado em 05/12 com revisão Opus `APPROVED_WITH_FOLLOWUPS` em 2 rodadas. Falta para `done`: calibração e corte real da §6.1–6.2, que gastam na chave Groq do dono; leitura da §6.3 no staging; e o I7 em Postgres)
 > **Criada:** 2026-11-23 · **Atualizada:** 2026-12-05
 > **Depende de:** SPEC-236, SPEC-237, SPEC-319, SPEC-248 (todas `done`)
 > **Desbloqueia:** staging sem corte diário (`503 daily_spend_cap`) causado por uma estimativa fixa de US$ 1
@@ -363,6 +363,13 @@ Calibra a margem contra uso real e confere o formato no staging. Custo esperado 
    `daily_spent_brl` do cron sem salto de R$ 5.
 
 ## Não rodou e por quê
+
+- **Suíte completa do pouso (05/12, `FULL_N=2`):** 12385 passed, 331 skipped, 1 xfailed e 2 falhas, as duas de
+  gate de arquivo e não de comportamento: `llm_setup.py×I001` órfão no baseline do ruff (a branch corrigiu o import
+  duplicado; `ruff_baseline.py --tighten`) e `llm_setup.py` 1861 → 1862 no orçamento de tamanho (a linha é o import
+  do módulo extraído; a folga de 1 linha contra a qual a branch foi escrita saiu num `--tighten` da SPEC-404;
+  exceção registrada com `size_budget.py --update`). Depois do ajuste rodaram só os dois gates e o escopo, não a
+  suíte inteira de novo.
 
 - As três medições da §1.2: exigem SQL no staging; o autor não tem acesso. Coordenador, antes de `approved`.
 - `test_legacy_stream_interrupted_row_round_trips` (`infra_local`): exige Postgres local, que esta máquina não instala
