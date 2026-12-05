@@ -159,3 +159,5 @@ medição em `docs/spec376/deriva.md`).
 5. Validar: `uv run python scripts/cards/lint.py` e `bash scripts/dev/pt.sh tests/test_conflito_autoria_cartas.py`.
 
 **Arte de criatura do pool (`bst_<id>`):** `scripts/import_bestiary_art.py` avisa no stdout quando o id não está no pool conhecido localmente (o pool real é dinâmico); `--strict` transforma o aviso em erro.
+
+**Rota de entrega (SPEC-404):** nova rota em `data/world/lore_quests.json` → `delivery_routes` só entra se passar nos 5 checks de `tests/test_delivery_routes.py`: (a) `item_id` é `type: material` (comum/incomum); (b) mercador da região de origem tem o item em `base_stock`; (c) `qty × value_gold × menor price_mult` ≤ maior recompensa; (d) viagem ≥ `DELIVERY_MIN_PERIODS` até `to`; (e) `to` existe no mapa. `lore_ref` (arquivo:linhas) tem de conter `lore_keyword`; máx. 3 rotas por origem; sem nome/segredo `hidden`.

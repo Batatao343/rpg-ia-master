@@ -1,6 +1,6 @@
 # SPEC-404 — Rotas de entrega ampliadas
 
-> **Status:** `approved` (11/11, dono: "crie mais rotas de entrega também, faça uma spec para isso"; decisões D-404-* pelo coordenador, com a delegação de 09/11)
+> **Status:** `in-progress` (aprovada 11/11, dono: "crie mais rotas de entrega também, faça uma spec para isso"; decisões D-404-* pelo coordenador, com a delegação de 09/11)
 > **Criada:** 2026-11-11 · **Atualizada:** 2026-11-11
 > **Depende de:** SPEC-313 (`done`, quests ancoradas em lore), SPEC-348 (`done`, rota de Vorr canônica)
 > **Desbloqueia:** quests de "entregar material" fora do Pântano e de Skallgard
@@ -61,7 +61,7 @@ Objetivo: chegar a **pelo menos 10 rotas**, com pelo menos uma saindo de cada um
   ```
 
 - **`data/artifacts.json`** (só se R5) e **`data/merchants.json`** (`base_stock` de mercador existente, sem mudar `price_mult`).
-- **`tests/test_spec404_delivery_routes.py`** (novo): R1, R2, R4 parametrizado por rota e R7.
+- **`tests/test_delivery_routes.py`** (novo): R1, R2, R4 parametrizado por rota e R7.
 - **`docs/guias/AUTORIA.md`:** uma linha sobre como criar rota (os 5 checks do R4).
 
 ## 4. Plano passo a passo
@@ -87,13 +87,13 @@ Revisor Sonnet confere R3 (lore coerente, sem nome secreto, patrono plausível) 
 
 ## 5. Critérios de aceite
 
-- [ ] R1: rota depois da 3ª aparece no menu (teste novo verde; falhava antes)
-- [ ] ≥ 10 rotas; 5 regiões de origem; ≥ 6 regiões de destino
-- [ ] Todas cumpríveis e lucrativas (R4 parametrizado verde)
-- [ ] `validate_content.py` 0 ERRO; nenhum material `raro` novo
-- [ ] Duas rotas atuais, constantes e recompensas intactas
+- [x] R1: rota depois da 3ª aparece no menu (teste novo verde; falhava antes)
+- [x] ≥ 10 rotas; 5 regiões de origem; ≥ 6 regiões de destino
+- [x] Todas cumpríveis e lucrativas (R4 parametrizado verde)
+- [x] `validate_content.py` 0 ERRO; nenhum material `raro` novo
+- [x] Duas rotas atuais, constantes e recompensas intactas
 - [ ] `uv run pytest` verde (suíte completa offline)
-- [ ] Saves antigos continuam carregando (R7)
+- [x] Saves antigos continuam carregando (R7)
 - [ ] Revisão Sonnet APPROVED
 
 ## 6. Smoke test com LLM real
@@ -114,3 +114,22 @@ Opcional (o conteúdo é determinístico; o LLM só narra). No staging com `RPG_
 ## 8. Follow-ups
 
 - **F1:** mercadores nas 7 regiões sem comércio, abrindo rotas de origem nelas.
+
+## 9. Registro de execução
+
+Teste vermelho antes da correção: `test_menu_offers_route_beyond_first_three` (`'cha_druidas_anel_lama'` ausente do menu com a rota na 4ª posição). Verde depois. Nenhum material novo (R5 não usado): as rotas usam os 7 materiais existentes; único ajuste de estoque: `minerio_ferro: 3` em `armeiro_vaelorn` (Pradaria não tinha material à venda). Revisão Sonnet (R3) e suíte completa pendentes (coordenador).
+
+Todos os trechos são de `lore_nova/locations.txt` (público).
+
+| Rota (origem → destino, material × qty) | Linha | Por quê |
+|---|---|---|
+| `nova_arcadia_corda_brekmar` (nova_arcadia → brekmar, corda × 3) | 462 | Brekmar: "tripulações precisam de suprimentos"; corda é suprimento de navio. |
+| `nova_arcadia_kit_medico_pradaria` (nova_arcadia → pr_vaelorn, kit médico × 2) | 405 | Perigo "moderno" da Pradaria (bandidos, disputas de vilas, nômades) gera feridos. |
+| `nova_arcadia_corda_montanhas` (nova_arcadia → montanhas_afiadas, corda × 4) | 360 | Travessia mata "quem não tem equipamento adequado". |
+| `brekmar_corda_costa_negra` (brekmar → costa_negra, corda × 5) | 336 | O Estaleiro de Durrak depende do osso do Cemitério; corda para as equipes de extração. |
+| `skallgard_ferro_anel_ferro` (skallgard → na_anel_ferro, minério de ferro × 4) | 61 | As Fundições Valerianas "nunca param" e produzem armas e estrutura. |
+| `skallgard_lingote_costa_negra` (skallgard → costa_negra, lingote de Vorr × 2) | 334 | Skallgard depende do óleo de leviatã dos Osshari; paga com aço. |
+| `pantano_erva_amarga_xylos` (pantano_melancolia → selva_xylos, erva amarga × 4) | 195 | Druidas do Ciclo Cinzento ainda não mapearam as plantas medicinais da selva. |
+| `pradaria_ferro_brekmar` (pradaria_ruinas → brekmar, minério de ferro × 3) | 462 | Brekmar oferece "reparos" de navio; precisa de metal. |
+
+Total 10 rotas; origens: nova_arcadia 3, skallgard 3, pantano 2, brekmar 1, pradaria 1; 6 regiões de destino (nova_arcadia, brekmar, pradaria_ruinas, montanhas_afiadas, costa_negra, selva_xylos).

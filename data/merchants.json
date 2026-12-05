@@ -103,7 +103,8 @@
     "base_stock": {
       "espada_gasta": 2,
       "maca_de_ferro": 1,
-      "escudo_amassado": 2
+      "escudo_amassado": 2,
+      "minerio_ferro": 3
     },
     "keeper": {
       "name": "Berengar Sol-Alto",

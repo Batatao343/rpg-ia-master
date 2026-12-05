@@ -46,6 +46,86 @@
       "patron_tags": ["mercador", "ferr", "minei", "sindicat"],
       "lore_ref": "lore_nova/items.txt:26-28",
       "lore_keyword": "Vorr"
+    },
+    {
+      "id": "nova_arcadia_corda_brekmar",
+      "origin_region": "nova_arcadia",
+      "to": "brekmar",
+      "item_id": "corda",
+      "qty": 3,
+      "patron_tags": ["mercador", "comerc", "lojist"],
+      "lore_ref": "lore_nova/locations.txt:462-462",
+      "lore_keyword": "suprimentos"
+    },
+    {
+      "id": "nova_arcadia_kit_medico_pradaria",
+      "origin_region": "nova_arcadia",
+      "to": "pr_vaelorn",
+      "item_id": "kit_medico",
+      "qty": 2,
+      "patron_tags": ["boticar", "medic", "curandeir", "mercador"],
+      "lore_ref": "lore_nova/locations.txt:405-405",
+      "lore_keyword": "bandidos"
+    },
+    {
+      "id": "nova_arcadia_corda_montanhas",
+      "origin_region": "nova_arcadia",
+      "to": "montanhas_afiadas",
+      "item_id": "corda",
+      "qty": 4,
+      "patron_tags": ["mercador", "comerc", "guia", "viajante"],
+      "lore_ref": "lore_nova/locations.txt:360-360",
+      "lore_keyword": "equipamento"
+    },
+    {
+      "id": "brekmar_corda_costa_negra",
+      "origin_region": "brekmar",
+      "to": "costa_negra",
+      "item_id": "corda",
+      "qty": 5,
+      "patron_tags": ["mercador", "comerc", "estaleir", "marinh", "capit"],
+      "lore_ref": "lore_nova/locations.txt:336-336",
+      "lore_keyword": "Durrak"
+    },
+    {
+      "id": "skallgard_ferro_anel_ferro",
+      "origin_region": "skallgard",
+      "to": "na_anel_ferro",
+      "item_id": "minerio_ferro",
+      "qty": 4,
+      "patron_tags": ["mercador", "ferr", "minei", "sindicat"],
+      "lore_ref": "lore_nova/locations.txt:61-61",
+      "lore_keyword": "Fundições"
+    },
+    {
+      "id": "skallgard_lingote_costa_negra",
+      "origin_region": "skallgard",
+      "to": "costa_negra",
+      "item_id": "lingote_aco_vorr",
+      "qty": 2,
+      "patron_tags": ["mercador", "ferr", "tecnolog", "artesa"],
+      "lore_ref": "lore_nova/locations.txt:334-334",
+      "lore_keyword": "Skallgard"
+    },
+    {
+      "id": "pantano_erva_amarga_xylos",
+      "origin_region": "pantano_melancolia",
+      "to": "selva_xylos",
+      "item_id": "erva_amarga",
+      "qty": 4,
+      "patron_tags": ["druida", "erv", "curandeir", "druidas_ciclo_cinzento"],
+      "lore_ref": "lore_nova/locations.txt:195-195",
+      "lore_keyword": "Druidas"
+    },
+    {
+      "id": "pradaria_ferro_brekmar",
+      "origin_region": "pradaria_ruinas",
+      "to": "brekmar",
+      "item_id": "minerio_ferro",
+      "qty": 3,
+      "patron_tags": ["mercador", "armeir", "comerc", "nomad"],
+      "lore_ref": "lore_nova/locations.txt:462-462",
+      "lore_keyword": "reparos"
     }
   ]
 }
