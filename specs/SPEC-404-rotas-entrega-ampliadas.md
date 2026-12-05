@@ -1,7 +1,7 @@
 # SPEC-404 — Rotas de entrega ampliadas
 
-> **Status:** `in-progress` (aprovada 11/11, dono: "crie mais rotas de entrega também, faça uma spec para isso"; decisões D-404-* pelo coordenador, com a delegação de 09/11)
-> **Criada:** 2026-11-11 · **Atualizada:** 2026-11-11
+> **Status:** `done` (05/12: 10 rotas, menu sem corte prematuro; revisão do coordenador `APPROVED_WITH_FOLLOWUPS` na rodada 2, `handoffs/SPEC-404-terra-review.md`; suíte completa verde no pouso · aprovada 11/11, dono: "crie mais rotas de entrega também, faça uma spec para isso"; decisões D-404-* pelo coordenador, com a delegação de 09/11)
+> **Criada:** 2026-11-11 · **Atualizada:** 2026-12-05
 > **Depende de:** SPEC-313 (`done`, quests ancoradas em lore), SPEC-348 (`done`, rota de Vorr canônica)
 > **Desbloqueia:** quests de "entregar material" fora do Pântano e de Skallgard
 > **Risco:** `médio` (conteúdo de economia: materiais, estoque de mercador e uma correção pequena no menu de quests). Revisão: revisor Sonnet, como manda o AGENTS.md § Qualidade.
@@ -92,9 +92,9 @@ Revisor Sonnet confere R3 (lore coerente, sem nome secreto, patrono plausível) 
 - [x] Todas cumpríveis e lucrativas (R4 parametrizado verde)
 - [x] `validate_content.py` 0 ERRO; nenhum material `raro` novo
 - [x] Duas rotas atuais, constantes e recompensas intactas
-- [ ] `uv run pytest` verde (suíte completa offline)
+- [x] `uv run pytest` verde (suíte completa offline)
 - [x] Saves antigos continuam carregando (R7)
-- [ ] Revisão Sonnet APPROVED
+- [x] Revisão APPROVED (feita pelo coordenador, modelo acima do Sonnet pedido; `APPROVED_WITH_FOLLOWUPS` na rodada 2)
 
 ## 6. Smoke test com LLM real
 
@@ -114,6 +114,8 @@ Opcional (o conteúdo é determinístico; o LLM só narra). No staging com `RPG_
 ## 8. Follow-ups
 
 - **F1:** mercadores nas 7 regiões sem comércio, abrindo rotas de origem nelas.
+- **F2 (dono):** a rota antiga `minerio_skallgard_brekmar` dá prejuízo pela recompensa real (3 lingotes custam 33, a banda paga 25). Com `qty: 2` o custo cai para 22. Não mudou aqui por causa do R6.
+- **F3:** âncora fraca de `pradaria_ferro_anel_ferro` (linha 67); trocar se a lore ganhar trecho melhor sobre metal da Pradaria.
 
 ## 9. Registro de execução
 

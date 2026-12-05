@@ -51,3 +51,33 @@ Branch `spec-404`, 2 commits (`cd926240`, `1561e3f8`), 7 arquivos. Conferidos R1
   de loja contra as `patron_tags`.
 - Leitura das linhas 61, 195, 334, 336, 360, 405 e 462 de `lore_nova/locations.txt`.
 - Sem pytest: os testes do escopo foram rodados pelo executor (27 passed em `tests/test_delivery_routes.py`).
+
+---
+
+# Rodada 2
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
+> **Revisor:** coordenador (Claude Fable 5.2, inline, independente do executor Sonnet) · **Data:** 2026-12-05 · **Commit revisado:** `37d2f5ac`
+
+| ID | Estado | Como ficou |
+|---|---|---|
+| P1-1 | corrigido | O teste (c) usa `lq.reward_for` com o menor período válido da origem e exige `cost < gold`. As 8 rotas novas: custo de 3,6 a 22,0 contra recompensa real de 15 ou 25. As duas antigas ficam no critério antigo, com comentário (R6). |
+| P1-2 | corrigido | `nova_arcadia_corda_montanhas` com `qty: 3` (estoque 3); o teste (b) exige `qty` ≤ maior `base_stock`. |
+| P2-1 | corrigido | Saíram `nova_arcadia_corda_brekmar` e `pradaria_ferro_brekmar`; entraram `nova_arcadia_erva_amarga_brekmar` e `pradaria_ferro_anel_ferro`. Teste novo: o destino não vende o item. Teste novo: cada rota nova com `lore_ref` próprio. |
+| P2-2 | corrigido | `pantano_erva_amarga_xylos` passou a ir às Cidades nas Copas, ancorada na linha 201 (os Hospedeiros comerciam nas bordas). A tabela da spec diz que a troca erva × resina é julgamento de autoria. |
+| P2-3 | corrigido | Tag `atravess`. |
+| P3-1 | corrigido | `free: Callable[[str, dict], bool]`. |
+
+Follow-ups (não bloqueiam):
+- **F2** (rodada 1): a rota antiga `minerio_skallgard_brekmar` segue com prejuízo (33 × 25). Decisão do dono.
+- **F3:** `pradaria_ferro_anel_ferro` usa a linha 67, que fala do Anel de Ferro como máquina das fundições e
+  não diz que falta metal. A âncora é fraca; a linha 61, mais forte, já é da rota de Skallgard.
+
+## Evidência verificada
+
+- Script de conferência do coordenador sobre `37d2f5ac`: 10 rotas, 5 origens, 6 regiões de destino, nenhum
+  `lore_ref` repetido; para as 8 novas, `custo < recompensa real` em toda origem válida, `qty` ≤ estoque e
+  destino sem vendedor do item.
+- `bash scripts/dev/pt.sh tests/test_delivery_routes.py tests/test_spec313_*.py tests/test_spec348_canon.py tests/test_size_budget.py` → 183 passed.
+- `scripts/validate_content.py` → 0 ERRO (29 avisos antigos do bestiário); `ruff check` e `ruff format --check` limpos.
+- Leitura das linhas 67 e 201 de `lore_nova/locations.txt` e do diff `1561e3f8..37d2f5ac`.
