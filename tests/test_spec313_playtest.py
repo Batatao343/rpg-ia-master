@@ -30,9 +30,6 @@ def test_mode_off_downgrades_and_hides_menu(monkeypatch):
 def test_requires_world_quests_on(monkeypatch):
     setup_env(monkeypatch)
     assert lq.mode() == "on"
-    monkeypatch.setenv("RPG_WORLD_QUESTS", "off")
-    assert lq.mode() == "off"
-    monkeypatch.setenv("RPG_WORLD_QUESTS", "on")
     monkeypatch.setenv("RPG_WORLD_ENGINE", "off")
     assert lq.mode() == "off"
 

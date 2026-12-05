@@ -19,13 +19,12 @@ PRESET = (ROOT / "scripts" / "staging" / "staging_flags.json").read_text(encodin
 
 
 def _fora_do_registro(name: str, *, removida_do_vercel: bool) -> None:
+    # O gate do registro le todo .py versionado: o nome citado no script de smoke
+    # (spec384_world_smoke.py) ou em REMOVED_NAMES exige entrada `dev`, nunca `release`.
     entry = REGISTRY.get(name)
-    if removida_do_vercel:
-        assert entry is not None and entry["kind"] == "dev"
-        assert name in ve.REMOVED_NAMES
-    else:
-        assert entry is None
-        assert name not in ve.REMOVED_NAMES
+    assert entry is None or entry["kind"] == "dev"
+    assert (name in ve.REMOVED_NAMES) == removida_do_vercel
+    assert not removida_do_vercel or entry is not None
     assert name not in ve.OPTIONAL_FLAGS and name not in ve.WORLD_FLAGS
     assert name not in ve.WORLD_FLAG_VALUES
     assert f'"{name}"' not in PRESET
@@ -33,8 +32,7 @@ def _fora_do_registro(name: str, *, removida_do_vercel: bool) -> None:
 
 
 def _mundo_on(monkeypatch) -> None:
-    for var in ("RPG_WORLD_ENGINE", "RPG_WORLD_QUESTS"):
-        monkeypatch.setenv(var, "on")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
 
 
 @pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
@@ -50,3 +48,18 @@ def test_flag_lore_quests_ignora_env(monkeypatch, valor):
 
 def test_flag_lore_quests_fora_do_registro():
     _fora_do_registro("RPG_LORE_QUESTS", removida_do_vercel=True)
+
+
+@pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
+def test_flag_world_quests_ignora_env(monkeypatch, valor):
+    from services import lore_quests, world_quests
+
+    _mundo_on(monkeypatch)
+    monkeypatch.setenv("RPG_WORLD_QUESTS", valor)
+    assert world_quests.mode() == "on" and lore_quests.mode() == "on"
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "shadow")  # o motor continua mandando
+    assert world_quests.mode() == "off" and lore_quests.mode() == "off"
+
+
+def test_flag_world_quests_fora_do_registro():
+    _fora_do_registro("RPG_WORLD_QUESTS", removida_do_vercel=False)

@@ -13,7 +13,7 @@ Principios (R4/R5/R18):
 - o motor segue o que ja tinha decidido (escalada, ocupacao, destino do NPC): a falha so
   muda o status da quest e usa texto neutro, sem revelar o desfecho.
 
-Modos `RPG_WORLD_QUESTS=off|shadow|on` (so `on` com `RPG_WORLD_ENGINE=on`).
+Sempre `on` com `RPG_WORLD_ENGINE=on`, senao `off` (flag RPG_WORLD_QUESTS aposentada, SPEC-384).
 """
 
 from __future__ import annotations
@@ -25,10 +25,7 @@ from typing import Any
 
 from services import world_director as wd
 from services import world_pressures as wp
-from services.env import env_choice
 
-MODES = ("off", "shadow", "on")
-DEFAULT_MODE = "on"
 MAX_WORLD_QUESTS_ACTIVE = 3
 PERIODS_PER_DAY = 5  # len(world_utils.PERIODS)
 
@@ -68,11 +65,10 @@ def combat_counts(kind: str) -> bool:
 
 
 def mode() -> str:
-    """`RPG_WORLD_QUESTS`; so vale `on`/`shadow` com o motor de mundo em `on` (R26)."""
-    m = env_choice("RPG_WORLD_QUESTS", MODES, DEFAULT_MODE)
+    """`on` so com o motor de mundo em `on` (R26); senao `off` (SPEC-384: sem env propria)."""
     from services import world_engine
 
-    return m if world_engine.mode() == "on" else "off"
+    return "on" if world_engine.mode() == "on" else "off"
 
 
 def _log(action: str, **fields: Any) -> None:
@@ -740,8 +736,7 @@ def _lore_fields(seed: QuestSeed) -> dict:
 
 def _offer(state: dict, day: int, perceived: list[dict] | None) -> tuple[list[dict], list[dict]]:
     quests = [dict(q) for q in (state.get("quests") or [])]
-    m = mode()
-    if m == "off":
+    if mode() == "off":
         return quests, []
     existing = {q.get("world_source_id") for q in quests if q.get("world_kind")}
     ids = {q.get("id") for q in quests}
@@ -783,9 +778,6 @@ def _offer(state: dict, day: int, perceived: list[dict] | None) -> tuple[list[di
             continue
         quest = _build_quest(state, seed, channel, event_id, origin, day)
         left = int(seed.deadline_day) - int(day)
-        if m == "shadow":
-            _log("shadow_offer", kind=seed.kind, channel=channel, days_left_bucket=_bucket(left))
-            continue
         quests.append(quest)
         created.append(quest)
         if seed.kind not in lq.LORE_KINDS:
@@ -1005,8 +997,7 @@ def sync_deadlines(
     """R16/R19. `(quests, propostas engine)`: `quest_failed` no prazo (fonte ainda ativa) ou
     `expired` (fonte acabou sozinha). Chamada so quando o dia vira, depois de `advance_days`."""
     quests = [dict(q) for q in (state.get("quests") or [])]
-    m = mode()
-    if m == "off":
+    if mode() == "off":
         return quests, []
     out: list[dict] = []
     events: list[dict] = []
@@ -1031,15 +1022,8 @@ def sync_deadlines(
             elif src == "active":
                 out.append(q)  # ainda so anunciada: o prazo real vem quando abrir
                 continue
-        if q["world_kind"] == "escoltar" and src == "ok_end" and m != "shadow":
+        if q["world_kind"] == "escoltar" and src == "ok_end":
             out.append(_expire(q, turn, tick_day, quest_log))  # escoltado morreu: sem espera
-            continue
-        if m == "shadow":
-            if src == "ok_end" and _perceived_end(q, perceived):
-                _log("shadow_fail", kind=q["world_kind"], reason="superada")
-            elif tick_day >= deadline and src != "ok_end":
-                _log("shadow_fail", kind=q["world_kind"], reason="prazo")
-            out.append(q)
             continue
         if src == "ok_end" and _perceived_end(q, perceived):
             out.append(_expire(q, turn, tick_day, quest_log))

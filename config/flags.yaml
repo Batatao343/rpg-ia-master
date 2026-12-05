@@ -1203,11 +1203,10 @@ RPG_WORLD_ENGINE:
   expires: 2027-01-25
   note: "motor de mundo vivo"
 RPG_WORLD_QUESTS:
-  kind: release
-  default: "on"
+  kind: dev
+  default: null
   spec: SPEC-305
-  expires: 2027-01-25
-  note: "quests de mundo"
+  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_WT_PUSH:
   kind: dev
   default: null

@@ -80,7 +80,6 @@ OPTIONAL_FLAGS = (
     "RPG_SHARED_POOL",
     "RPG_LAW",
     "RPG_COMPANION_SOUL",
-    "RPG_WORLD_QUESTS",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
     "RPG_RUMORS",
@@ -156,7 +155,6 @@ SHARED_POOL_MODES = ("off", "shadow", "on")
 WORLD_FLAGS = (
     "RPG_LAW",
     "RPG_COMPANION_SOUL",
-    "RPG_WORLD_QUESTS",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
     "RPG_RUMORS",
