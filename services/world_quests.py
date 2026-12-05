@@ -13,7 +13,7 @@ Principios (R4/R5/R18):
 - o motor segue o que ja tinha decidido (escalada, ocupacao, destino do NPC): a falha so
   muda o status da quest e usa texto neutro, sem revelar o desfecho.
 
-Sempre `on` com `RPG_WORLD_ENGINE=on`, senao `off` (flag RPG_WORLD_QUESTS aposentada, SPEC-384).
+Sempre `on` quando `world_engine.mode()` e `on`, senao `off` (flag aposentada, SPEC-384).
 """
 
 from __future__ import annotations

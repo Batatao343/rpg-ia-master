@@ -331,6 +331,10 @@ def test_npc_dialogue_marks_memory_as_canonical_only(monkeypatch):
     assert [w["npc_id"] for w in result["pending_npc_memory"]] == ["npc_grum"]
     assert result["rag_persistence_error"] is None
     assert result["memory_facts"] == []
+    pending = result["pending_npc_memory"][0]
+    assert pending["operation"] == "add_npc_memory"
+    assert "Turno 3" in pending["facts"][0]
+    assert "memory_update" not in pending["facts"][0]
 
 
 def test_npc_dialogue_varia_abertura_sem_ocultar_repeticao(monkeypatch):

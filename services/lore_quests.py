@@ -7,7 +7,7 @@ uma lista fechada (`<GANCHOS_POSSIVEIS>`) e, no maximo, redige titulo/descricao 
 Este modulo NAO monta dict de quest (SPEC-305 R7: so `services/world_quests.py` faz isso);
 ele devolve `QuestSeed`. Tudo e Python puro e deterministico (sem `random`).
 
-Sempre `on` quando `RPG_WORLD_QUESTS` esta efetivamente `on`, senao `off` (flag aposentada, SPEC-384).
+Sempre `on` quando `world_quests.mode()` e `on`, senao `off` (flag aposentada, SPEC-384).
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ _TIME_OR_MONEY = re.compile(
 
 
 def mode() -> str:
-    """`on` so com `RPG_WORLD_QUESTS` efetivamente `on` (R32); senao `off` (SPEC-384: sem env)."""
+    """`on` so com `world_quests.mode()` `on` (R32); senao `off` (SPEC-384: sem env)."""
     from services import world_quests
 
     return "on" if world_quests.mode() == "on" else "off"

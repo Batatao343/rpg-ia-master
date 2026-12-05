@@ -27,6 +27,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 _CALENDAR_MODE = None  # `world_calendar.mode` original (segue o motor), guardado na 1a troca
 
 
+def _rumors_off(off: bool) -> None:
+    """SPEC-384: `RPG_RUMORS` foi aposentada; a trajetoria "sem rumores" do S6 troca
+    `rumors.mode` por `off` e restaura o original ao fim."""
+    from services import rumors
+
+    if not hasattr(_rumors_off, "orig"):
+        _rumors_off.orig = rumors.mode  # type: ignore[attr-defined]
+    rumors.mode = (lambda: "off") if off else _rumors_off.orig  # type: ignore[attr-defined]
+
+
 def _set_calendar(value: str) -> None:
     """SPEC-384: `RPG_CALENDAR` foi aposentada (o calendario segue o motor); para comparar
     `--calendar on|off` o simulador troca `world_calendar.mode` e `on` restaura o original."""
@@ -313,6 +323,15 @@ def run_s312(seed: int, days: int, route) -> dict:
 def evaluate_s312(seeds: int = 60, days: int = 120) -> dict:
     """SPEC-312 S1-S6 (S7 informativo) para os dois perfis de heroi."""
     out: dict = {}
+    base_bytes: dict[str, dict[int, int]] = {}
+    _rumors_off(True)  # baseline POR PERFIL e POR SEED (mesma trajetoria sem rumores)
+    try:
+        for name, route in PROFILES_S312.items():
+            base_bytes[name] = {
+                seed: run_s312(seed, days, route)["max_sim_bytes"] for seed in range(1, seeds + 1)
+            }
+    finally:
+        _rumors_off(False)
     for name, route in PROFILES_S312.items():
         runs = [run_s312(seed, days, route) for seed in range(1, seeds + 1)]
         born = sum(r["born"] for r in runs)
@@ -331,8 +350,9 @@ def evaluate_s312(seeds: int = 60, days: int = 120) -> dict:
             "S3_false_fraction_perceived": round(false / max(1, len(seen)), 3),
             "S4_lore_seed_perceived_twice": lore_dupes,
             "S5_news_violations": sum(r["news_over_cap"] + r["news_expired"] for r in runs),
-            # SPEC-384: sem a flag RPG_RUMORS nao ha baseline "sem rumores"; mede o teto absoluto.
-            "S6_max_sim_bytes": max(r["max_sim_bytes"] for r in runs),
+            "S6_sim_bytes_growth": max(
+                r["max_sim_bytes"] - base_bytes[name][i] for i, r in enumerate(runs, 1)
+            ),
             "perceived_total": len(seen),
             "over_daily_cap": sum(1 for r in runs for v in r["perceived_by_day"].values() if v > 1),
         }

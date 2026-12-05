@@ -12,7 +12,7 @@ O calendario roda como hook `pre` do tick diario da SPEC-302 (`calendar_day_hook
 `world["season"]`/`world["date"]`, devolve os deslocamentos de baseline de pressao do dia,
 abre/cancela/encerra festas por eventos `location_state_changed` (`source="engine"`,
 `cause="calendario"`) e gera digest. A estacao MODULA sistemas existentes (clima, viagem,
-encontros, pressao); nao cria mecanica paralela. O modo e o do motor de mundo (ver `mode`; flag RPG_CALENDAR aposentada, SPEC-384).
+encontros, pressao); nao cria mecanica paralela. O modo e o de `world_engine.mode()` (ver `mode`; flag aposentada, SPEC-384).
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ CROSSING_NOTE = "O passo está fechado pela neve; a travessia leva o dia inteiro
 def mode() -> str:
     """R25: repassa o modo do motor (`off`/`shadow`/`on`); sem env propria (SPEC-384).
 
-    Em `shadow` o hook grava `world_sim.calendar_shadow` e nada visivel muda."""
+    Em `shadow` o hook grava `world_sim_shadow.calendar_shadow` e nada visivel muda."""
     from services import world_engine
 
     return world_engine.mode()
