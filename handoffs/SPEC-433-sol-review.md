@@ -156,3 +156,133 @@ Não verificado: `tests/test_speech_finance_local.py` (Postgres ausente), compor
 `languages[]`, R0 (b)–(d) no staging.
 
 > **Veredito:** CHANGES_REQUIRED
+
+---
+
+# Rodada 2
+
+> **Revisor:** Opus 5.5 / Sol · **Data:** 2026-12-05 · **Commit revisado:** `c509007e` (`git diff 644ede15..c509007e`)
+
+## Escopo (rodada 2)
+
+Resposta do executor aos achados da rodada 1: `scripts/speech/measure_stt_model.py`, `services/speech_to_text.py`
+(só `_form_fields`), `docs/operacao/RUNBOOK_DEBUG.md`, `docs/spec433/README.md`, `tests/test_stt_model_measure.py`,
+`tests/test_speech_to_text.py`.
+
+## Estado dos achados da rodada 1
+
+| ID | Estado | Verificação |
+|---|---|---|
+| P1-1 | **Parcial** | `_Report.save` roda depois de cada chamada paga (`:225`), e de novo no `except BaseException` de `_paid_round`. `corpus_sha256` é calculado antes de gastar. Mas a chamada em voo só entra no disco se o `except BaseException` rodar: `rep.inflight = bound` (`:214`) não é gravado **antes** do despacho, e a rodada seguinte não lê `spent_upper_bound_usd`. Ver P1-3. |
+| P1-2 | **Parcial** | O lock `O_EXCL` (relatório e `--out-dir`) é liberado em toda saída, `KeyboardInterrupt` incluso: o teste `test_interrupcao_na_2a_chamada_preserva_a_1a` mostra que não sobra `.lock`. Um lock órfão faz o script recusar com aviso, sem chamada (`test_lock_ocupado_recusa_sem_nenhuma_chamada`). A rodada anterior é arquivada e o gasto anterior soma no teto. Ainda dá para furar o teto acumulado por quatro caminhos. Ver P1-3 e P1-4. |
+| P2-1 | Resolvido | `_manifest_rows` valida tipos e `id` (regex, sem `..`). `build_plan` roda `prepare_audio` em todo clipe antes de gastar. Há testes. |
+| P2-2 | Resolvido | `MODELS = (groq, CANDIDATE, BASELINE)`. Há teste. |
+| P3-1 | Resolvido | Groq turbo, `whisper-large-v3` e mini mandam corpo multipart **idêntico byte a byte** ao da `main` (`form2.py`). |
+| P3-2 | Resolvido | `RUNBOOK_DEBUG.md:167`. |
+| P3-3 | Resolvido | O valor `pt` é conferido. O caso "Groq sem card + switch desligado → `[]`" tem teste (vermelho na `main`). |
+| P3-4 | Resolvido | `--corpus` dentro do repo é recusado. Há teste. |
+
+### Pontos do coordenador
+
+- **(a) Tentei quebrar o teto acumulado. Quebrou em 4 casos.** Usei um provider fake que "cobra" US$ 0,0045 a cada
+  chamada, sem rede (`scratchpad/break_cap.py`), com `--max-usd 0.009`:
+
+  | Cenário | Cobrado | Resultado |
+  |---|---|---|
+  | Rodada 1 interrompida (`KeyboardInterrupt`) com chamada em voo, depois rodada 2 | 0,0135 | **FURA**: a rodada 2 lê só `spent_usd` (`:298`), não `spent_upper_bound_usd` |
+  | Processo morto à força no meio da chamada (sem `except`), depois rodada 2 | 0,0135 | **FURA**: o voo nunca foi gravado (`:214` só põe na memória) |
+  | Morto entre o `.tmp` e o `os.replace` (o `.tmp` tem o total novo), depois rodada 2 | 0,0135 | **FURA**: `_previous_spend` não lê o `.tmp`, e `_archive_orphans` o vira `.orphan.json`, que `:295` exclui para sempre |
+  | `medicao.json` apagado à mão entre rodadas | 0,0180 | **FURA**: os arquivos só guardam rodadas mais antigas, e o script recomeça do total delas |
+  | Arquivo arquivado corrompido (JSON inválido) | 0 | ok: recusa (`SystemExit`) |
+  | Arquivo arquivado com JSON que é lista (`[1]`) | 0 | recusa por `TypeError` não tratado (traceback, sem gasto). P3-5 |
+  | Duas rodadas normais seguidas | — | ok (`test_gasto_anterior_conta_no_teto`) |
+
+  Nos três primeiros casos o excesso é de uma chamada por incidente, até US$ 0,03 (o teto do mini). No quarto,
+  o excesso chega a mais um teto inteiro. Os quatro violam a regra "em nenhum caso o total passa de US$ 1,00".
+- **(b) Lock: ok** (ver P1-2 acima).
+- **(c) Nomes privados de `scripts/art/measure_image_model.py`: aceitável por ora.** Um rename quebra o import de
+  `scripts.speech.measure_stt_model`, e `tests/test_stt_model_measure.py` falha já na coleta, então não passa
+  em silêncio. O acoplamento vai ao contrário do nome (o script de voz importa `infrastructure.ports` e
+  `services.image_pricing` só para ter o lock). Follow-up P3-6.
+- **(d) Inércia: ok.** Na rodada 2, `services/speech_to_text.py` só mudou a ordem dentro de `_form_fields` (+3/−5).
+  O oráculo `main` × branch continua com **3.584 casos e 0 diferenças**.
+- **(e) Sem `--confirm-spend`: ok.** `main` retorna antes de `_locked` e de `_build_provider`. A validação nova do
+  corpus (`prepare_audio`) é offline. `test_sem_confirm_spend_nenhuma_chamada` continua verde.
+
+## Achados (rodada 2)
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-3 | P1 | `scripts/speech/measure_stt_model.py:214`, `:290-301`, `:311` | O teto acumulado fura com chamada em voo: interrupção, processo morto, ou `.tmp` órfão. A rodada seguinte soma só `spent_usd`, e o voo ou o `.tmp` ficam de fora. | (1) **Write-ahead:** depois de `rep.inflight = bound`, chamar `rep.save()` **antes** de `_one_call`, para que o disco sempre tenha `spent_upper_bound_usd` com o voo. (2) Em `_previous_spend`, usar `max(spent_upper_bound_usd, spent_usd)` de cada relatório e ler também os `*.tmp` e os `*.orphan.json`. Arquivo ilegível, ou de tipo errado, recusa a rodada. (3) Pegar `TypeError` junto (P3-5). Testes: os 3 cenários da tabela acima (o "processo morto" se simula com um relatório gravado pelo write-ahead e sem o save final), cada um afirmando que a rodada 2 para em `budget` sem chamar o fake. |
+| P1-4 | P1 | `scripts/speech/measure_stt_model.py:290-301` | Com `medicao.json` apagado à mão (ou perdido num `git checkout`), o total volta ao dos arquivos antigos, ou a zero, e o script gasta de novo. | Manter um segundo registro do total acumulado fora do repo, num caminho fixo que não depende de `--out-dir` (ex.: `Path.home() / ".rpg-ia" / "spec433_stt_spend.json"`), gravado em write-ahead junto do relatório. O total é o maior dos dois. Se um existe e o outro não, ou se divergem, recusar a rodada com mensagem dizendo qual arquivo falta. Teste: rodada 1, apagar `medicao.json`, rodada 2 recusa sem chamar o fake (e o inverso com o registro externo). Apagar os dois de propósito fica fora do que o script consegue detectar: registrar isso no README. |
+| P3-5 | P3 | `scripts/speech/measure_stt_model.py:300` | JSON arquivado que não é objeto gera `TypeError` com traceback. A rodada é recusada sem gasto, mas sem a mensagem de recusa. | Incluir `TypeError` no `except`. |
+| P3-6 | P3 | `scripts/speech/measure_stt_model.py:25-33` | O script importa cinco nomes privados do script de imagem. | Follow-up: mover `_locked`/`_archive_*`/`_atomic_write_json`/`_utc_stamp` para um módulo público comum (ex.: `scripts/paid_round.py`), numa spec própria ou na próxima que tocar os dois scripts. Não bloqueia. |
+
+## Evidência verificada
+
+Rodada 2: `bash scripts/dev/red_green.sh 433` em `c509007e`. As 22 linhas `tests/test_stt_model_measure.py::* | vermelho (import) | verde | OK` foram omitidas aqui (o módulo não existe na `main`); as demais vão abaixo.
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_pricing_card_files.py::test_no_speech_card_lists_the_retired_model_after_shutdown | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_pricing_card_files.py::test_per_minute_max_cost_matches_sixty_seconds | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_pricing_card_files.py::test_retired_stt_rule_flags_a_late_card | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_adapter_repassa_duracao_a_modelo_cobrado_por_tempo | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_candidato_sem_card_nao_recebe_ticket | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_default_openai_stt_model_e_coerente_e_precificado | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_gpt_transcribe_manda_languages_e_nao_language | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_gpt_transcribe_manda_o_valor_pt_em_languages | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_groq_custo_igual_com_per_minute | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_groq_sem_card_e_openai_com_switch_desligado_nao_deixa_candidato | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_modelo_tokens_continua_sem_duracao | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_modelos_antigos_seguem_com_language | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_multipart_antigo_mantem_a_ordem_dos_campos | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_per_minute_arredonda_ao_incremento_e_respeita_o_minimo | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_cobra_pela_duracao_local | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_ignora_seconds_e_tokens_do_provider | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_sem_duracao_fica_estimado | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_so_candidato_sem_card_da_503_speech_unavailable | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_time_billed_segue_o_modo_do_card | vermelho | verde | OK |
+| tests/test_stt_model_measure.py::test_chave_ausente_recusa_sem_chamar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_clipe_invalido_nao_faz_nenhuma_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_elegibilidade_segue_o_r11 | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_falha_ao_gravar_transcript_nao_perde_a_chamada_paga | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_falha_do_provider_grava_json_parcial_sem_vazar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_gasto_anterior_conta_no_teto | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_interrupcao_na_2a_chamada_preserva_a_1a | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_json_sem_transcript_nem_audio | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_lock_ocupado_recusa_sem_nenhuma_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_manifest_com_tipo_errado_recusa_antes_de_gastar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_modelo_sem_card_para_antes_da_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_names_hit_ignora_acento_e_caixa | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_ordem_dos_modelos_e_groq_candidato_mini | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_para_antes_de_passar_do_teto | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_para_na_primeira_chamada_openai_sem_rate_card | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_recusa_corpus_dentro_do_repo | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_recusa_out_dir_dentro_do_repo | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_segunda_rodada_falhando_preserva_a_primeira | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_sem_confirm_spend_nenhuma_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_teto_acima_de_um_dolar_recusado | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_tres_rodadas_nao_contam_o_gasto_em_dobro | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_wer_conta_palavras | vermelho (import) | verde | OK |
+
+red_green: 32/41 OK
+
+Os 9 verde/verde também são oráculos de invariante: os 8 da rodada 1 e mais
+`test_multipart_antigo_mantem_a_ordem_dos_campos`, que trava o corpo da `main` por desenho.
+
+## Comandos rodados (rodada 2)
+
+```text
+git diff 644ede15..c509007e --stat → 6 arquivos, +321/−60
+bash scripts/dev/red_green.sh 433 → 32/41 OK (9 verde/verde = oráculos de invariante)
+bash scripts/dev/py.sh scratchpad/inertia.py → 3584 casos main×branch, 0 diferenças
+bash scripts/dev/py.sh scratchpad/form2.py → Groq turbo, whisper-large-v3 e mini: corpo multipart idêntico ao da main
+bash scripts/dev/py.sh scratchpad/break_cap.py → 4 de 6 cenários furam o teto acumulado (interrupção, kill, .tmp órfão, relatório apagado)
+bash scripts/dev/pt.sh (os 9 arquivos da spec + tests/test_image_model_measure.py) -n 2 → 312 passed
+ruff check (arquivos tocados) → All checks passed
+```
+
+O que falta para aprovar: P1-3 e P1-4, com os testes indicados. O resto da Etapa 0 está aprovado.
+
+> **Veredito:** CHANGES_REQUIRED
