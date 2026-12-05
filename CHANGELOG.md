@@ -57,6 +57,25 @@ recomendação dos autores.
   por conta, 1º trecho do prólogo p50 1,50 s, `POST /game/new` p50 17,7 s (14,5 a 18,5 s), que fica como baseline da
   B2. Evidência em `docs/auditorias/latencia-staging-2026-12-05/`. Observação: o `vercel_smoke` falhou 2 vezes na 1ª
   requisição (tentativa única, erro de transporte) quando rodou logo depois do `post_deploy_smoke`, e passou sozinho.
+- **423, Etapa B2 pousada** (`7c14ccff`): `POST /game/new/stream`, a abertura ao vivo, com `RPG_OPENING_STREAM`
+  `off` por padrão. No cliente o `action_id` da criação fica o mesmo enquanto dono e corpo forem os mesmos, e o laço
+  de replay espera em 409 e em 429. Revisão Opus em 3 rodadas: a 1ª reprovou por um P1 (o laço de replay esbarrava no
+  limite de 6 chamadas `llm_aux` por minuto e podia terminar em 2ª partida); a 2ª por um P2 criado por um pedido do
+  coordenador além do achado (o `action_id` estável sem dono prendia a conta seguinte em 409); a 3ª aprovou com
+  follow-ups. Suíte: 12494 passed. e2e completo: 542 passed, 21 skipped.
+- **`validate` vermelho depois da B2, consertado em `1b754de1`:** `test_opening_stream_closed_after_accepted_fails_the_claim`
+  falhava no Linux do CI porque o `finally` do gerador só roda quando o Python o finaliza, e lá isso vinha depois da
+  asserção. Defeito do teste, não do produto: o teste agora guarda o gerador e chama `.close()`; as esperas de evento
+  foram de 5 s para 20 s. `validate`, `audit-local` e `eval-gates` verdes no sha.
+- **423, Fase B medida no staging e mantida em `shadow`** (deploy `1b754de1`, 22 aberturas reais): `shadow` com
+  `would_replace` 0 de 6; `on` com 1 save em todas, 0 partida duplicada, 0 save parcial, 0 `token_replace`, `state` p50
+  15,76 s (limite 19,5 s); no navegador o texto cresce no chat em 1440 e 390; 6 desconexões forçadas e 2 aberturas com
+  fallback de candidato induzido sem texto duplicado. **Um critério não bateu: o 1º texto chega em p50 6,45 s e o
+  limite é 6 s** (planner da campanha ~3,3 s + roteador ~1,0 s + narrador ~2 s). O staging voltou ao preset `shadow` e
+  a decisão ficou com o dono (D6 da spec). Achado de operação: na Vercel a desconexão do cliente não chega ao gerador
+  (`outcome=ok` nas 22; `sse.worker_finished_after_disconnect` nunca aparece). Smokes verdes no deploy final.
+  Observação: 4 `sse.token_replace` com `reason=start` em turnos seguidos do smoke de mundo da 384 (turno, não
+  abertura); fica para investigar.
 - **392 `done`** (`87fb419c`): `App.tsx` de 965 para 274 linhas, com `useAccountBalance` e `useAuthSession`, `useTurn`
   e `useGameActions` extraídos sem mudar comportamento. A spec previa 5 commits; as Etapas 2 e 3 foram fundidas porque
   o compilador do `react-hooks` passa a analisar o `App` assim que o saldo vira hook. Caso novo no `turn-retry`: 401 no
