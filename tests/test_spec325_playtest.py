@@ -15,7 +15,6 @@ ENV = combat_flags.ENV_VARS
 def _set_flags(monkeypatch, mode):
     for var in ENV.values():
         monkeypatch.setenv(var, mode)
-    monkeypatch.setenv("RPG_COMPANION_SOUL", "on")
 
 
 # --- R4: contagem -----------------------------------------------------------

@@ -80,7 +80,6 @@ OPTIONAL_FLAGS = (
     "RPG_NPC_KNOWLEDGE",
     "RPG_SHARED_POOL",
     "RPG_LAW",
-    "RPG_COMPANION_SOUL",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
     "RPG_RUMORS_PROPOSED",
@@ -154,7 +153,6 @@ SHARED_POOL_MODES = ("off", "shadow", "on")
 # Mundo vivo (SPEC-299/300/304/305/310/312/313): flags off|shadow|on enviadas com `--flag NOME=modo`.
 WORLD_FLAGS = (
     "RPG_LAW",
-    "RPG_COMPANION_SOUL",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
     "RPG_RUMORS_PROPOSED",

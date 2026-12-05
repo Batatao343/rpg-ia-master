@@ -59,23 +59,8 @@ def test_recrutado_neste_turno_tem_origem_recruit():
     assert cs.apply_turn(state)["companion_souls"][BRUNNA_ID]["origin"] == "recruit"
 
 
-def test_flag_off_nao_escreve_nada(monkeypatch):
-    monkeypatch.setenv("RPG_COMPANION_SOUL", "off")
-    assert cs.apply_turn(make_state(souls={})) == {}
-
-
 def test_sem_party_e_sem_almas_nao_escreve():
     assert cs.apply_turn(make_state(party=False)) == {}
-
-
-def test_shadow_calcula_mas_nao_mostra(monkeypatch):
-    monkeypatch.setenv("RPG_COMPANION_SOUL", "shadow")
-    state = make_state(souls={})
-    out = cs.apply_turn(state)
-    assert BRUNNA_ID in out["companion_souls"] and out["companion_feedback"] == []
-    import api
-
-    assert api._companion_labels({**state, **out}, state["party"][0]) == {}
 
 
 def test_finalizer_falha_na_alma_nao_derruba_turno(monkeypatch):

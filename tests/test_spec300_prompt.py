@@ -2,7 +2,6 @@
 
 import re
 
-import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from spec300_helpers import BRUNNA, BRUNNA_ID, comp, make_state, npc
 
@@ -37,11 +36,6 @@ def _react(state, cid, tag, delta, turn=9):
 def test_sem_companheiro_bloco_vazio():
     assert cp.companion_prompt_block(make_state(party=False), "story") == ("", [])
     assert cp.companion_prompt_block(make_state(party=False), "npc", target=BRUNNA) == ("", [])
-
-
-def test_flag_off_bloco_vazio(monkeypatch):
-    monkeypatch.setenv("RPG_COMPANION_SOUL", "shadow")
-    assert cp.companion_prompt_block(make_state(), "story") == ("", [])
 
 
 def test_prioridade_despedida_aviso_reacao_descanso():
@@ -246,12 +240,3 @@ def test_npc_actor_injeta_bloco_do_companheiro(monkeypatch):
     out = npc_mod.npc_actor_node(state)
     assert "<COMPANHEIROS>" in seen["prompt"] and "ameaçou alguém" in seen["prompt"]
     assert out["companion_voice_ack"] == [f"r:{BRUNNA_ID}:9:ameacou"]
-
-
-@pytest.mark.parametrize("flag", ["off", "shadow"])
-def test_flag_nao_injeta_bloco(monkeypatch, flag):
-    monkeypatch.setenv("RPG_COMPANION_SOUL", flag)
-    spy = _Counting()
-    monkeypatch.setattr(stt, "get_llm", lambda *a, **k: spy)
-    stt.storyteller_node(_story_state())
-    assert "<COMPANHEIROS>" not in spy.prompts[0]

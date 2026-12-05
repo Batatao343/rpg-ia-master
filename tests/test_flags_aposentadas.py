@@ -112,3 +112,20 @@ def test_flag_calendar_shadow_ainda_grava_calendar_shadow(monkeypatch):
 
 def test_flag_calendar_fora_do_registro():
     _fora_do_registro("RPG_CALENDAR", removida_do_vercel=False)
+
+
+@pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
+def test_flag_companion_soul_ignora_env(monkeypatch, valor):
+    from spec300_helpers import BRUNNA_ID, make_state
+
+    from services import companion_prompt, companion_soul
+
+    monkeypatch.setenv("RPG_COMPANION_SOUL", valor)
+    assert not hasattr(companion_soul, "mode")
+    out = companion_soul.apply_turn(make_state(souls={}))
+    assert BRUNNA_ID in out["companion_souls"]
+    assert companion_prompt.companion_prompt_block(make_state(), "story")[0]
+
+
+def test_flag_companion_soul_fora_do_registro():
+    _fora_do_registro("RPG_COMPANION_SOUL", removida_do_vercel=False)

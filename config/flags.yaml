@@ -214,11 +214,10 @@ RPG_COMPANION_ROMANCE:
   spec: SPEC-300
   note: "desligamento de conteúdo/classificação etária (romance de companheiro); SPEC-384 D1"
 RPG_COMPANION_SOUL:
-  kind: release
-  default: "on"
+  kind: dev
+  default: null
   spec: SPEC-300
-  expires: 2027-01-25
-  note: "alma de companheiro"
+  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_CONTEXT_GLOBAL_CONCURRENCY:
   kind: ops
   default: null
