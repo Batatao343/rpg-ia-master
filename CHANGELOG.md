@@ -5,7 +5,7 @@
 
 ---
 
-## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 404, 420; 392, 429 e 433 aprovadas)
+## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 404, 420 fechadas; 429 e 433 Etapa 0 pousadas; 423 Fase A `on` no staging)
 
 Pedido do dono: "finalize tudo que está em aberto". Decisões dele na sessão: piso de RAM liberado no dia (um agente
 por vez), escrita no staging, push da `main` a cada pouso verde e revisado, conserto dos PRs simples do Dependabot,
@@ -25,17 +25,35 @@ recomendação dos autores.
 - **420 `done`** (`06056f77`): os 2 itens de navegador no staging, em Chromium real. Carta de combate: 0 consultas
   `GET …/operations/<id>` antes do `POST`. Reload com turno em voo: 1 consulta, 0 reenvio, 1 eco. Evidência em
   `docs/auditorias/latencia-staging-2026-12-05/`.
-- **433 `approved`** (`94c66bb9`): fontes oficiais lidas em 05/12 (`docs/spec433/fontes.md`). `gpt-transcribe` aceita
-  arquivo no endpoint atual a US$ 0,0045/min; `gpt-4o-transcribe` desliga no mesmo dia do modelo atual (26/02/2027); o
-  campo `language` vira `languages`. O gasto de US$ 1,00 e o corpus de voz (D4) seguem com o dono.
-- **429 `approved`** (branch `spec-429`): D-1 = (a) limitada por (b), D-2 = S0, D-3 = H0, D-4 e D-6 sim. D-5 (saldo no
-  DeepSeek, `GOOGLE_API_KEY` no staging) é ação do dono.
+- **433, Etapa 0 pousada** (`2cc69eb3`; aprovada em `94c66bb9` com as fontes oficiais de 05/12 em
+  `docs/spec433/fontes.md`): `gpt-transcribe` aceita arquivo no endpoint atual a US$ 0,0045/min, `gpt-4o-transcribe`
+  desliga no mesmo dia do modelo atual (26/02/2027) e o campo `language` vira `languages`. Entrou o suporte inerte a
+  card `per_minute`, o descarte de candidato sem card (`unpriced`) e o script `scripts/speech/measure_stt_model.py`.
+  Revisão Opus em 3 rodadas: o código de produção passou de primeira (3.584 casos contra a `main`, 0 diferença); o
+  script de medição paga furava o teto de US$ 1,00 em 4 cenários (chamada em voo não gravada antes do despacho,
+  relatório apagado à mão) e foi fechado com gravação antes de cada chamada e um segundo registro fora do repo. Suíte:
+  12449 passed, 0 falha. O gasto de US$ 1,00 e o corpus de voz (D4) seguem com o dono.
+- **429, código pousado** (`83ffadd0`; D-1 = (a) limitada por (b), D-2 = S0, D-3 = H0, D-4 e D-6 sim): um corte de
+  stream em modelo do card passa a custar o preço do card sobre tokens estimados, limitado à reserva da tentativa
+  (`stream-estimate-v1`, `cost_basis=estimated`), em vez de US$ 1 fixo; fora do card o piso de US$ 1 continua. A
+  revisão Opus (2 rodadas) achou um P1: fora do card o custo subia para até US$ 2,90 porque a estimativa nova era
+  lida pelo piso; corrigido. Suíte: 12385 passed e 2 falhas de gate de arquivo (baseline do ruff órfão e +1 linha no
+  `llm_setup.py`, devolvida reembrulhando a docstring, porque o `land_check` recusa orçamento que sobe). Fica
+  `in-progress`: a calibração da §6.1–6.2 gasta na chave Groq do dono, o I7 pede Postgres e a D-5 é ação do dono.
+  No staging ainda não houve corte depois do deploy (só o de 23/11, US$ 1,00).
+- **423, Fase A `on` no staging** (preset em `0852cb49`, registro em `6f75d73f`): `shadow` com 15 prólogos e
+  `would_replace` 0 de 15; `on` com 6 aberturas, 1º texto do prólogo p50 1,73 s por API e ~2,9 s no navegador, prólogo
+  completo 7,84 s (limite 8,03 s), 0 partida duplicada; em 1440 e 390 os botões só ligam no fim. Faltam B1 e B2.
 - **392 `approved`**: draft completo do autor Opus (6 etapas; `useAuthSession`, `useTurn`, `useGameActions`); D1 a D6
   pela recomendação.
 - **Arte** (`d4d623c8`): 13 documentos de `docs/arte/` (bestiário e criaturas novas) versionados.
-- **Dependabot:** 5 PRs vermelhos. #84 (pip) tem conserto mecânico; #81 espera a aprovação do environment
-  `eval-governance`; #83 mexe no pin do Playwright (eval protegido); #77 e #75 são major. PR #42 (TypeScript 7) segue
-  esperando o typescript-eslint.
+- **Dependabot:** o #84 foi substituído pelo #85 (51 updates). Nele o `requirements.txt` foi regerado do lock (31
+  pins estavam acima do `uv.lock`) e o baseline do ruff apertado. Achado: nenhum PR fica verde, porque os dois
+  `golden_guard` rodam `git diff main` e o job `test` do CI faz checkout sem a ref `main` em PR; o conserto mexe em
+  workflow (caminho protegido) e fica com o dono. #81 espera o environment `eval-governance`; #83 mexe no pin do
+  Playwright (eval protegido); #77 e #75 são major. PR #42 (TypeScript 7) segue esperando o typescript-eslint.
+- **Flake novo no CI:** `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` compara dois tempos de relógio
+  de uma amostra só; falhou no `validate` de `0852cb49` e passou na reexecução.
 - Nota de 22/11 movida do ESTADO: o dono liberou tudo que não exige ação externa dele; push de branch `spec-NNN`
   autorizado com `RPG_WT_PUSH=1` em pouso de risco alto.
 
