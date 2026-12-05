@@ -165,4 +165,36 @@ worktrees temporários do W2 removidos; ram.sh → sem pytest/python órfão
 - O W2 completo A=`main` × B=HEAD, gravado em `docs/spec384/d1-w2.md`, é do coordenador. O meu cobre só a flag `RPG_NPC_TWO_PHASE`.
 - §6/R0.8 (deploy + smokes depois do lote), apagar os 2 nomes do projeto Vercel e o commit de limpeza do `REMOVED_NAMES` (R1.4) seguem abertos, como diz a spec.
 
-> **Veredito:** APPROVED_WITH_FOLLOWUPS
+> **Veredito (fases 1 e 2):** APPROVED_WITH_FOLLOWUPS
+
+---
+
+## D1 rodada de confirmação (05/12)
+
+Revisado depois do rebase sobre a `main` `931f87dd`: a correção `0662463f` e o registro na spec `7ac423ed`. A revisão anterior agora é `c441e90f`.
+
+**Correções (`0662463f`, 6 arquivos, +32/−8):**
+- **P2-1 resolvido.** `docs/spec302/world_engine_sim.py` ganhou `_rumors_off`, que troca `rumors.mode` por `off` no baseline e restaura o original em `finally`. O `S6_sim_bytes_growth` volta a ser medido por perfil e por seed contra a mesma trajetória sem rumores, como na SPEC-312. Rodei `--s312 --days 60 --seeds 3`: o S6 deu 5164 e 6009 B, valores de crescimento compatíveis com a meta de 7,6 KB.
+- **P2-2 resolvido.** `tests/test_review_blockers_npc_preparation.py:334-337` confere `operation == "add_npc_memory"`, `Turno 3` no fato e `"memory_update" not in` fato. A troca de `fato` por `res.memory_update` agora fica vermelha pela asserção do `Turno 3`. Fica uma observação sem severidade: a asserção `"memory_update" not in` procura o nome do campo, não o valor do LLM ("Um rumor livre…", `:272`). É a mesma asserção fraca do teste original, e a do `Turno 3` já cobre a mutação.
+- **P3-1 resolvido** (`world_calendar.py:37` → `world_sim_shadow.calendar_shadow`).
+- **P3-2, parte das docstrings, resolvida.** `lore_quests.py:10,52`, `world_quests.py:16`, `world_calendar.py:15` e `rumor_adoption.py:38` citam agora as funções `*.mode()`. O `Grep` de `RPG_(WORLD_QUESTS|CALENDAR|RUMORS|LORE_QUESTS)\b` em `services/` e `agents/` dá 0.
+- **Nada novo introduzido.** O `ruff check` dos 6 arquivos acusa só o C401 pré-existente (`world_engine_sim.py:250`, era `:225` na base), e o `ruff format` está limpo.
+
+**Registro (`7ac423ed`): fiel ao que achei.**
+- O Histórico traz o W2 do lote e o meu W2 em `RPG_NPC_TWO_PHASE`.
+- Traz a justificativa do P3-3. Conferi que `git diff --name-only eef926d7 1b754de1` não tem nenhum arquivo de rumores, motor, percepção, `npc_world`, quests ou lore.
+- O P3-4 está como registro sem ação.
+- O que fica para a limpeza da R1.4 está listado: slugs no script de smoke, apagar as 7 entradas `kind: dev` e tirar os 2 nomes do `REMOVED_NAMES`.
+- O status no cabeçalho ("falta só a R1.4") e o critério do D1 marcado com o W2 estão consistentes.
+
+### Evidência verificada
+
+```text
+git show 0662463f / 7ac423ed → lidos inteiros
+pt.sh tests/test_review_blockers_npc_preparation.py -n 0 → 10 passed, rc=0
+py.sh docs/spec302/world_engine_sim.py --s312 --days 60 --seeds 3 → S6_sim_bytes_growth 5164 / 6009
+ruff check (6 arquivos) → só C401 pré-existente; ruff format --check → limpo
+git diff --name-only eef926d7 1b754de1 | grep rumor|world_engine|perceived|npc_world|world_quests|lore → vazio
+```
+
+> **Veredito:** APPROVED
