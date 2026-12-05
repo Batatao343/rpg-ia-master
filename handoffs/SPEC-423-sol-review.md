@@ -543,3 +543,219 @@ ruff check routes/sse_core.py routes/turn.py scripts/gen_event_catalog.py → Al
 Restam B1-P3-2 (B2) e B1-P3-3 (follow-up), ambos P3.
 
 > **Veredito:** `APPROVED_WITH_FOLLOWUPS`
+
+## Etapa B2 (R12–R18) — revisão sol, 05/12
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `9cf2de8d` (servidor em `8916e642`; base `main` `eef926d7`)
+
+### Escopo
+
+`git diff main...HEAD` no worktree `rpg-spec-423` (23 arquivos, +1448/−60): `routes/opening.py` (rota
+`POST /game/new/stream`, `_Handoff`, `_creation_runner`, `_charge_budget`), `routes/sse_core.py`
+(`execute_with_sinks`, `cap`), `routes/turn.py` (8 linhas), `routes/read.py`, `services/new_game_state.py`,
+`services/abuse_policy.py`, `api.py`, `config/flags.yaml`, `scripts/staging/vercel_env.py`, testes
+(`tests/test_opening_stream.py`, `tests/test_opening_stream_local.py`, abuse, fuzz, rótulo de rota) e o cliente
+(`web/src/api.ts`, `hooks/useSaves.ts`, `hooks/useTurn.ts`, `App.tsx`, `CreateScreen.tsx`, e2e e unit). Li contra
+`infrastructure/postgres_turns.py` (`claim`, `commit_create`, `fail`), `services/turn_execution.py::operation_scope`,
+`api_core._begin_create_operation`, `api._owner_rate_limit`/`_session_boundary` e `services/abuse_policy.py`.
+Fora: staging, provider real, Postgres real (o `infra_local` pulou), suíte completa.
+
+### Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B2-P1-1 | P1 | `web/src/api.ts:366-380` (com `api.py:394,903,930` e `services/abuse_policy.py:47-54`) | O laço de replay do POST (R16) passa pelo limite **por dono por minuto** da classe `llm_aux` (6/min). `/game/new` e `/game/new/stream` não estão em `_TURN_BUDGET_PATHS`, então `_owner_rate_limit` consome 1 slot em **cada** requisição, inclusive o stream, cada 409 e o replay. Depois de uma queda após `accepted`, o cliente faz POST em t0, +2, +6, +14, +30 e +60 s. Com o prólogo (ou "Refinar história") pedido no minuto anterior, o que é comum no assistente, a conta fica assim: prólogo (1) + stream (1) + POSTs em t0, +2, +6 e +14 (4) = 6. O POST de +30 s vira 429, e basta a criação passar de ~14 s depois da queda (p50 da criação: 18,6 s). `postNewGameReplay` só espera em 409 e relança o 429. `handleCreate` então tira o texto, volta à tela de criação e mostra "Falha ao criar personagem". Enquanto isso o worker conclui e grava a partida. O jogador clica de novo e ganha um `action_id` novo: **2ª partida e 2º custo de LLM**. É exatamente o resultado que a recuperação do R16 existe para evitar (§5: "0 partida duplicada… incluindo 3 com desconexão forçada"). A cota diária não é cobrada duas vezes: 409 e replay saem antes de `_enforce_owner_budget`, que só roda depois do claim. Quem é cobrado em dobro é o slot por minuto. | No cliente, sem mexer no POST `/game/new` (I7): dentro de `postNewGameReplay`, tratar `429` `rate_limited` como espera. Usar `retry_after_seconds` (já vem no `HttpError`, `web/src/api.ts:195-196`), limitado ao que falta do teto, e seguir no laço. Opcional: esperar os 2 s **antes** do 1º POST quando a queda foi depois de `accepted` (o worker certamente ainda roda), o que economiza 1 slot. Teste unitário em `web/tests/openingStream.test.mjs`: `409, 409, 429{retry_after_seconds: 5}, 200` → resolve com o `state`, e as esperas incluem 5000. Registrar na spec (R16 e §7, "Cota por minuto"). Alternativa no servidor: cobrar o slot por minuto de `/game/new*` depois do replay/claim (`minute=True` em `_enforce_owner_budget`, como o turno). Essa muda o POST e precisa de decisão. |
+| B2-P2-1 | P2 | `tests/test_opening_stream.py:290-305` | O teste de **evidência** prova só metade do nome. Ele lê até o 1º `narrative` (que sai antes do commit em qualquer implementação com entrega antecipada), confere que `state` ainda não foi **lido** e libera o commit. Não confere que `state` deixa de sair enquanto o commit está bloqueado. Mutação M1 (`commit_create` disparado numa thread sem esperar, ou seja, `state` antes do commit) deixa este teste **verde**. Quem a pega é `test_opening_stream_shadow_no_narrative_before_state` e mais quatro testes. | Depois do 1º `narrative`, continuar lendo com `next(timeout=0.7)` até `world.commit_reached` e o fluxo silenciar (como o teste de `shadow` faz em `:685-690`) e afirmar `"state" not in _names(reader.seen)` antes de `world.gate.set()`. Confirmar que M1 o deixa vermelho. |
+| B2-P3-1 | P3 | `routes/opening.py:207-215`, `services/turn_execution.py:30-46` | Toda criação que falha no stream loga `operation.release_failed` com `level=error`. O `_fail_with_usage` libera o claim e depois o `operation_scope` tenta `fail` de novo e recebe `LeaseHeld` (visto no log do teste `commit_failure_leaves_no_game[archivist]`). O RUNBOOK lê esse evento como "lease possivelmente não liberado", mas aqui o claim foi liberado certo. É o espelho do desvio 5 no POST. | Junto do follow-up do desvio 5: dar ao `operation_scope` um jeito de saber que o claim já foi falhado (p.ex. `spend_scope`/flag, ou o `fail` com uso feito pelo próprio escopo). |
+| B2-P3-2 | P3 | `routes/opening.py:242-256` | Se o gerador do `StreamingResponse` **nunca** é iterado (cliente sai antes de os cabeçalhos irem), o `finally` não roda, o worker não começa e o claim fica `running` até o lease vencer (180 s, `postgres_turns.py:84`). O teto do cliente é de ~60 s, então o jogador vê o erro do 409 e cria com `action_id` novo (1 partida, nada duplica). Janela estreita. | Aceitável; registrar na §7. |
+| B2-P3-3 | P3 | `tests/test_opening_stream.py:174` | A fixture troca `request_context.current_principal` globalmente. Por isso nenhum teste prova que o `principal_scope` do worker entrega o dono certo ao `_prologue_owner()` dentro de `_create_game` (selo do cenário, desvio 2). Sem o escopo, cairia em `"legacy"`, `verified_seed` daria `None` e o NPC pessoal ficaria só local, em silêncio. É o mesmo mecanismo do turno. | Um teste com `scenario` + `scenario_token` assinado para o principal, sem trocar `current_principal`, afirmando o mesmo `pool_seed` no POST e no stream. |
+| B2-P3-4 | P3 | spec §3 "Concorrência" (linha "Duplo clique") | A tabela promete "unit `useSaves` + e2e" para o duplo clique; nenhum dos dois existe. A proteção (`busy` + botão `disabled`, `useSaves.ts:51`) é a mesma de antes e o React re-renderiza entre dois cliques discretos. | Escrever o e2e ou tirar a promessa da spec. |
+| B2-P3-5 | P3 | `web/src/hooks/useTurn.ts:162-169` | `opening.finish` com `hadChunks` pula `onTurn`, então os avisos de "Modo simulado"/"Modo degradado" não aparecem quando a abertura veio pelo stream. | Chamar a mesma checagem de banner no ramo com chunks, ou aceitar e registrar. |
+
+### Respostas aos pontos do coordenador
+
+1. **Evidência.** `red_green.sh 423`: 23/24 OK. Os 23 testes de `tests/test_opening_stream.py` ficam vermelhos na
+   `main` e verdes na branch. O 24º é `test_opening_stream_local.py::test_commit_create_same_operation_once`
+   (`infra_local`), que dá skip sem `RPG_TEST_DATABASE_URL`, como o executor registrou. O teste de evidência
+   lê eventos reais do gerador com o `commit_create` falso preso num `Event`, então "narrative antes do commit"
+   é prova de verdade. Já "state só depois" fica fraco (B2-P2-1).
+2. **Idempotência e concorrência.** O `request_hash` vem de um só lugar (`api_core._begin_create_operation`),
+   chamado pelos dois transportes. As 4 combinações (`stream_post`, `post_stream`, `stream_stream`,
+   `post_post`) dão 1 commit. Recibo = `accepted` + narrativa + `state`, sem claim nem cota. O 409 sai como
+   HTTP antes do `StreamingResponse`. O falso respeita a cerca do real: `commit_create` e `fail` recusam token
+   velho ou status diferente de `running`, e o real faz o mesmo `select … for update` em
+   `postgres_turns.py:472-489` e `796-836`. O falso também recusa claim com lease válido. A rota não depende de
+   nada que só o falso tenha (`is_completed` ausente = `operation_scope` sem confirmação, igual ao POST).
+   Corrida claim × worker: o `_Handoff` decide sob lock quem é dono do claim. Se o gerador fecha antes de
+   `start()`, ele falha o claim e o worker recusa começar. Se fecha depois, não faz nada e o worker segue. Não
+   há caminho em que os dois falhem nem em que nenhum dos dois falhe, salvo B2-P3-2. Lease vencido nunca
+   commita (`stale_lease_never_commits`).
+3. **Desconexão.** O claim só é falhado ao fechar se o gerador for fechado **entre** o `yield accepted` e a
+   retomada que dispara o worker (`sse_core.py:465-472`). No Starlette a retomada é o `anext` seguinte, pedido
+   logo depois do `send` do `accepted`. Uma queda de rede comum depois de `accepted` acontece com o worker já
+   rodando: ele conclui, commita e o POST faz replay (custo pago uma vez). Isso é o que
+   `disconnect_then_post_replays` prova. O caso do `closed_after_accepted_fails_the_claim` é a janela de
+   milissegundos em que o cliente some antes do worker nascer. Nele o claim é liberado e o POST reexecuta;
+   nada foi gasto em LLM, só a cota diária uma 2ª vez (`_charge_budget` já rodou). Claim preso só em B2-P3-2.
+   **Vercel:** não verificável aqui. Se a plataforma congelar a função quando a resposta fecha, o worker
+   para no meio. O claim fica `running` até 180 s, o cliente desiste em ~60 s (409) e o jogador recria com
+   `action_id` novo: 1 partida e custo pago de novo. Se a instância for reaproveitada e a thread voltar com o
+   lease ainda válido, pode surgir uma partida tardia (cenário D3). O turno tem a mesma exposição
+   (`scripts/staging/sse_disconnect.py` aceita os dois resultados). A §6.5 precisa medir isso antes do `on`.
+4. **R13/I8.** `accepted={}`. `phase`/`route` levam só o nome do nó, e `narrative` leva texto. `visual` e
+   `state` saem em `on_response`, depois de `run` voltar, isto é, depois de `commit_create` e de
+   `submit_personal_npc` (`routes/turn.py:128-158`). `error` leva `request_id`, sem `game_id`. Cabeçalhos =
+   `_HEADERS` + `X-Request-ID`. Logs com `action_ref` pseudonimizado. A mutação M3 (`game_id` num `phase`)
+   derruba `no_game_id_before_state`.
+5. **Desvio do `submit_personal_npc`.** Ver abaixo.
+6. **R17/I7.** `off` → 404 `stream_disabled` antes de `_bind_corr`, claim e cota (`routes/opening.py:278-280`);
+   perfil local → 404 em qualquer modo. A mutação M2 (sem a checagem de `off`) derruba
+   `off_404_without_claim`. Em `off`, `/data/options` não ganha o campo (teste parametrizado com `off`, `""`,
+   `lixo` e perfil local) e o cliente usa `newGame` direto (`requestNewGame`; unit + e2e "servidor off"). Em
+   `shadow`: nenhum `narrative` sai enquanto o commit está bloqueado, e os logs `sse.*_shadow` levam
+   `transport=opening_stream` (M7 derruba o teste). Depois do commit o `shadow` manda a narração em pedaços e
+   em seguida o `state`, como o turno em `off`. Leio o "nenhum `narrative` antes de `state`" do R17 como
+   "nada antes do commit"; a spec pode dizer isso com todas as letras.
+7. **I5/R18.** Classe `llm_aux` com conjunto exato (`test_llm_aux_routes_are_an_exact_set`), 64 KB
+   (`body_limit_64kb` → 413), cota diária 1 vez antes do LLM (`_charge_budget`; 0 no replay, 0 no 409, 0 no
+   404). Stream + POST de fallback: a cota diária não é cobrada duas vezes, salvo a janela do item 3. O limite
+   por minuto é cobrado a cada requisição e é o B2-P1-1. `TurnTimeline(transport="opening_stream")`, rótulo
+   `/game/new/stream` nas métricas (`rpg_sse_ack_seconds`, `rpg_turn_*_seconds` por `route`) e
+   `new_game.timing` com `transport=stream`.
+8. **Cliente.** O `action_id` nasce uma vez por clique (`useSaves.ts:54`) e é reusado no fallback e no "Tentar de
+   novo" (`retryCreate`). "Voltar à criação" zera a ref, então o clique seguinte usa id novo. O `gameId` só é
+   atribuído no `state` (`opening.finish`/`onTurn`). O retry chama `setLog([])` e a narração órfã sai antes do
+   texto novo. Botões desligados com `busy`, sem estado preso: o `finally` libera e o ramo "não salvo"
+   devolve `busy=false`. O fallback só acontece sem `accepted` (rede/404/409/5xx) ou com queda depois de
+   `accepted` sem `error`; 400/422/429 sobem como estão (aceito: o POST repetiria o mesmo erro e gastaria outro
+   slot). O 409 do POST espera 2/4/8/16/30 s, mas 429 dentro do laço não é tratado (B2-P1-1). No
+   `useTurn.ts`, a B2 só **acrescenta** o objeto `opening` e o tipo `OpeningStream`; `handleAction`,
+   `appendChunk`, `finishStreamEntry` e `retryTurn` ficam sem mudança (diff lido), e os unit do turno passam.
+9. **Fora do miolo.** `execute_with_sinks` só é chamado por `_create_game`. Sem `progress` é `graph.invoke`,
+   então o POST fica igual (golden do POST verde). `cap` tem default `"on"` e `_capped` é identidade para o
+   turno (golden do SSE verde). `tests/test_streaming.py`, `test_hardening_persistencia_sse.py`,
+   `test_prologue.py`, `test_spec351_api.py`, `test_sse_core.py` e `test_new_game_state.py` estão sem diff
+   contra a `main`. `services/new_game_state.py` não importa mais `api_core`. O dono é resolvido em
+   `_create_game` por `api_core._prologue_owner()`, dentro do `principal_scope` do worker (B1-P3-2 resolvido;
+   cobertura fraca em B2-P3-3).
+10. **Gates.** `baseline_growth --base main` → nenhum baseline cresceu (rc 0; `routes/turn.py` segue em 1380).
+    `type_gate --land` → OK, nenhum erro novo. `weak_tests` → OK (24 testes novos, 0 marcas). `dup_helpers` →
+    só `start`/`abandon`, que são métodos de `_Handoff` com nome igual a funções de outros módulos e semântica
+    diferente. `size_budget` rc 0. `ruff check`/`format --check` limpos. `test_log_event_registry` verde. Flag
+    `RPG_OPENING_STREAM` no `flags.yaml` (release, default `off`, expira em 2027-02-22) e gate de flags verde.
+    `vercel_env.py` trata a flag nova como a do prólogo (`OPTIONAL_FLAGS` + `WORLD_FLAGS`;
+    `test_spec192_vercel_env` verde). Fuzz, só por leitura (schemathesis ausente): a rota está no `GRAPH_RE`
+    (grupo com catálogo), `LEGACY_GRAPH == 6` bate com o regex (new, new/stream, prologue, prologue/stream,
+    combat-simulator, art/brief) e ela entra em `MUST_REACH_HANDLER`. No perfil legacy do fuzz ela responde
+    `404:stream_disabled`, que conta como "chegou ao handler" (não é 422 nem gate), igual ao prólogo.
+11. **Guard/500/segredo.** A B2 não cria chamada de structured output nova: o grafo é o de sempre, com os
+    guards dos nós. Exceção no worker vira evento `error` (500 genérico, sem detalhe). Erros antes do stream
+    são HTTP normais (400/404/409/429/503). Nenhum segredo nem texto do jogador em log.
+12. **Desvio 5 (POST).** Real e já na `main` (`routes/turn.py:77-91` idêntico): (i) dentro do `with`, a
+    exceção sobe e o `operation_scope` faz `fail(claim)` **sem** uso; (ii) o `except` externo tenta
+    `fail(claim, usage_events=…)`, o Postgres recusa com `LeaseHeld` (status já `failed`,
+    `postgres_turns.py:796-809`) e o uso da criação que falhou some, com `operation.release_failed`
+    `level=error`; (iii) follow-up: passar o uso ao `fail` do próprio `operation_scope` (ou falhar com uso
+    dentro do escopo, como a B2) e silenciar o 2º `fail` (B2-P3-1).
+
+### Desvios do executor
+
+1. **`/data/options` ganha `opening_stream`**: aceito. Espelha a Fase A, é a única forma de o cliente não
+   gastar 1 slot por abertura em `off` (I7) e o campo some em `off`/valor inválido/perfil local (teste
+   parametrizado).
+2. **Dono do selo vem da rota**: aceito. `build_new_game(req, *, owner)` sem import de HTTP. O dono é
+   resolvido em `_create_game` (worker, dentro do `principal_scope`). Falta prova pelo caminho real (B2-P3-3).
+3. **`submit_personal_npc` depois do commit (I3)**: aceito, com ajuste de texto na spec. A spec se contradiz:
+   o R13 manda `state` depois do commit **e** do `submit_personal_npc`, e a SPEC-351 R18 manda submeter só
+   depois de persistir. Então "nenhuma partida listada" nesse ponto é impossível sem quebrar a 351.
+   Comparação com o POST: hoje uma exceção ali vira 500, o cliente volta à criação com "Falha ao criar
+   personagem" e a partida **está** salva (clicar de novo cria a 2ª, com `action_id` novo). No stream, o
+   jogador vê "não salvo" (impreciso: está salva), mas o "Tentar de novo" reusa o `action_id`, o servidor
+   devolve o recibo e a partida abre, 1 só. O stream é melhor que o POST nesse ponto. A função quase nunca
+   levanta (`services/prologue.py:695`, `try` em volta do `submit`). Pedir para trocar o I3 da spec para
+   "3 pontos sem partida + `submit_personal_npc` = replay do recibo".
+4. **Política de fallback do cliente**: aceita (400/422/429 e `error` do servidor não caem no POST). O defeito
+   está dentro do laço de 409 (B2-P1-1), não na política.
+5. **Uso perdido no `POST /game/new`**: real e anterior à B2 (item 12). Fora do escopo, vira follow-up.
+
+Os outros itens do Histórico: `execute_with_sinks`/`cap` são aceitos (item 9). O `_Handoff` é aceito e está
+correto sob lock (item 2). O fuzz e o `test_stream_and_post_share_the_single_per_turn_check` (com
+`_charge_budget` na lista) também são aceitos.
+
+### Mutações (todas desfeitas; `git status` limpo)
+
+| # | Mutação | Vermelhos em `tests/test_opening_stream.py` |
+|---|---|---|
+| M1 | `commit_create` numa thread sem esperar (`state` antes do commit) | 5: `stale_lease_never_commits`, `commit_failure_leaves_no_game[commit_create]`, `retry_after_failure_creates_one`, `usage_reaches_commit_and_fail`, `shadow_no_narrative_before_state`. **O teste de evidência fica verde** (B2-P2-1) |
+| M2 | sem `mode == "off"` na rota | 1: `off_404_without_claim` |
+| M3 | `game_id` num evento `phase` antes do `state` | 1: `no_game_id_before_state` |
+| M4 | `request_hash` diferente no stream (corpo alterado) | 7: `request_hash_equal_post_and_stream`, `then_post_same_action_creates_one[stream_post,post_stream]`, `disconnect_then_post_replays`, `post_during_stream_409_then_replay`, `prior_receipt_replays_as_sse`, `closed_after_accepted_fails_the_claim` |
+| M5 | gerador não falha o claim quando o worker nunca iniciou | 1: `closed_after_accepted_fails_the_claim` |
+| M6 | `fail` sem o uso capturado no worker | 1: `usage_reaches_commit_and_fail` |
+| M7 | `cap` sempre `on` (ignora `shadow`) | 1: `shadow_no_narrative_before_state` |
+
+### Evidência verificada (B2)
+
+```text
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_opening_stream.py::test_opening_post_during_stream_409_then_replay | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_body_limit_64kb | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_budget_failure_fails_claim | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_closed_after_accepted_fails_the_claim | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_commit_failure_leaves_no_game | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_disconnect_then_post_replays | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_local_profile_404 | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_mock_equals_post | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_narrative_before_commit | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_no_game_id_before_state | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_off_404_without_claim | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_off_http_404_and_post_unchanged | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_prior_receipt_replays_as_sse | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_requires_action_id_and_charges_budget_once | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_reset | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_retry_after_failure_creates_one | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_shadow_no_narrative_before_state | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_stale_lease_never_commits | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_then_post_same_action_creates_one | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_usage_reaches_commit_and_fail | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_uses_turn_guard | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_options_announces_opening_stream | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_request_hash_equal_post_and_stream | vermelho | verde | OK |
+| tests/test_opening_stream_local.py::test_commit_create_same_operation_once | vermelho | skip | FAIL: nao passa na branch |
+red_green: 23/24 OK
+```
+
+O único `FAIL` é o `infra_local` (precisa de Postgres; `RPG_TEST_DATABASE_URL` ausente, D-36). Não é regressão.
+
+### Comandos rodados (B2)
+
+```text
+bash scripts/dev/red_green.sh 423 → red_green: 23/24 OK (o 24º é infra_local, skip)
+bash scripts/dev/pt.sh <opening_stream, opening_stream_local, sse_core, new_game_state, streaming, hardening_persistencia_sse, prologue_stream{,_options,_route}, abuse_policy, spec381_route_label, log_event_registry, flag_registry, size_budget, ruff_counts, no_silent_except, structured_output_guards, prologue, spec351_api, api_attempt_telemetry, type_gate, weak_tests> -n 2 → 313 passed, 1 skipped
+bash scripts/dev/pt.sh <spec192_vercel_env, spec297_flag_off, spec325_flags, structured_output_schemas, turn_trace_logs, api_attempt_telemetry> -n 2 → 109 passed
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu (rc 0)
+bash scripts/dev/py.sh scripts/dev/type_gate.py --land --base main --repo <wt> → OK types: nenhum erro novo
+bash scripts/dev/py.sh scripts/dev/weak_tests.py --repo <wt> --base main --head spec-423 --spec 423 → OK (24 testes novos, 0 marcas)
+bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → start/abandon (métodos de _Handoff; colisão de nome)
+bash scripts/dev/py.sh scripts/dev/size_budget.py → rc 0
+ruff check / format --check (arquivos da B2) → limpos
+git diff main...HEAD -- tests/test_streaming.py tests/test_hardening_persistencia_sse.py tests/test_prologue.py tests/test_spec351_api.py tests/test_sse_core.py tests/test_new_game_state.py → vazio
+cd web && npm test → 347 pass, 0 fail; npx tsc --noEmit → rc 0; npm run lint → rc 0
+cd web && npx playwright test e2e/opening-stream.spec.ts → 11 passed (sem web/dist gerado)
+7 mutações (tabela acima) → desfeitas, git status limpo
+```
+
+Não verificado: Postgres real (`test_commit_create_same_operation_once`), schemathesis (só leitura), Vercel com
+desconexão (§6.5), provider real, suíte completa (é do coordenador).
+
+### Pendências (B2)
+
+- Executor: B2-P1-1 (laço de replay com 429 + teste unitário + nota na spec) e B2-P2-1 (evidência que também
+  prova "state só depois do commit", vermelha com M1). Na spec: o I3 com o ponto `submit_personal_npc` como
+  replay (desvio 3) e a leitura do `shadow` (item 6).
+- Follow-ups (P3): B2-P3-1 junto do desvio 5 (uso perdido + `release_failed` falso no `POST /game/new` e no
+  stream), B2-P3-2 (§7), B2-P3-3, B2-P3-4, B2-P3-5.
+- Antes do `on` no staging: a §6.5 com 3 desconexões forçadas, contando partidas **e** 429 no log de abuso.
+
+> **Veredito:** `CHANGES_REQUIRED`
