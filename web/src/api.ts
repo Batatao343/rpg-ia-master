@@ -360,21 +360,36 @@ export async function newGameStream(
 
 /** Esperas do POST de fallback quando o servidor ainda executa a criação (409): ~60 s no total. */
 export const NEW_GAME_REPLAY_WAITS_MS = [2000, 4000, 8000, 16000, 30000];
+/** 429 `rate_limited` (6 chamadas `llm_aux` por dono por minuto, cada requisição gasta 1): espera o que o
+ *  servidor mandou (teto 65 s) ou a janela inteira (60 s), no máximo 2 vezes, sem martelar. */
+export const NEW_GAME_RATE_WAIT_DEFAULT_MS = 60000;
+export const NEW_GAME_RATE_WAIT_CAP_MS = 65000;
+const NEW_GAME_RATE_WAITS_MAX = 2;
 
 /** POST com o mesmo `action_id` depois do stream: 409 `operation_in_progress` = o worker ainda
- *  roda; espera e repete até o recibo (replay) ou o teto (SPEC-423 R16). */
+ *  roda; 429 = limite por minuto (o stream e cada tentativa gastam slot). Em ambos espera e repete
+ *  (1 tentativa por espera) até o recibo (replay) ou o teto (SPEC-423 R16). `firstWaitMs`: queda
+ *  depois de `accepted` = o worker quase nunca terminou em t0, então o 1º POST espera. */
 export async function postNewGameReplay(
   payload: CreatePayload,
   actionId: string,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  firstWaitMs = 0,
 ): Promise<GameResponse> {
-  for (let attempt = 0; ; attempt++) {
+  if (firstWaitMs > 0) await sleep(firstWaitMs);
+  let busyWaits = 0, rateWaits = 0;
+  for (;;) {
     try {
       return await newGame(payload, actionId);
     } catch (error) {
-      const wait = NEW_GAME_REPLAY_WAITS_MS[attempt];
-      const busy = error instanceof HttpError && error.status === 409 && error.code === "operation_in_progress";
-      if (!busy || wait === undefined) throw error;
+      if (!(error instanceof HttpError)) throw error;
+      let wait: number | undefined;
+      if (error.status === 409 && error.code === "operation_in_progress") wait = NEW_GAME_REPLAY_WAITS_MS[busyWaits++];
+      else if (error.status === 429 && error.code === "rate_limited" && rateWaits++ < NEW_GAME_RATE_WAITS_MAX) {
+        const asked = error.retryAfterSeconds ? error.retryAfterSeconds * 1000 : NEW_GAME_RATE_WAIT_DEFAULT_MS;
+        wait = Math.min(asked, NEW_GAME_RATE_WAIT_CAP_MS);
+      }
+      if (wait === undefined) throw error;
       await sleep(wait);
     }
   }
@@ -390,6 +405,7 @@ export async function requestNewGame(
   handlers: StreamHandlers & { onAccepted?: () => void; onFallback?: () => void } = {},
 ): Promise<GameResponse> {
   if (!openingStreamEnabled(mode)) return newGame(payload, actionId);
+  let afterAccepted = false;
   try {
     return await newGameStream(payload, actionId, handlers);
   } catch (e) {
@@ -397,9 +413,10 @@ export async function requestNewGame(
     const status = e.cause instanceof HttpError ? e.cause.status : 0;
     const dropped = e.accepted ? !e.reported : status === 0 || status === 404 || status === 409 || status >= 500;
     if (!dropped) throw e.cause;
+    afterAccepted = e.accepted;
   }
   handlers.onFallback?.();
-  return postNewGameReplay(payload, actionId);
+  return postNewGameReplay(payload, actionId, undefined, afterAccepted ? 2000 : 0);
 }
 
 export const getState = (game_id: string) =>

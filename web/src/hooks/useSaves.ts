@@ -44,15 +44,19 @@ export function useSaves(
     setBanner, setPending, setSaves } = core;
   const { onTurn, openImageQuote, resetImageQuote, resetTurn, loadHistory, opening } = deps;
   // SPEC-423 R16: ficha + `action_id` do clique, vivos até o `state` (retry reusa os dois).
-  const creation = useRef<{ payload: CreatePayload; actionId: string; mode?: string } | null>(null);
+  const creation = useRef<{ payload: CreatePayload; actionId: string; mode?: string; body: string } | null>(null);
   const [creationFailed, setCreationFailed] = useState(false);
 
   async function handleCreate(payload: CreatePayload, openingStream?: string, reuseActionId?: string) {
     if (busy) return;
     setBusy(true);
     const generation = ++session.current;
-    const actionId = reuseActionId ?? crypto.randomUUID(); // UMA vez por clique: stream, POST e retry
-    creation.current = { payload, actionId, mode: openingStream };
+    // UMA vez por clique (stream, POST e retry). Corpo idêntico ao da tentativa anterior que não terminou
+    // (laço de replay esgotou, erro): mesmo `action_id` (recibo -> replay, em execução -> 409, falhou -> reexecuta).
+    const last = creation.current;
+    const body = JSON.stringify(payload);
+    const actionId = reuseActionId ?? (last && last.body === body ? last.actionId : crypto.randomUUID());
+    creation.current = { payload, actionId, mode: openingStream, body };
     setCreationFailed(false);
     resetImageQuote();
     setScreen("play");
@@ -85,8 +89,7 @@ export function useSaves(
         return;
       }
       opening.dropPartial();
-      creation.current = null;
-      setScreen("create");
+      setScreen("create"); // `creation` fica: o mesmo corpo reusa o `action_id` no próximo clique
       setBanner(banner);
     } finally {
       if (active()) { setThinking(false); setBusy(false); resetTurn(); }
@@ -101,8 +104,7 @@ export function useSaves(
 
   /** "Voltar à criação": larga a tentativa e a narração órfã. */
   function abandonCreate() {
-    creation.current = null;
-    setCreationFailed(false);
+    setCreationFailed(false); // `creation` fica: sem edição do corpo, o próximo clique reusa o `action_id`
     handleNew();
   }
 

@@ -244,3 +244,30 @@ test("servidor off: o cliente nem chama a rota da abertura e usa o POST de hoje"
   await expect.poll(() => posts(backend, "/game/new").length).toBe(1);
   expect(posts(backend, "/game/new/stream")).toHaveLength(0);
 });
+
+test("duplo clique em Começar a jornada gera 1 só requisição de criação", async ({ page, backend }) => {
+  backend.saves = [];
+  backend.openingStreamMode = "on";
+  await controlOpening(page);
+  await toPrologueStep(page);
+  const begin = page.getByRole("button", { name: "Começar a jornada" });
+  await expect(begin).toBeEnabled();
+  await begin.dblclick();
+  await pushOpening(page, frame("accepted", {}));
+  await pushOpening(page, frame("narrative", { chunk: "Texto.", done: false, live: true }));
+  await expect(page.getByText("Texto.")).toBeVisible();
+  expect(await openingBodies(page)).toHaveLength(1);
+  expect(posts(backend, "/game/new")).toHaveLength(0);
+});
+
+test("abertura pelo stream mostra o aviso de modo simulado (state.simulated)", async ({ page, backend }) => {
+  backend.saves = [];
+  backend.openingStreamMode = "on";
+  await controlOpening(page);
+  await startJourney(page);
+  await pushOpening(page, frame("accepted", {}));
+  await pushOpening(page, frame("narrative", { chunk: "Você acorda.", done: false, live: true }));
+  await pushOpening(page, frame("state", { ...newState("Você acorda."), simulated: true }));
+  await closeOpening(page);
+  await expect(page.getByText(/Modo simulado/)).toBeVisible();
+});

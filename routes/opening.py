@@ -174,14 +174,27 @@ class _Handoff:
             return self.abandoned
 
 
-def _fail_with_usage(claim, exc: BaseException) -> None:
-    """Marca o claim `fail` COM o uso capturado (R15); dentro do `operation_scope` o uso ainda vale."""
-    from infrastructure.runtime import get_runtime
+class _FailOnce:
+    """Coordenador para o `operation_scope` da abertura: depois que o claim foi falhado COM uso, o
+    `fail` do escopo vira no-op (senao o Postgres recusa por cerca e loga `operation.release_failed`)."""
 
+    def __init__(self, coordinator) -> None:
+        self._coordinator = coordinator
+        self.failed = False
+
+    def __getattr__(self, name: str):
+        return getattr(self._coordinator, name)
+
+    def fail(self, claim, code: str, **kwargs) -> None:
+        if not self.failed:
+            self._coordinator.fail(claim, code, **kwargs)
+
+
+def _fail_with_usage(claim, exc: BaseException, once: _FailOnce) -> None:
+    """Marca o claim `fail` COM o uso capturado (R15); dentro do `operation_scope` o uso ainda vale."""
+    once.failed = True
     try:
-        get_runtime().turn_coordinator.fail(
-            claim, type(exc).__name__, usage_events=_captured_usage(claim)
-        )
+        once._coordinator.fail(claim, type(exc).__name__, usage_events=_captured_usage(claim))
     except Exception as fail_exc:  # noqa: BLE001 - o log do `_release_failed` e o rastro
         _release_failed(claim, fail_exc, exc)
 
@@ -197,6 +210,7 @@ def _creation_runner(req, claim, timer, timeline, handoff: _Handoff) -> Callable
         from services.turn_execution import operation_scope
 
         handoff.start()
+        once = _FailOnce(get_runtime().turn_coordinator)
         tokens = (
             _llm_turn_events.set([]),
             _llm_attempt_events.set([]),
@@ -204,14 +218,14 @@ def _creation_runner(req, claim, timer, timeline, handoff: _Handoff) -> Callable
         )
         try:
             with (
-                operation_scope(get_runtime().turn_coordinator, claim),
+                operation_scope(once, claim),
                 effect_scope(),
                 embedding_usage_scope(_embedding_telemetry_hook),
             ):
                 try:
                     return turn._create_game(req, claim, progress=progress, timeline=timeline)
                 except Exception as exc:
-                    _fail_with_usage(claim, exc)
+                    _fail_with_usage(claim, exc, once)
                     raise
         finally:
             timer.log(_llm_attempt_events.get())

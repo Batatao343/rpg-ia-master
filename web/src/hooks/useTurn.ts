@@ -41,6 +41,24 @@ export function useTurn(core: AppCore, deps: {
     return next.opening;
   }
 
+  /** Avisos de "Modo simulado"/"Modo degradado" (turno e abertura ao vivo, SPEC-423 P3-5). */
+  function noteDegraded(r: GameResponse) {
+    if (!r.combat_simulation?.enabled && r.simulated && !simNoticed.current) {
+      simNoticed.current = true;
+      setBanner({
+        msg: isMobileViewport(window.innerWidth)
+          ? "Modo simulado: história fictícia (sem IA real)."
+          : "Modo simulado: história fictícia para testar a interface. Adicione GOOGLE_API_KEY no .env para a IA real.",
+        kind: "warn",
+      });
+    } else if (!r.simulated && looksDegraded(r.message)) {
+      setBanner({
+        msg: "Modo degradado: defina GOOGLE_API_KEY no .env para o narrador responder de verdade.",
+        kind: "warn",
+      });
+    }
+  }
+
   function onTurn(r: GameResponse): number {
     const generation = sessionRef.current;
     const entryId = logSeqRef.current++;
@@ -62,20 +80,7 @@ export function useTurn(core: AppCore, deps: {
     ]);
 
     setData(r);
-    if (!r.combat_simulation?.enabled && r.simulated && !simNoticed.current) {
-      simNoticed.current = true;
-      setBanner({
-        msg: isMobileViewport(window.innerWidth)
-          ? "Modo simulado: história fictícia (sem IA real)."
-          : "Modo simulado: história fictícia para testar a interface. Adicione GOOGLE_API_KEY no .env para a IA real.",
-        kind: "warn",
-      });
-    } else if (!r.simulated && looksDegraded(r.message)) {
-      setBanner({
-        msg: "Modo degradado: defina GOOGLE_API_KEY no .env para o narrador responder de verdade.",
-        kind: "warn",
-      });
-    }
+    noteDegraded(r);
     return entryId;
   }
 
@@ -165,6 +170,7 @@ export function useTurn(core: AppCore, deps: {
       if (gameIdRef.current) safeStorage.set(LS_KEY, gameIdRef.current);
       const id = finishStreamEntry(r);
       setData(r);
+      noteDegraded(r);
       return id;
     },
     /** `error` depois do texto: a narração fica na tela com o selo "não salvo" (SPEC-320). */

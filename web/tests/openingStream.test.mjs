@@ -70,7 +70,11 @@ test('requestNewGame: queda depois de accepted (sem state nem error) cai no POST
   const calls = fakeFetch({ stream: stream(sse('accepted', {}) + sse('narrative', { chunk: 'x', done: false, live: true })),
     post: json(STATE) });
   let dropped = 0;
-  assert.deepEqual(await api.requestNewGame(PAYLOAD, ID, 'on', { onFallback: () => dropped++ }), STATE);
+  const realSet = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => realSet(fn, 0);  // a espera de 2 s do 1o POST nao dorme de verdade
+  try {
+    assert.deepEqual(await api.requestNewGame(PAYLOAD, ID, 'on', { onFallback: () => dropped++ }), STATE);
+  } finally { globalThis.setTimeout = realSet; }
   assert.equal(dropped, 1);
   assert.deepEqual(calls.map((c) => [c.path, c.action_id]), [['/game/new/stream', ID], ['/game/new', ID]]);
 });
@@ -111,4 +115,37 @@ test('postNewGameReplay: teto de 6 tentativas (~60 s) e outros erros não espera
   const other = fakeFetch({ post: json({ detail: 'operation_request_mismatch' }, 409) });
   await assert.rejects(api.postNewGameReplay(PAYLOAD, ID, noSleep), (e) => e.status === 409);
   assert.equal(other.length, 1);
+});
+
+test('postNewGameReplay: 409, 409, 429 (retry_after 5), 200 -> state, esperas 2/4/5 s e o MESMO action_id', async () => {
+  const api = await load('api');
+  const waits = [];
+  const answers = [() => json({ detail: 'operation_in_progress' }, 409), () => json({ detail: 'operation_in_progress' }, 409),
+    () => json({ detail: 'rate_limited', retry_after_seconds: 5 }, 429), () => json(STATE)];
+  const calls = fakeFetch({ post: (n) => answers[n - 1]() });
+  assert.deepEqual(await api.postNewGameReplay(PAYLOAD, ID, async (ms) => { waits.push(ms); }), STATE);
+  assert.deepEqual(waits, [2000, 4000, 5000]);
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every((c) => c.action_id === ID));
+});
+
+test('postNewGameReplay: 429 sem retry_after usa a janela inteira (60 s) e o teto é de 2 esperas', async () => {
+  const api = await load('api');
+  const waits = [];
+  const calls = fakeFetch({ post: json({ detail: 'rate_limited' }, 429) });
+  await assert.rejects(api.postNewGameReplay(PAYLOAD, ID, async (ms) => { waits.push(ms); }), (e) => e.status === 429);
+  assert.deepEqual(waits, [60000, 60000]);
+  assert.equal(calls.length, 3, '1 tentativa por espera, sem martelar');
+});
+
+test('requestNewGame: queda depois de accepted espera 2 s antes do 1o POST; sem accepted não espera', async () => {
+  const api = await load('api');
+  const waits = [];
+  const realSet = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms) => { waits.push(ms); return realSet(fn, 0); };
+  try {
+    fakeFetch({ stream: stream(sse('accepted', {})), post: json(STATE) });
+    await api.requestNewGame(PAYLOAD, ID, 'on', {});
+    assert.deepEqual(waits, [2000]);
+  } finally { globalThis.setTimeout = realSet; }
 });

@@ -295,7 +295,17 @@ def test_opening_stream_narrative_before_commit(world):
         reader = _start(_open_req())
         first = await reader.until("narrative")  # ja com o commit bloqueado (ou nem iniciado)
         assert first[1]["chunk"]
-        assert not world.commits and "state" not in _names(reader.seen)
+        while True:  # continua lendo ate o fluxo silenciar com o commit preso
+            try:
+                await reader.next(timeout=0.7)
+            except TimeoutError:
+                if world.commit_reached.is_set():
+                    break
+            except StopAsyncIteration:  # o fluxo acabou antes do commit: a afirmacao abaixo reprova
+                break
+        assert not world.commits and "state" not in _names(
+            reader.seen
+        )  # `state` so depois do commit
         world.gate.set()
         events = await reader.drain()
         assert _names(events)[0] == "accepted" and _names(events)[-1] == "state"
@@ -756,3 +766,59 @@ def test_opening_stream_closed_after_accepted_fails_the_claim(world):
     _run(main)
     assert world.commits == [] and len(world.fails) == 1
     assert _post(_open_req(action)).game_id  # o POST de fallback nao toma 409
+
+
+def test_opening_stream_failure_releases_claim_without_release_failed_log(world, monkeypatch):
+    """A falha na abertura libera o claim UMA vez (com uso): nada de `operation.release_failed` em error."""
+    import observability.telemetry as telemetry
+    import routes.turn as turn
+
+    logged = []
+    real = telemetry.log_event
+    monkeypatch.setattr(
+        telemetry, "log_event", lambda a, e, **f: (logged.append((a, e)), real(a, e, **f))[1]
+    )
+    monkeypatch.setattr(
+        turn,
+        "game_graph",
+        _Hook(turn.game_graph, "archivist", lambda _d: (_ for _ in ()).throw(RuntimeError("boom"))),
+    )
+
+    async def main():
+        return await _start(_open_req()).drain()
+
+    assert _names(_run(main))[-1] == "error" and len(world.fails) == 1
+    assert ("operation", "release_failed") not in logged
+
+
+def test_opening_stream_worker_gets_owner_from_route_principal(world, monkeypatch):
+    """O selo do cenario usa o dono do principal; ele so existe na thread da requisicao e no worker via scope."""
+    import api_core
+    from infrastructure import request_context
+
+    seen = []
+    real_owner = api_core._prologue_owner
+    monkeypatch.setattr(
+        api_core, "_prologue_owner", lambda: (seen.append(real_owner()), seen[-1])[1]
+    )
+    principal = SimpleNamespace(user_id=uuid.uuid4())
+    # principal so no ContextVar (como em producao), nunca por `current_principal` global
+    monkeypatch.undo()
+    monkeypatch.setattr(api_core, "_database_profile", lambda: True)
+    monkeypatch.setattr(
+        api_core, "_prologue_owner", lambda: (seen.append(real_owner()), seen[-1])[1]
+    )
+    import routes.opening as opening
+    from infrastructure import runtime
+
+    monkeypatch.setattr(runtime, "get_runtime", lambda: SimpleNamespace(turn_coordinator=world))
+    monkeypatch.setattr(opening, "_enforce_owner_budget", lambda *a, **k: None)
+    monkeypatch.setenv("RPG_OPENING_STREAM", "on")
+
+    async def main():
+        with request_context.principal_scope(principal):
+            resp = opening.game_new_stream(_open_req())
+        return await Reader(resp).drain()  # fora do scope: o worker recebe o principal da rota
+
+    assert _names(_run(main))[-1] == "state"
+    assert seen and set(seen) == {str(principal.user_id)}
