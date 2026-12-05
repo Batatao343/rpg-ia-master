@@ -169,6 +169,10 @@ Nada muda em runtime enquanto o card instalado não tiver entrada `per_minute`. 
 
 ## Não rodou e por quê
 
+- **Pouso da Etapa 0 (05/12):** suíte completa 1× na branch (`FULL_N=2`): 12449 passed, 331 skipped, 1 xfailed, 0 falha.
+  O `test_speech_finance_local.py` (`infra_local`) não rodou: exige Postgres local. Nenhuma chamada real a provider
+  foi feita; a codificação `languages[]` e a variante de `usage` do `gpt-transcribe` só se confirmam na Etapa 1.
+
 - Ainda nada: a spec está em `draft`. Previsto: a Etapa 1 e o §6 dependem da chave e do gasto do dono, do corpus gravado e da escrita no staging. Os testes `*_local.py` (`tests/test_speech_finance_local.py`) precisam de Postgres, que não existe nesta máquina (D-36); o executor diz no hand-back se o CI os cobre.
 - O autor desta spec não rodou pytest nem consultou o staging (só leitura de código, RAM baixa). Os números de custo vêm só de `docs/spec431/fontes.md` (`bcfa52a6`); tudo o que depende da página de `gpt-transcribe` está em `Requer: web`.
 
