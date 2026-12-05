@@ -43,7 +43,20 @@ recomendação dos autores.
   No staging ainda não houve corte depois do deploy (só o de 23/11, US$ 1,00).
 - **423, Fase A `on` no staging** (preset em `0852cb49`, registro em `6f75d73f`): `shadow` com 15 prólogos e
   `would_replace` 0 de 15; `on` com 6 aberturas, 1º texto do prólogo p50 1,73 s por API e ~2,9 s no navegador, prólogo
-  completo 7,84 s (limite 8,03 s), 0 partida duplicada; em 1440 e 390 os botões só ligam no fim. Faltam B1 e B2.
+  completo 7,84 s (limite 8,03 s), 0 partida duplicada; em 1440 e 390 os botões só ligam no fim. Faltava a fase B.
+- **423, Etapa B1 pousada** (`eef926d7`): refatoração sem mudança de comportamento, com oráculo gravado antes de
+  mover código. `services/new_game_state.py` (`build_new_game`) e `routes/sse_core.py` (laço SSE genérico) saíram de
+  `routes/turn.py`, que caiu de 1902 para 1380 linhas. A revisão Opus reprovou a 1ª rodada por um P1: quatro eventos
+  de log (`sse.error`, `sse.token_replace` e os dois `shadow`) saíam por um `log(...)` genérico e sumiam do catálogo de
+  eventos; o logger injetado ganhou o nome `sse_log` e a 2ª rodada aprovou. Suíte: 12453 passed, 0 falha. `validate`,
+  `audit-local` e `eval-gates` verdes no sha. Follow-ups: dois erros de tipo de `ThreadMenu` que já existiam e ficam
+  fora do gate de tipos; o golden do SSE só cobre as flags em `on`.
+- **Staging em `eef926d7`** (dois deploys no dia, `b3cf6fdc` e depois este): `post_deploy_smoke`, `vercel_smoke` e
+  `e2e_session` verdes nos dois. Front da 392 conferido em Chromium real no `b3cf6fdc` (turno com recarga em voo: 1
+  consulta, 1 eco; carta de combate: 1 `POST`, 0 consulta antes). Com a B1, 6 aberturas reais: 6 de 6 com 200, 1 save
+  por conta, 1º trecho do prólogo p50 1,50 s, `POST /game/new` p50 17,7 s (14,5 a 18,5 s), que fica como baseline da
+  B2. Evidência em `docs/auditorias/latencia-staging-2026-12-05/`. Observação: o `vercel_smoke` falhou 2 vezes na 1ª
+  requisição (tentativa única, erro de transporte) quando rodou logo depois do `post_deploy_smoke`, e passou sozinho.
 - **392 `done`** (`87fb419c`): `App.tsx` de 965 para 274 linhas, com `useAccountBalance` e `useAuthSession`, `useTurn`
   e `useGameActions` extraídos sem mudar comportamento. A spec previa 5 commits; as Etapas 2 e 3 foram fundidas porque
   o compilador do `react-hooks` passa a analisar o `App` assim que o saldo vira hook. Caso novo no `turn-retry`: 401 no

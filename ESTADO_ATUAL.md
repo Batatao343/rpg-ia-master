@@ -8,18 +8,18 @@
 
 ## Estado em 10 linhas
 
-- **staging = `0852cb49` (05/12)**: card `2026-12-04-v1`; `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_ACTION_QUEUE` e `RPG_PROLOGUE_STREAM` em `on`; `RPG_ARCHIVE_RECORD` e `RPG_NARRATION_SIZE` em `shadow`. Inclui a 429. Kill switch `image_generation` desligado lá.
+- **staging = `eef926d7` (05/12)**: card `2026-12-04-v1`; `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_ACTION_QUEUE` e `RPG_PROLOGUE_STREAM` em `on`; `RPG_ARCHIVE_RECORD` e `RPG_NARRATION_SIZE` em `shadow`. Inclui 429, 433 Etapa 0, 392 e 423 B1. Kill switch `image_generation` desligado lá.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): `docs/spec197/runbooks/budget.md` § Renovação.
-- **Fechadas em 05/12:** 359, 379 (cobertura no CI: 89,0 % linhas, 82,2 % ramos), 392 (`App.tsx` 965 → 274 linhas), 404 (10 rotas de entrega), 420. **413** `in-progress` por 2 critérios que não rodam nesta máquina.
+- **Fechadas em 05/12:** 359, 379, 392, 404, 420. **413** `in-progress` por 2 critérios que não rodam nesta máquina.
 - **Pousadas em 05/12, ainda `in-progress`:** 429 (corte de stream pelo preço do card, limitado à reserva; faltam a calibração paga da §6.1–6.2 e o I7 em Postgres) e 433 Etapa 0 (card por minuto inerte e script de medição).
 - **425 (`gpt-image-2` desliga em 10/02/2027):** preparação da Etapa 1 na `main`; nada gasto (05/12, dono: "não agora").
-- **Latência:** 419, 420, 421 e 430 `done`; 423 Fase A `on` no staging (1º texto do prólogo p50 1,7 s; faltam as fases B1/B2); 422 (`shadow`: só ~40 % dos descansos sem IA), 427 e 428 `in-progress`. Relatórios: `docs/auditorias/latencia-staging-2026-12-04.md` e `…-12-05/`.
-- Suíte: última completa em 05/12, 12449 passed; e2e completo 534 passed. Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio, no CI); `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes".
+- **Latência:** 419, 420, 421 e 430 `done`; 423 Fase A `on` no staging (1º texto do prólogo p50 1,5 s) e B1 pousada; B2 em revisão; 422 (`shadow`: só ~40 % dos descansos sem IA), 427 e 428 `in-progress`. Relatórios: `docs/auditorias/latencia-staging-2026-12-04.md` e `…-12-05/`.
+- Suíte: última completa em 05/12, 12453 passed; e2e completo 534 passed. Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio, no CI); `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes".
 
 ## Próximos 3 passos
 
-1. **423 B1** (em execução, worktree `rpg-spec-423`) e depois **B2**.
-2. No staging: conferir o 1º `stream_interrupted` depois do deploy (429 §6.3).
+1. **423 B2** (em revisão, worktree `rpg-spec-423`); depois §6.3–6.5 no staging.
+2. **384 D1**: smoke real por flag no staging e as 7 aposentadorias. No staging: conferir o 1º `stream_interrupted` (429 §6.3).
 3. **Até 24/12:** renovar os 4 rate cards. Follow-ups: `smoke_ab.py` não loga com Turnstile real; `account_deletion_recovery`/`s192.vercel` leem log com o token vencido; `red_green.py` não prova vermelho em spec só de `tests/`.
 
 ## Bloqueios no dono
