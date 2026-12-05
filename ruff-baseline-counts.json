@@ -1000,7 +1000,7 @@
   "services/lore_quests.py": {
    "BLE001": 1,
    "C901": 1,
-   "PERF401": 5
+   "PERF401": 4
   },
   "services/map_view.py": {
    "C901": 1,
