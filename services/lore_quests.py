@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from collections.abc import Callable
 from typing import Any
 
 from services import world_pressures as wp
@@ -270,7 +271,9 @@ def _hunt_anchor(enemy_id: str, region: str) -> dict:
     return {"type": "enemy", "id": enemy_id, "region_id": region}
 
 
-def _route_items(state: dict, npc_key: str, region: str, maxn: int, free) -> list[dict]:
+def _route_items(
+    state: dict, npc_key: str, region: str, maxn: int, free: Callable[[str, dict], bool]
+) -> list[dict]:
     """Rotas de entrega ofertaveis aqui: filtra (regiao, validade, patrono, cooldown) e so
     entao limita a `maxn` (SPEC-404 R1), na ordem do arquivo."""
     out: list[dict] = []

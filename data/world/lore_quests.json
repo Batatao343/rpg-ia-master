@@ -33,7 +33,12 @@
       "to": "na_anel_lama",
       "item_id": "musgo_cinzento",
       "qty": 2,
-      "patron_tags": ["druida", "erv", "curandeir", "druidas_ciclo_cinzento"],
+      "patron_tags": [
+        "druida",
+        "erv",
+        "curandeir",
+        "druidas_ciclo_cinzento"
+      ],
       "lore_ref": "lore_nova/locations.txt:114-114",
       "lore_keyword": "Nova Arcádia"
     },
@@ -43,27 +48,42 @@
       "to": "brekmar",
       "item_id": "lingote_aco_vorr",
       "qty": 3,
-      "patron_tags": ["mercador", "ferr", "minei", "sindicat"],
+      "patron_tags": [
+        "mercador",
+        "ferr",
+        "minei",
+        "sindicat"
+      ],
       "lore_ref": "lore_nova/items.txt:26-28",
       "lore_keyword": "Vorr"
     },
     {
-      "id": "nova_arcadia_corda_brekmar",
+      "id": "nova_arcadia_erva_amarga_brekmar",
       "origin_region": "nova_arcadia",
       "to": "brekmar",
-      "item_id": "corda",
-      "qty": 3,
-      "patron_tags": ["mercador", "comerc", "lojist"],
+      "item_id": "erva_amarga",
+      "qty": 2,
+      "patron_tags": [
+        "mercador",
+        "comerc",
+        "boticar",
+        "lojist"
+      ],
       "lore_ref": "lore_nova/locations.txt:462-462",
       "lore_keyword": "suprimentos"
     },
     {
-      "id": "nova_arcadia_kit_medico_pradaria",
+      "id": "nova_arcadia_erva_amarga_pradaria",
       "origin_region": "nova_arcadia",
       "to": "pr_vaelorn",
-      "item_id": "kit_medico",
+      "item_id": "erva_amarga",
       "qty": 2,
-      "patron_tags": ["boticar", "medic", "curandeir", "mercador"],
+      "patron_tags": [
+        "boticar",
+        "medic",
+        "curandeir",
+        "mercador"
+      ],
       "lore_ref": "lore_nova/locations.txt:405-405",
       "lore_keyword": "bandidos"
     },
@@ -72,8 +92,13 @@
       "origin_region": "nova_arcadia",
       "to": "montanhas_afiadas",
       "item_id": "corda",
-      "qty": 4,
-      "patron_tags": ["mercador", "comerc", "guia", "viajante"],
+      "qty": 3,
+      "patron_tags": [
+        "mercador",
+        "comerc",
+        "guia",
+        "viajante"
+      ],
       "lore_ref": "lore_nova/locations.txt:360-360",
       "lore_keyword": "equipamento"
     },
@@ -83,7 +108,14 @@
       "to": "costa_negra",
       "item_id": "corda",
       "qty": 5,
-      "patron_tags": ["mercador", "comerc", "estaleir", "marinh", "capit"],
+      "patron_tags": [
+        "mercador",
+        "comerc",
+        "estaleir",
+        "marinh",
+        "capit",
+        "atravess"
+      ],
       "lore_ref": "lore_nova/locations.txt:336-336",
       "lore_keyword": "Durrak"
     },
@@ -92,8 +124,13 @@
       "origin_region": "skallgard",
       "to": "na_anel_ferro",
       "item_id": "minerio_ferro",
-      "qty": 4,
-      "patron_tags": ["mercador", "ferr", "minei", "sindicat"],
+      "qty": 1,
+      "patron_tags": [
+        "mercador",
+        "ferr",
+        "minei",
+        "sindicat"
+      ],
       "lore_ref": "lore_nova/locations.txt:61-61",
       "lore_keyword": "Fundições"
     },
@@ -103,29 +140,44 @@
       "to": "costa_negra",
       "item_id": "lingote_aco_vorr",
       "qty": 2,
-      "patron_tags": ["mercador", "ferr", "tecnolog", "artesa"],
+      "patron_tags": [
+        "mercador",
+        "ferr",
+        "tecnolog",
+        "artesa"
+      ],
       "lore_ref": "lore_nova/locations.txt:334-334",
       "lore_keyword": "Skallgard"
     },
     {
       "id": "pantano_erva_amarga_xylos",
       "origin_region": "pantano_melancolia",
-      "to": "selva_xylos",
+      "to": "sx_cidades_hospedeiros",
       "item_id": "erva_amarga",
-      "qty": 4,
-      "patron_tags": ["druida", "erv", "curandeir", "druidas_ciclo_cinzento"],
-      "lore_ref": "lore_nova/locations.txt:195-195",
-      "lore_keyword": "Druidas"
+      "qty": 2,
+      "patron_tags": [
+        "druida",
+        "erv",
+        "curandeir",
+        "druidas_ciclo_cinzento"
+      ],
+      "lore_ref": "lore_nova/locations.txt:201-201",
+      "lore_keyword": "Hospedeiros"
     },
     {
-      "id": "pradaria_ferro_brekmar",
+      "id": "pradaria_ferro_anel_ferro",
       "origin_region": "pradaria_ruinas",
-      "to": "brekmar",
+      "to": "na_anel_ferro",
       "item_id": "minerio_ferro",
-      "qty": 3,
-      "patron_tags": ["mercador", "armeir", "comerc", "nomad"],
-      "lore_ref": "lore_nova/locations.txt:462-462",
-      "lore_keyword": "reparos"
+      "qty": 1,
+      "patron_tags": [
+        "mercador",
+        "armeir",
+        "comerc",
+        "nomad"
+      ],
+      "lore_ref": "lore_nova/locations.txt:67-67",
+      "lore_keyword": "fundições"
     }
   ]
 }

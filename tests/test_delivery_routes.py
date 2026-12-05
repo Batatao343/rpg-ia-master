@@ -90,23 +90,45 @@ def test_route_destinations_spread():
     assert all(_region(r["to"]) != r["origin_region"] for r in ROUTES)
 
 
+def _sellers(item_id: str, region: str) -> list[dict]:
+    return [
+        m
+        for m in MERCHANTS.values()
+        if item_id in m["base_stock"] and _region(m["location_id"]) == region
+    ]
+
+
 @pytest.mark.parametrize("route", ROUTES, ids=[r["id"] for r in ROUTES])
 def test_every_route_fulfillable_and_profitable(route):
     art = ARTIFACTS[route["item_id"]]  # (a)
     assert art["type"] == "material"
-    sellers = [  # (b)
-        m
-        for m in MERCHANTS.values()
-        if route["item_id"] in m["base_stock"]
-        and _region(m["location_id"]) == route["origin_region"]
-    ]
+    sellers = _sellers(route["item_id"], route["origin_region"])  # (b)
     assert sellers, "nenhum mercador da regiao de origem vende o item"
-    cost = route["qty"] * art["value_gold"] * min(m["price_mult"] for m in sellers)  # (c)
-    assert cost <= max(CFG["rewards"]["entregar_material"]), cost
+    assert route["qty"] <= max(m["base_stock"][route["item_id"]] for m in sellers)
     assert route["to"] in WORLD  # (e)
-    origins = [lid for lid, loc in WORLD.items() if _region(lid) == route["origin_region"]]
+    origins = [lid for lid in WORLD if _region(lid) == route["origin_region"]]
     periods = [wd.travel_periods(o, route["to"]) for o in origins]  # (d)
-    assert any(p is not None and p >= CFG["constants"]["DELIVERY_MIN_PERIODS"] for p in periods)
+    valid = [p for p in periods if p is not None and p >= CFG["constants"]["DELIVERY_MIN_PERIODS"]]
+    assert valid
+    cost = route["qty"] * art["value_gold"] * min(m["price_mult"] for m in sellers)  # (c)
+    if route["id"] in LEGACY_IDS:
+        # R6: a rota atual de Vorr da prejuizo e nao pode mudar nesta spec; mantem o criterio antigo.
+        assert cost <= max(CFG["rewards"]["entregar_material"]), cost
+        return
+    gold, _label = lq.reward_for("entregar_material", {"periods": min(valid)}, "npc")
+    assert cost < gold, (cost, gold)
+
+
+@pytest.mark.parametrize("route", ROUTES, ids=[r["id"] for r in ROUTES])
+def test_destination_does_not_already_sell_item(route):
+    if route["id"] in LEGACY_IDS:
+        return
+    assert not _sellers(route["item_id"], _region(route["to"]))
+
+
+def test_new_routes_have_own_lore_ref():
+    refs = [r["lore_ref"] for r in ROUTES if r["id"] not in LEGACY_IDS]
+    assert len(refs) == len(set(refs))
 
 
 @pytest.mark.parametrize("route", ROUTES, ids=[r["id"] for r in ROUTES])

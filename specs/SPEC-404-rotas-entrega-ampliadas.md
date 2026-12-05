@@ -123,13 +123,15 @@ Todos os trechos são de `lore_nova/locations.txt` (público).
 
 | Rota (origem → destino, material × qty) | Linha | Por quê |
 |---|---|---|
-| `nova_arcadia_corda_brekmar` (nova_arcadia → brekmar, corda × 3) | 462 | Brekmar: "tripulações precisam de suprimentos"; corda é suprimento de navio. |
-| `nova_arcadia_kit_medico_pradaria` (nova_arcadia → pr_vaelorn, kit médico × 2) | 405 | Perigo "moderno" da Pradaria (bandidos, disputas de vilas, nômades) gera feridos. |
-| `nova_arcadia_corda_montanhas` (nova_arcadia → montanhas_afiadas, corda × 4) | 360 | Travessia mata "quem não tem equipamento adequado". |
+| `nova_arcadia_erva_amarga_brekmar` (nova_arcadia → brekmar, erva amarga × 2) | 462 | Brekmar: "tripulações precisam de suprimentos"; ervas de bordo. Brekmar não vende erva. |
+| `nova_arcadia_erva_amarga_pradaria` (nova_arcadia → pr_vaelorn, erva amarga × 2) | 405 | Perigo "moderno" da Pradaria (bandidos, disputas, nômades) gera feridos. |
+| `nova_arcadia_corda_montanhas` (nova_arcadia → montanhas_afiadas, corda × 3) | 360 | Travessia mata "quem não tem equipamento adequado". |
 | `brekmar_corda_costa_negra` (brekmar → costa_negra, corda × 5) | 336 | O Estaleiro de Durrak depende do osso do Cemitério; corda para as equipes de extração. |
-| `skallgard_ferro_anel_ferro` (skallgard → na_anel_ferro, minério de ferro × 4) | 61 | As Fundições Valerianas "nunca param" e produzem armas e estrutura. |
+| `skallgard_ferro_anel_ferro` (skallgard → na_anel_ferro, minério de ferro × 1) | 61 | As Fundições Valerianas "nunca param" e produzem armas e estrutura. |
 | `skallgard_lingote_costa_negra` (skallgard → costa_negra, lingote de Vorr × 2) | 334 | Skallgard depende do óleo de leviatã dos Osshari; paga com aço. |
-| `pantano_erva_amarga_xylos` (pantano_melancolia → selva_xylos, erva amarga × 4) | 195 | Druidas do Ciclo Cinzento ainda não mapearam as plantas medicinais da selva. |
-| `pradaria_ferro_brekmar` (pradaria_ruinas → brekmar, minério de ferro × 3) | 462 | Brekmar oferece "reparos" de navio; precisa de metal. |
+| `pantano_erva_amarga_xylos` (pantano_melancolia → sx_cidades_hospedeiros, erva amarga × 2) | 201 | Os Hospedeiros comerciam resina nas bordas; ervas medicinais como moeda de troca (julgamento de autoria). |
+| `pradaria_ferro_anel_ferro` (pradaria_ruinas → na_anel_ferro, minério de ferro × 1) | 67 | O Anel de Ferro é a "máquina" das fundições; consome metal. |
+
+Revisão (P1-1/P1-2/P2-1): lucro conferido pela recompensa real (`lq.reward_for`, banda por distância), `qty` ≤ maior estoque da origem e o destino não vende o item. A `minerio_skallgard_brekmar` (legada) dá prejuízo e fica como está (R6).
 
 Total 10 rotas; origens: nova_arcadia 3, skallgard 3, pantano 2, brekmar 1, pradaria 1; 6 regiões de destino (nova_arcadia, brekmar, pradaria_ruinas, montanhas_afiadas, costa_negra, selva_xylos).
