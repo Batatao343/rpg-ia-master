@@ -5,6 +5,40 @@
 
 ---
 
+## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 404, 420; 392, 429 e 433 aprovadas)
+
+Pedido do dono: "finalize tudo que está em aberto". Decisões dele na sessão: piso de RAM liberado no dia (um agente
+por vez), escrita no staging, push da `main` a cada pouso verde e revisado, conserto dos PRs simples do Dependabot,
+`docs/arte/` no git (vídeo, aulas e TikTok ficam fora), gasto da 425 negado ("não agora"), 429 e 433 aprovadas pela
+recomendação dos autores.
+
+- **379 `done`** (`1a6f3e2a`): faltava só o baseline do primeiro `coverage.yml` (run de 08/11): 68.110 linhas, 89,0 %;
+  25.776 ramos, 82,2 %. Registrado em `docs/spec379/coverage-baseline.md`. **359 `done`** no mesmo commit: o conteúdo
+  já tinha sido entregue pela 349; só o cabeçalho estava aberto.
+- **Follow-up da 431 (P3-3)** (`67d66065`): `playtest/pricing.py` lê do rate card instalado o preço dos modelos que
+  estão no card; a cópia curada tinha o preço antigo da Groq e do DeepSeek e o teto `--real` subestimava o gasto.
+- **404 `done`** (pouso em `4a12f1d6`): 10 rotas de entrega (8 novas), `minerio_ferro` no armeiro de Vaelorn. A
+  revisão achou um defeito que o teste da spec escondia: comparava o custo da mercadoria com a recompensa máxima (40)
+  e não com a banda real da rota. Corrigido na rodada 2 (teste usa `reward_for`, quantidade ≤ estoque, destino não
+  vende o item). Suíte: 12305 passed, 1 falha (`PERF401` folgado em `services/lore_quests.py`, apertado e re-testado).
+  Fica com o dono: F2, a rota antiga `minerio_skallgard_brekmar` custa 33 e paga 25.
+- **420 `done`** (`06056f77`): os 2 itens de navegador no staging, em Chromium real. Carta de combate: 0 consultas
+  `GET …/operations/<id>` antes do `POST`. Reload com turno em voo: 1 consulta, 0 reenvio, 1 eco. Evidência em
+  `docs/auditorias/latencia-staging-2026-12-05/`.
+- **433 `approved`** (`94c66bb9`): fontes oficiais lidas em 05/12 (`docs/spec433/fontes.md`). `gpt-transcribe` aceita
+  arquivo no endpoint atual a US$ 0,0045/min; `gpt-4o-transcribe` desliga no mesmo dia do modelo atual (26/02/2027); o
+  campo `language` vira `languages`. O gasto de US$ 1,00 e o corpus de voz (D4) seguem com o dono.
+- **429 `approved`** (branch `spec-429`): D-1 = (a) limitada por (b), D-2 = S0, D-3 = H0, D-4 e D-6 sim. D-5 (saldo no
+  DeepSeek, `GOOGLE_API_KEY` no staging) é ação do dono.
+- **392 `approved`**: draft completo do autor Opus (6 etapas; `useAuthSession`, `useTurn`, `useGameActions`); D1 a D6
+  pela recomendação.
+- **Arte** (`d4d623c8`): 13 documentos de `docs/arte/` (bestiário e criaturas novas) versionados.
+- **Dependabot:** 5 PRs vermelhos. #84 (pip) tem conserto mecânico; #81 espera a aprovação do environment
+  `eval-governance`; #83 mexe no pin do Playwright (eval protegido); #77 e #75 são major. PR #42 (TypeScript 7) segue
+  esperando o typescript-eslint.
+- Nota de 22/11 movida do ESTADO: o dono liberou tudo que não exige ação externa dele; push de branch `spec-NNN`
+  autorizado com `RPG_WT_PUSH=1` em pouso de risco alto.
+
 ## 2026-12-04 — Testes offline, flake do golden 382 e script de medição de imagem (432, 433, 434, 425)
 
 - **434 `done`** (`d4f76230`): o flake `test_spec382_node_golden[campaign_secret_rusher_off]` era sorteio, não ordem. `event_id[:8]` só com letras a–f escapava do `_HEX_RE` do harness, que exige um dígito (1 em 2.557 por id; prova por sha recomputado). Máscara por chave (`id`/`*_id`) e por prefixo (`dyn_`, `dyn_rule_`), dump automático em `.tmp/spec382-dump/` quando diverge, fixture que restaura o logger `rpg` depois de cada teste. Os 66 digests não mudaram.
