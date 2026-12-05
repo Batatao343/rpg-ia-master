@@ -419,3 +419,94 @@ bash scripts/dev/py.sh scripts/dev/size_budget.py → rc 0
 bash scripts/dev/py.sh scripts/dev/type_gate.py --check → OK types
 npm run typecheck / typecheck:e2e / lint → rc 0
 ```
+
+---
+
+## Etapa B1 (R9–R11) — revisão sol, 05/12
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `68e3a29c` (oráculo em `199f1a56`)
+
+### Escopo
+
+`git diff main...HEAD` no worktree `rpg-spec-423`: `199f1a56` (só `tests/test_new_game_state.py`,
+`tests/test_sse_core.py` e os 2 goldens; nenhum arquivo de produção) e `68e3a29c` (refatoração:
+`services/new_game_state.py`, `routes/sse_core.py`, `routes/turn.py` 1902 → 1380, `routes/opening.py`,
+baselines; não toca golden nem os 2 testes novos). Comparei por leitura `build_new_game` com o
+`_create_game` antigo, `_Presenter`/`stream_worker_events` com o `_stream_turn_events` antigo e
+`bind_stream_sinks` com o trecho de `_run_turn_collected`. Fora: B2, staging, provider real.
+
+### Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B1-P1-1 | P1 | `routes/sse_core.py:77,185,198,281,368` (e `scripts/gen_event_catalog.py:37`) | Os eventos `sse.error`, `sse.token_replace`, `sse.early_narrative_shadow` e `sse.token_stream_shadow` passaram a sair por `log(...)`/`self.log(...)`, nomes que o scanner AST do catálogo (SPEC-262 R4) não conhece (só `_sse_log`). A suíte fica vermelha: `tests/test_log_event_registry.py::test_registry_has_no_stale_events` e `::test_registry_and_doc_are_fresh` falham na branch e passam na `main` (conferido com `scan()` numa cópia da `main`). Quem regerar o catálogo apaga os 4 eventos de `observability/events.py` e de `docs/operacao/EVENTOS_DE_LOG.md`. | Fazer o scanner enxergar as chamadas sem mudar o catálogo: p.ex. renomear o parâmetro/atributo para um nome próprio (`sse_log` no `_start_worker`/`record_early_delivery` e `self.sse_log` no `_Presenter`) e registrar esses nomes exatos em `WRAPPERS` como `("fixed", "sse", 0)` (não registrar `log` nem `self.log`, genéricos demais). Rodar `scripts/gen_event_catalog.py` e confirmar que `observability/events.py` e o doc saem **sem diff**; `tests/test_log_event_registry.py` verde. |
+| B1-P3-1 | P3 | `routes/sse_core.py:51` | `worker_done` loga `worker_finished_after_disconnect` pelo `sse_log` do módulo, não pelo `log` injetado (no antigo saía por `routes.turn._sse_log`). Em produção dá no mesmo; só o espião de teste deixa de ver esse evento pelo caminho do worker. | Passar o mesmo logger a `worker_done` junto com a correção do P1-1. |
+| B1-P3-2 | P3 | `services/new_game_state.py:210` | Desvio 2: primeira dependência `services/` → `api_core` (camada HTTP). Import tardio, sem ciclo em runtime, e `_prologue_owner` só lê o principal do contexto; mas `build_new_game` deixa de ser "puro" no sentido de não depender da requisição. | Follow-up (pode ir na B2): `build_new_game(req, *, owner: str)` com o dono resolvido na rota, ou mover `_prologue_owner` para `infrastructure/request_context`. |
+| B1-P3-3 | P3 | `services/new_game_state.py:221-235` | Os 2 erros de tipo (`ThreadMenu` onde `revalidate_scenario`/`scenario_to_state_seed` declaram `dict \| None`) já existiam em `routes/turn.py:270/279` da `main` (rodei `type_gate.py --files routes/turn.py` na `main`). Nenhum dos dois arquivos está no `include` do basedpyright, por isso o gate dá `OK types: nenhum erro novo`. Não é regressão. | Follow-up: anotar `menu: ThreadMenu \| None` em `services/prologue.py` (que está no escopo do gate). |
+| B1-P3-4 | P3 | `tests/test_sse_core.py:68-69` | O golden do SSE só exercita `RPG_EARLY_NARRATIVE=on` + `RPG_TOKEN_STREAM=on` (o default do `flags.yaml` é `shadow`/`shadow`). Minha mutação que inverte `visual`/narração no ramo sem entrega antecipada passou no golden; quem a pegou foi `tests/test_streaming.py` (`test_stream_ordem_de_eventos`, `test_shadow_mode_keeps_order_and_logs`). A cobertura junta (golden + `test_streaming.py` sem edição) basta; registro para a B2 não contar só com o golden. | Nenhuma nesta etapa. |
+
+### Desvios do executor
+
+1. `principal`/`log` em `stream_worker_events`: aceito. `log=_sse_log` em `routes/turn.py:1350` é lido do
+   global do módulo a cada chamada; em produção é o próprio `sse_core.sse_log`, nada some do log. É, porém,
+   a raiz do B1-P1-1 (o scanner não segue a injeção).
+2. Import tardio de `_prologue_owner`: sem ciclo (`api_core` não importa `services.new_game_state`), mas vira B1-P3-2.
+3. Nomes privados movidos: nenhum módulo nem teste importa `_sse`, `_early_event`, `_worker_done`,
+   `_record_early_delivery`, `_SSE_PING_S` ou `_NARRATIVE_CHUNK` de `routes.turn` (grep). `routes/opening.py`
+   só troca a origem de `_sse` (mesma função); `_SSE_PING_S` da abertura é constante própria; testes de
+   `/game/prologue/stream` verdes.
+4. `_Presenter`: ordem igual por leitura (ack → worker → modos; `phase` antes de `route`; `visual` antes/depois da
+   narração por ramo; `state` por último; `narrative_shown` em `http_error` e `exc`). Única mudança: o `visual` é
+   serializado antes de `finish_tokens` no ramo de tokens (sem efeito colateral). `except` de mesmo alcance
+   (`suppress(Exception)` = o `try/except: pass` antigo); `finally: worker_done` mantido; thread `contextualize` +
+   `principal_scope` iguais; desconexão segue pelo `yield from` em `_stream_turn` com o mesmo `finally`.
+   `bind_stream_sinks`: mesma ordem (`early_mode()` antes de `token_stream_mode()`), bind antes do `try` e
+   `unbind` no `finally` de `_run_turn_collected` (`routes/turn.py:954`) como antes.
+5. Normalização: aceita. `uuid4` fixo por caso torna tudo derivado determinístico; a máscara só troca o
+   texto do uuid/ISO e chaves de tempo. O `sha256` do `state` é mais estrito que o payload (qualquer campo
+   diferente muda o hash); estável (passa na `main` e na branch, repetidamente).
+6. Baselines: só encolheram (`baseline_growth.py --base main` rc 0); as 3 entradas da allowlist de
+   `except` silencioso viraram `# silent-ok` com motivo em `sse_core.py`.
+
+Guard de `FallbackLLM`: a B1 não cria chamada de LLM nova. Resposta de erro: `exc` continua virando evento
+`error` 500 genérico, sem 500 HTTP no meio do stream. Nenhuma flag nova.
+
+### Evidência verificada (B1)
+
+```text
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_new_game_state.py::test_create_game_equivalence_post | pass | pass | OK |
+| tests/test_sse_core.py::test_turn_sse_golden_sequence | pass | pass | OK |
+red_green: 2/2 OK
+```
+
+Mutações locais na branch (desfeitas; `git status` limpo no fim):
+
+- `world_calendar.init_new_game` pulado em `build_new_game` → golden do POST **e** do SSE vermelhos.
+- `state["npcs"] = seed["npcs"]` pulado em `_apply_scenario` → golden do POST vermelho (`cenario_legado`).
+- `narrative_shown` retirado de `_Presenter.on_error` → golden do SSE vermelho (`falha_apos_narracao`).
+- `visual` depois da narração no ramo sem entrega antecipada → golden do SSE **verde** (B1-P3-4);
+  `test_streaming.py` vermelho (2 testes).
+
+### Comandos rodados (B1)
+
+```text
+bash scripts/dev/red_green.sh 423 --equivalence → red_green: 2/2 OK
+bash scripts/dev/pt.sh <new_game_state, sse_core, streaming, hardening_persistencia_sse, prologue, spec351_api, spec351_prologue, opening_stream, prologue_stream{,_options,_route}, size_budget, ruff_counts, ruff_protected_exempt, no_silent_except, structured_output_guards, correlation_isolation, spec361_integracao, latency_metrics_compat> -n 2 → 167 passed, 1 skipped
+bash scripts/dev/pt.sh tests/test_log_event_registry.py -n 2 → 2 failed (B1-P1-1); na main o scan acha os 4 eventos
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu (rc 0)
+bash scripts/dev/py.sh scripts/dev/size_budget.py → rc 0
+bash scripts/dev/py.sh scripts/dev/type_gate.py --land --base main --repo . → OK types: nenhum erro novo
+type_gate.py --files (branch e main) → os 2 erros de ThreadMenu existem nos dois (B1-P3-3)
+bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → só colisões de nome sem a mesma semântica
+```
+
+Não verificado: smoke real (B1 é refatoração e não tem rota nova); suíte completa (é do coordenador).
+
+### Pendências (B1)
+
+- Executor: B1-P1-1 (e B1-P3-1 junto), depois `tests/test_log_event_registry.py` e os 2 goldens verdes.
+- Follow-ups: B1-P3-2 e B1-P3-3 (podem ir na B2 ou em spec própria).
+
+> **Veredito:** `CHANGES_REQUIRED`
