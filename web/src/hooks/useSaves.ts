@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import * as api from "../api";
 import { safeStorage } from "../safeStorage";
 import { loadPending, clearPending } from "../pendingOperation";
@@ -6,6 +7,7 @@ import { speakerFromHistory } from "../lib";
 import { errMsg, errRequestId } from "../lib/errorMessages";
 import type { CombatSimulatorPayload, CreatePayload, GameResponse } from "../types";
 import { LS_KEY, type AppCore } from "./core";
+import type { OpeningStream } from "./useTurn";
 
 /** Carrega o histórico paginado do save para o log. Sem estado próprio: só lê/escreve no `core`. */
 export async function loadHistory(core: AppCore, gid: string, generation: number) {
@@ -35,35 +37,73 @@ export function useSaves(
     resetImageQuote: () => void;
     resetTurn: () => void;
     loadHistory: (gid: string, generation: number) => Promise<void>;
+    opening: OpeningStream;
   },
 ) {
   const { busy, setBusy, session, owner, gameId, data, setData, continueData, setScreen, setLog, setThinking,
     setBanner, setPending, setSaves } = core;
-  const { onTurn, openImageQuote, resetImageQuote, resetTurn, loadHistory } = deps;
+  const { onTurn, openImageQuote, resetImageQuote, resetTurn, loadHistory, opening } = deps;
+  // SPEC-423 R16: ficha + `action_id` do clique, vivos até o `state` (retry reusa os dois).
+  const creation = useRef<{ payload: CreatePayload; actionId: string; mode?: string } | null>(null);
+  const [creationFailed, setCreationFailed] = useState(false);
 
-  async function handleCreate(payload: CreatePayload) {
+  async function handleCreate(payload: CreatePayload, openingStream?: string, reuseActionId?: string) {
     if (busy) return;
     setBusy(true);
     const generation = ++session.current;
+    const actionId = reuseActionId ?? crypto.randomUUID(); // UMA vez por clique: stream, POST e retry
+    creation.current = { payload, actionId, mode: openingStream };
+    setCreationFailed(false);
     resetImageQuote();
     setScreen("play");
     setLog([]);
     setThinking(true);
+    const active = () => session.current === generation;
+    let hadChunks = false;
     try {
-      const r = await api.newGame(payload);
-      if (session.current !== generation) return;
-      onTurn(r);
+      const r = await api.requestNewGame(payload, actionId, openingStream, {
+        onChunk: (chunk, done, live) => { if (active()) { if (!done) hadChunks = true; opening.appendChunk(chunk, done, live); } },
+        onReset: () => { if (active()) opening.resetStreamText(); },
+        onReplace: text => { if (active()) opening.replaceStreamText(text); },
+        onVisual: visual => { if (active()) opening.attachStreamVisual(visual); },
+        onFallback: () => { if (active()) { hadChunks = false; opening.dropPartial(); } },
+      });
+      if (!active()) return;
+      creation.current = null;
+      opening.finish(r, hadChunks);
       if (payload.generate_portrait && r.game_id) {
         void openImageQuote(r.game_id);
-
       }
     } catch (err) {
-      if (session.current !== generation) return;
+      if (!active()) return;
+      const banner = { msg: "Falha ao criar personagem: " + errMsg(err), kind: "error" as const, requestId: errRequestId(err) };
+      if (err instanceof api.HttpError && err.narrativeShown) {
+        // SPEC-423 R15/R16: o texto já foi lido e a partida NÃO existe: fica na tela com "não salvo" + retry (mesmo action_id).
+        opening.markUnsaved();
+        setCreationFailed(true);
+        setBanner(banner);
+        return;
+      }
+      opening.dropPartial();
+      creation.current = null;
       setScreen("create");
-      setBanner({ msg: "Falha ao criar personagem: " + errMsg(err), kind: "error", requestId: errRequestId(err) });
+      setBanner(banner);
     } finally {
-      if (session.current === generation) { setThinking(false); setBusy(false); }
+      if (active()) { setThinking(false); setBusy(false); resetTurn(); }
     }
+  }
+
+  /** "Tentar de novo" depois de "não salvo": mesma ficha e mesmo `action_id` (o servidor decide entre replay e reexecução). */
+  function retryCreate() {
+    const last = creation.current;
+    if (last) void handleCreate(last.payload, last.mode, last.actionId);
+  }
+
+  /** "Voltar à criação": larga a tentativa e a narração órfã. */
+  function abandonCreate() {
+    creation.current = null;
+    setCreationFailed(false);
+    handleNew();
   }
 
   async function handleCreateSimulation(payload: CombatSimulatorPayload) {
@@ -141,11 +181,13 @@ export function useSaves(
   function handleNew() {
     if (busy) return;
     session.current++;
+    setCreationFailed(false);
     resetImageQuote(); resetTurn();
     setPending(null);
     setScreen(data?.combat_simulation?.enabled ? "simulator" : "create");
     setData(null);
   }
 
-  return { handleCreate, handleCreateSimulation, handleContinue, handleContinueSave, handleDeleteSave, handleNew };
+  return { handleCreate, handleCreateSimulation, handleContinue, handleContinueSave, handleDeleteSave, handleNew,
+    creationFailed, retryCreate, abandonCreate };
 }

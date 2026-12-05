@@ -59,9 +59,10 @@ export function App() {
   const { imageQuote, setImageQuote, imageBusy, imageError, resetImageQuote, openImageQuote,
     handleGeneratePortrait, confirmImageQuote, restorePortrait } = useImageQuote(core, refreshBalance);
   const loadHistory = (gid: string, generation: number) => loadHistoryFor(core, gid, generation);
-  const { turn, resetTurn, onTurn, handleAction, retryTurn, discardPending } = useTurn(core, { loadHistory, refreshBalance });
-  const { handleCreate, handleCreateSimulation, handleContinue, handleContinueSave, handleDeleteSave, handleNew } =
-    useSaves(core, { onTurn, openImageQuote, resetImageQuote, resetTurn, loadHistory });
+  const { turn, resetTurn, onTurn, handleAction, retryTurn, discardPending, opening } = useTurn(core, { loadHistory, refreshBalance });
+  const { handleCreate, handleCreateSimulation, handleContinue, handleContinueSave, handleDeleteSave, handleNew,
+    creationFailed, retryCreate, abandonCreate } =
+    useSaves(core, { onTurn, openImageQuote, resetImageQuote, resetTurn, loadHistory, opening });
   // SPEC-193: Android back/resume. Latest-state ref so the listeners registered once never go stale.
   const nativeCtx = useRef<NativeCtx>({ screen: "bootstrap" as Screen, busy: false, pending: null as PendingOperation | null, hasSaves: false });
   // eslint-disable-next-line react-hooks/refs -- espelho do último render para listeners nativos (SPEC-193)
@@ -123,6 +124,11 @@ export function App() {
           onClick={discardPending}>
           Descartar ação pendente
         </button>
+      </div>}
+      {screen === "play" && creationFailed && !data && <div className={"pending-operation" + (busy ? " is-busy" : "")} role="group" aria-label="Criação não concluída">
+        {/* SPEC-423 R16: a narração da abertura apareceu e a partida não foi salva; o retry reusa o `action_id`. */}
+        <button className="btn btn--primary" type="button" disabled={busy} onClick={retryCreate}>Tentar de novo</button>
+        <button className="btn btn--ghost" type="button" disabled={busy} onClick={abandonCreate}>Voltar à criação</button>
       </div>}
       {authRequired && screen !== "auth" && screen !== "play" && screen !== "account" && (
         <div className="shell-actions">

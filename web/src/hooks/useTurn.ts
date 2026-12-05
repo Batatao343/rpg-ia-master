@@ -155,6 +155,32 @@ export function useTurn(core: AppCore, deps: {
     return id;
   }
 
+  /** SPEC-423 R16: a abertura ao vivo reaproveita a entrada de stream do turno (mesmos deltas, `reset`,
+   *  `replace`, visual). O `gameId` só é atribuído aqui, quando o `state` (já salvo) chegou. */
+  const opening = {
+    appendChunk, resetStreamText, replaceStreamText, attachStreamVisual,
+    finish(r: GameResponse, hadChunks: boolean): number | null {
+      if (!hadChunks) return onTurn(r);
+      gameIdRef.current = r.game_id || gameIdRef.current;
+      if (gameIdRef.current) safeStorage.set(LS_KEY, gameIdRef.current);
+      const id = finishStreamEntry(r);
+      setData(r);
+      return id;
+    },
+    /** `error` depois do texto: a narração fica na tela com o selo "não salvo" (SPEC-320). */
+    markUnsaved() {
+      const shown = streamEntryId.current;
+      streamEntryId.current = null; pendingVisual.current = null;
+      if (shown !== null) setLog(prev => prev.map(e => (e.id === shown ? { ...e, streaming: false, unsaved: true } : e)));
+    },
+    /** Queda/fallback: some o texto parcial (o POST com o mesmo `action_id` devolve o estado). */
+    dropPartial() {
+      const orphan = streamEntryId.current;
+      streamEntryId.current = null; pendingVisual.current = null;
+      if (orphan !== null) setLog(prev => prev.filter(e => e.id !== orphan));
+    },
+  };
+
   async function refreshTurnCost(gid: string, operationId: string, entryId: number | null,
                                  generation: number, expectedOwner: string) {
     if (entryId === null || !authRequired) return;
@@ -368,5 +394,8 @@ export function useTurn(core: AppCore, deps: {
     setBanner({ msg: "Ação pendente descartada. Você pode enviar uma nova ação.", kind: "warn" });
   }
 
-  return { turn, resetTurn, onTurn, handleAction, retryTurn, discardPending };
+  return { turn, resetTurn, onTurn, handleAction, retryTurn, discardPending, opening };
 }
+
+/** Entrada de stream do turno, reaproveitada pela abertura ao vivo (SPEC-423 R16). */
+export type OpeningStream = ReturnType<typeof useTurn>["opening"];
