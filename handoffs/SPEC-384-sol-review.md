@@ -67,3 +67,102 @@ py: openapi paths HEAD × docs/spec381/before/legacy → removido só /game/{gam
 # rodada 2 (481ccd02)
 pt.sh tests/test_forge.py tests/test_abuse_policy.py tests/test_api_fuzz_schemathesis.py -n 2 → rc=0 (o módulo de fuzz é pulado sem schemathesis; o regex fica conferido só por leitura)
 ```
+
+---
+
+# D1 fases 1 e 2 (05/12)
+
+**Revisor:** Opus 5.5 / papel Sol (spec-reviewer) · **Data:** 2026-12-05 · **Diff:** `git diff 1b754de1...HEAD`, 13 commits (`f36cc777`..`f8fa38da`), 72 arquivos, +2340/−1405. Risco `alto`.
+
+## Escopo
+
+Revisei a fase 1 (os docs `d1-elegibilidade.md` e `d1-sinais.md`, `scripts/staging/spec384_world_smoke.py` com o plano `--plan companion` e os consertos de tipo escritos pelo coordenador, o teste dele e as três evidências JSON) e a fase 2 (7 commits `refactor(spec384): retire RPG_…`, o aperto de `tests/size_budget.json` e o commit de spec). A decisão do dono (04/11) foi conferida: aposentar as 7 e manter `RPG_WORLD_ENGINE`.
+
+## Respostas aos 7 pontos do coordenador
+
+1. **`RPG_CALENDAR` sob motor `shadow`: o comportamento é o mesmo, só a configuração do teste mudou.** Na `main`, `world_calendar.mode()` devolvia `shadow` se o motor **ou** o calendário estivessem em `shadow`. O hook grava em `ctx.sim["calendar_shadow"]` (`services/world_calendar.py:540`), e `ctx.sim` é a sim do motor (`world_sim_shadow` quando o motor está em `shadow`). O teste antigo `test_spec303_hook.py:113-117` usava motor `on` com calendário `shadow`, a única combinação que grava em `world_sim.calendar_shadow`. Essa combinação é justamente o ramo que a aposentadoria apaga. Com motor `shadow` e calendário no default `on`, a `main` já gravava `world_sim_shadow.calendar_shadow`, e a HEAD grava o mesmo. O teste novo `test_flags_aposentadas.py::test_flag_calendar_shadow_ainda_grava_calendar_shadow` cobre isso e fica verde nos dois lados (o red_green marca "não prova a mudança", o que é esperado para um teste de invariância). A frase "fica intacto" da Etapa D1.n não podia valer ao pé da letra. A docstring nova é que ficou errada (P3-1).
+2. **Testes apagados.** `test_legacy_flags_byte_identical` comparava a topologia pré-318 com as 4 flags no valor legado. Ele só existe com `TWO_PHASE=off` e `REPLAN_AFTER=off`, então apagar é correto pela R0.7. `RPG_DAY_DIGEST=llm` e `RPG_ARCHIVE_POLICY=legacy` continuam com testes próprios (`test_day_digest_inline.py`, `test_archivist_policy.py`, `test_archive_record.py`). Dos 2 testes de escrita direta, `..._success_is_idempotent_in_global_ledger` protegia a deduplicação do ledger, que mora em `commit_memory_facts` e segue coberta por `test_memory_provenance.py:409`, a mesma função que o arquivista usa. Já `..._failure_enqueues_operation_scoped_retry` levou junto 3 asserções sobre o **conteúdo** do fato na fila (`operation == "add_npc_memory"`, prefixo `Turno N`, `memory_update` do LLM nunca no fato). Essas asserções valem para o caminho `on`, que é o que sobra, e hoje nenhum teste as faz (P2-2).
+3. **`agents/npc.py` e `agents/archivist.py`: o caminho `on` ficou igual.** Na `main`, com `two_phase_on()` verdadeiro: `defer_memory = RAG_AVAILABLE and game_id and npc_said`; o `elif` da escrita direta exigia a mesma condição, então nunca rodava com `on`; `record` ficava `None` e o commit no ledger não acontecia; o `elif not rag_ok` da mensagem de erro só era alcançável com `defer_memory` falso, quando `rag_ok` é `True`. A HEAD (`npc.py:1360-1377`) reproduz cada ramo. No arquivista, `deferred_mode` era `True` e foi substituído literalmente (`archivist.py:442, 451, 498-503, 555`). O W2 refeito nessa flag (abaixo) deu igual byte a byte.
+4. **As 7 entradas `kind: dev` em `config/flags.yaml` estão dentro da spec**, embora a R1.3 diga "a entrada some". A própria Etapa D1.n, item 1, define `test_flag_<x>_fora_do_registro` como "não está em `flags.yaml`, ou está com `kind: dev`…", e o desvio está registrado no Histórico. Não peço correção agora. A justificativa escrita, porém, está incompleta (P3-2): a nota "nome só citado em `spec384_world_smoke.py`" é falsa para 3 das 5.
+5. **`docs/spec302/world_engine_sim.py`.** `--calendar` troca `world_calendar.mode` e restaura o original em `on` e no `finally` (`:30-38, 201-214`). Está correto, e `test_spec302_location_states`/`test_spec303_calibration`/`test_spec302_playtest`, que importam o sim, seguem verdes. O S6 mudou de significado sem aviso (P2-1).
+6. **R1.4 e arquivos ligados.** `REMOVED_NAMES` tem exatamente `RPG_LORE_QUESTS` e `RPG_RUMORS` (`vercel_env.py:64-69`), os dois que estavam no preset. `staging_flags.json` perdeu as duas linhas. `OPTIONAL_FLAGS`, `WORLD_FLAGS` e `WORLD_FLAG_VALUES` ficaram sem as 7, e o teste `_fora_do_registro` trava isso. `test_spec192_vercel_env.py` troca o par de exemplo por `RPG_NPC_SELF`/`RPG_RUMORS_PROPOSED` e mantém a asserção de allowlist. Comparei o golden `tests/fixtures/spec378/flag_readers.json` da base com o da HEAD por chave: saíram só os 6 leitores aposentados, e **nenhum leitor restante mudou de valor** (incluindo `rumor_adoption.mode`, mesmo com `DEPS` reduzido).
+7. **Leitura residual da env: nenhuma.** O `Grep` das 7 flags fora de `tests/docs/specs/handoffs` acha só `config/flags.yaml`, `scripts/staging/spec384_world_smoke.py`, `REMOVED_NAMES` e 4 docstrings (P3-2). Não sobra `os.environ`, `env_choice`, `two_phase_on`, `replan_after_on` nem `companion_soul.mode` em código de produto.
+
+Outros pontos conferidos sem achado:
+
+- Fase 1: o script de smoke usa `httpx`, cria a própria conta e a própria partida e as apaga em `finally` (`:587-624`). As evidências JSON não têm e-mail, token nem texto de jogo. Nenhuma função passa de 45 linhas.
+- `ruff check` nos 61 `.py` alterados: 1 aviso C401 em `world_engine_sim.py:240`, já presente na base (`:225`). `ruff format` limpo.
+- O `dup_helpers` só achou colisões de nome genérico (`_day`, `_world`, `_ev`) num script de staging que de propósito não importa produto.
+- O `size_budget` só apertou.
+- R0.5: nenhum formato de save mudou.
+
+## Achados
+
+### P2-1 — S6 do simulador da SPEC-312 trocou de métrica sem baseline
+`docs/spec302/world_engine_sim.py:334-335`. O S6 passou de "crescimento de `world_sim` sobre a mesma trajetória sem rumores" (meta da SPEC-312 §8: ≤ 7,6 KB, medidos 6,2/6,7 KB) para `S6_max_sim_bytes`, o teto absoluto. `docs/spec302/README.md:40` continua dizendo "mede S1-S6", e quem rodar `--s312` para recalibrar rumores compara um número absoluto (o baseline da 302 já tem ≈ 35,7 KB) com uma meta de crescimento de 7,6 KB e conclui que a meta estourou. O baseline não exigia a flag: o mesmo truque do `_set_calendar` (trocar `rumors.mode` por `lambda: "off"` e restaurar) reproduz a trajetória sem rumores.
+**Correção:** restaurar o baseline por troca de `rumors.mode`, mantendo `S6_sim_bytes_growth`. Se preferirem não fazer, anotar em `docs/spec302/README.md` e na SPEC-312 §8 que o S6 deixou de ser medido.
+
+### P2-2 — Conteúdo do fato enfileirado pelo NPC ficou sem asserção no único caminho que sobrou
+`tests/test_review_blockers_npc_preparation.py:331`. O teste apagado `test_npc_dialogue_failure_enqueues_operation_scoped_retry` afirmava, sobre a entrada de `pending_npc_memory`, que `operation == "add_npc_memory"`, que o fato tem `Turno 3` e que **não contém `memory_update`**, o texto livre do LLM que não pode virar memória canônica (`agents/npc.py:1337-1338`). Desde a aposentadoria, todo diálogo passa por essa fila. O teste adaptado só confere `npc_id`. Cenário de falha: alguém troca `fato` por `res.memory_update` em `enqueue_npc_memory(...)` (`npc.py:1364-1368`), e nenhum teste fica vermelho. `test_npc_dialogue_varia_abertura_sem_ocultar_repeticao` só confere que a fala está no fato.
+**Correção:** acrescentar em `test_npc_dialogue_marks_memory_as_canonical_only` as 3 asserções sobre `result["pending_npc_memory"][0]`.
+
+### P3-1 — Docstring de `world_calendar.mode` aponta a chave errada
+`services/world_calendar.py:37` diz "Em `shadow` o hook grava `world_sim.calendar_shadow`". Com a flag aposentada, `shadow` só vem do motor, e aí a gravação vai para `world_sim_shadow.calendar_shadow`, como o próprio teste novo afirma. **Correção:** trocar por `world_sim_shadow.calendar_shadow`.
+
+### P3-2 — A saída do `kind: dev` é mais estreita do que a nota diz, e há docstrings com nome de flag morta
+`config/flags.yaml:135, 220, 702, 867, 1204` dizem "nome só citado em `scripts/staging/spec384_world_smoke.py`". O gate também acha `RPG_WORLD_QUESTS` em `services/lore_quests.py:10, 52` e `services/world_quests.py:16`, `RPG_CALENDAR` em `services/world_calendar.py:15` e `RPG_RUMORS` em `services/rumor_adoption.py:38`. Este último ainda descreve um requisito que não existe mais ("exige `RPG_RUMORS=on`"). Quem apagar o script seguindo a nota vai ver o gate do registro reprovar.
+**Correção** (pode ir no commit de limpeza pós-deploy da R1.4): reescrever as 4 docstrings citando a função (`world_quests.mode()`, `rumors.mode()`) em vez da env. No script de smoke, trocar as chaves `RPG_*` por slugs (`lore_quests`…). Depois, apagar as 7 entradas `dev`, cumprindo a R1.3 ao pé da letra.
+
+### P3-3 — R1.2b do `RPG_RUMORS` vem de um deploy anterior ao atual
+Os commits citam `d1-smoke-2026-12-05-eef926d7.json`. No deploy atual (`1b754de1`), o plano `world` deu `RPG_RUMORS: null` (não observado). Conferi que `git log eef926d7..1b754de1` não toca `services/rumors.py`, `world_engine.py`, `rumor_adoption.py` nem `perceived_world.py`; só o preset ganhou `RPG_OPENING_STREAM`. Por isso aceito a prova. **Correção:** registrar essa justificativa na linha do Histórico da fase 2.
+
+### P3-4 — Saída do smoke script é 0 mesmo com `all_ok: false`
+`scripts/staging/spec384_world_smoke.py:658` devolve 0 sempre que houver vereditos e nenhum 5xx. As 3 evidências têm `all_ok: false` por desenho (cada plano prova um subconjunto), então o comportamento faz sentido para ferramenta de medição. Fica o registro para quem plugar o script num gate: o veredito está no JSON, não no código de saída.
+
+## Evidência verificada
+
+Red/green (`bash scripts/dev/red_green.sh 384`, base `merge-base main spec-384` = `1b754de1`, 33/36 OK):
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| test_flags_aposentadas.py::test_flag_{lore_quests,world_quests,rumors,calendar,companion_soul,npc_two_phase,replan_after}_ignora_env (7) | vermelho | verde | OK |
+| test_flags_aposentadas.py::test_flag_*_fora_do_registro (7) | vermelho | verde | OK |
+| test_flags_aposentadas.py::test_flag_calendar_repassa_o_modo_do_motor | vermelho | verde | OK |
+| test_flags_aposentadas.py::test_flag_calendar_shadow_ainda_grava_calendar_shadow | verde | verde | "não prova a mudança": invariância esperada (ponto 1) |
+| test_review_blockers_npc_preparation.py::test_npc_claim_promotes_same_text_from_inference_to_reported | verde | verde | idem: renomeado; a promoção já existia no arquivista |
+| test_spec311_planner.py::test_trigger_inert_engine_off | verde | verde | idem: renomeado (sem `WORLD_QUESTS=shadow`) |
+| test_spec384_world_smoke.py (18 testes) | vermelho (import) | verde | OK |
+
+Testes focados na HEAD `f8fa38da` (`pt.sh`, `-n 2`): `test_flags_aposentadas`, `test_flag_registry`, `test_spec192_vercel_env`, `test_spec378_env_choice`, `test_spec303_hook`, `test_review_blockers_npc_preparation`, `test_npc_two_phase`, `test_replan_after_delivery`, `test_enrich_node`, `test_conflict_summary_lifecycle`, `test_spec363_latency`, `test_spec313_playtest`, `test_spec312_birth`, `test_spec312_review`, `test_spec307_display_api`, `test_spec300_persistence_api`, `test_spec300_prompt`, `test_spec325_abandon_review`, `test_size_budget`, `test_spec384_world_smoke`, `test_spec302_location_states`, `test_spec303_calibration`, `test_spec302_playtest`, `test_spec311_planner`, `test_spec311_lore_query`, `test_spec305_perception`, `test_spec305_review`, `test_archive_record`: **436 passed**, rc=0.
+
+Golden 360 na HEAD: `pt.sh tests/test_spec360_flags_off.py` → **4 passed** (inclui `test_golden_flags_off_byte_identico`).
+
+W2 refeito pelo revisor (R0.9) em **`RPG_NPC_TWO_PHASE`**, escolhida por ser a de maior risco: muda o escritor da memória vetorial do NPC e o ledger `memory_facts`, que é persistência. A = `56fe4a12` (pai), B = `49414fb3`, dois worktrees temporários, `RPG_FORCE_MOCK=1`, um processo por vez:
+
+```text
+evals run (13 suítes do eval-gates.yml: state_rules routing memory_write memory_retrieval context_grounding generation_boundary narrative_claims player_knowledge dossier_leak gameplay_gate encounter_manifest npc_knowledge cards_combat) --seed 7 → A rc=0, B rc=0, passed: true
+evals compare --current B --baseline A → rc=0, passed: true, regressions: [], todos os deltas 0.0; .md de A e B diferem só em Product SHA/tree hash
+playtest run --all --turns 10 --seed 0 → A rc=0, B rc=0; 16 perfis, erros=0, violações 0/0 em todos, rota_top igual por perfil
+comparação linha a linha dos 16 *.jsonl (160 turnos) excluindo save_path/tempos → 0 diferenças; *.summary.json → só save_path difere
+```
+
+Outros comandos:
+
+```text
+git diff 1b754de1...HEAD --stat → 72 arquivos, +2340/−1405
+ruff check (61 .py alterados) → 1 C401 pré-existente em docs/spec302/world_engine_sim.py (base :225); ruff format --check → 61 already formatted
+dup_helpers.py --diff 1b754de1...HEAD → só colisões de nome genérico no script de staging
+py: golden spec378 base × HEAD → removed 6 leitores aposentados, added [], changed []
+Grep RPG_(LORE_QUESTS|WORLD_QUESTS|RUMORS|CALENDAR|COMPANION_SOUL|NPC_TWO_PHASE|REPLAN_AFTER) fora de tests/docs/specs/handoffs → flags.yaml, smoke script, REMOVED_NAMES, 4 docstrings (P3-2)
+Grep two_phase_on|replan_after_on|companion_soul.mode → 0 em código
+git log eef926d7..1b754de1 -- services/rumors.py services/world_engine.py services/rumor_adoption.py services/perceived_world.py scripts/staging/staging_flags.json → só cf467f1f (preset OPENING_STREAM)
+evidências JSON: git_sha 1b754de1 (world, companion) e eef926d7; cleanup games_deleted 1 / user_delete_status 200 nas três
+worktrees temporários do W2 removidos; ram.sh → sem pytest/python órfão
+```
+
+## Pendências para o pouso (não são achados desta revisão)
+
+- O W2 completo A=`main` × B=HEAD, gravado em `docs/spec384/d1-w2.md`, é do coordenador. O meu cobre só a flag `RPG_NPC_TWO_PHASE`.
+- §6/R0.8 (deploy + smokes depois do lote), apagar os 2 nomes do projeto Vercel e o commit de limpeza do `REMOVED_NAMES` (R1.4) seguem abertos, como diz a spec.
+
+> **Veredito:** APPROVED_WITH_FOLLOWUPS
