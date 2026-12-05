@@ -1,7 +1,7 @@
 """SPEC-384 D1: flags `release` aposentadas ignoram a env e ficam fora do preset do staging.
 
-Um bloco por flag. Nomes que existem no projeto Vercel ficam em `REMOVED_NAMES` (R1.4) e no
-registro como `kind: dev` ate o deploy seguinte.
+Um bloco por flag. Depois do deploy de limpeza (R1.4) o nome nao existe mais no registro nem em
+`REMOVED_NAMES`.
 """
 
 from __future__ import annotations
@@ -18,13 +18,11 @@ REGISTRY = yaml.safe_load((ROOT / "config" / "flags.yaml").read_text(encoding="u
 PRESET = (ROOT / "scripts" / "staging" / "staging_flags.json").read_text(encoding="utf-8")
 
 
-def _assert_fora_do_registro(name: str, *, removida_do_vercel: bool) -> None:
-    # O gate do registro le todo .py versionado: o nome citado no script de smoke
-    # (spec384_world_smoke.py) ou em REMOVED_NAMES exige entrada `dev`, nunca `release`.
-    entry = REGISTRY.get(name)
-    assert entry is None or entry["kind"] == "dev"
-    assert (name in ve.REMOVED_NAMES) == removida_do_vercel
-    assert not removida_do_vercel or entry is not None
+def _assert_fora_do_registro(name: str) -> None:
+    # O gate do registro le todo .py versionado fora de tests/: sem entrada aqui, nenhum
+    # codigo de produto ou script pode voltar a citar o nome.
+    assert name not in REGISTRY
+    assert name not in ve.REMOVED_NAMES
     assert name not in ve.OPTIONAL_FLAGS and name not in ve.WORLD_FLAGS
     assert name not in ve.WORLD_FLAG_VALUES
     assert f'"{name}"' not in PRESET
@@ -47,7 +45,7 @@ def test_flag_lore_quests_ignora_env(monkeypatch, valor):
 
 
 def test_flag_lore_quests_fora_do_registro():
-    _assert_fora_do_registro("RPG_LORE_QUESTS", removida_do_vercel=True)
+    _assert_fora_do_registro("RPG_LORE_QUESTS")
 
 
 @pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
@@ -62,7 +60,7 @@ def test_flag_world_quests_ignora_env(monkeypatch, valor):
 
 
 def test_flag_world_quests_fora_do_registro():
-    _assert_fora_do_registro("RPG_WORLD_QUESTS", removida_do_vercel=False)
+    _assert_fora_do_registro("RPG_WORLD_QUESTS")
 
 
 @pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
@@ -77,7 +75,7 @@ def test_flag_rumors_ignora_env(monkeypatch, valor):
 
 
 def test_flag_rumors_fora_do_registro():
-    _assert_fora_do_registro("RPG_RUMORS", removida_do_vercel=True)
+    _assert_fora_do_registro("RPG_RUMORS")
 
 
 @pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
@@ -111,7 +109,7 @@ def test_flag_calendar_shadow_ainda_grava_calendar_shadow(monkeypatch):
 
 
 def test_flag_calendar_fora_do_registro():
-    _assert_fora_do_registro("RPG_CALENDAR", removida_do_vercel=False)
+    _assert_fora_do_registro("RPG_CALENDAR")
 
 
 @pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
@@ -128,7 +126,7 @@ def test_flag_companion_soul_ignora_env(monkeypatch, valor):
 
 
 def test_flag_companion_soul_fora_do_registro():
-    _assert_fora_do_registro("RPG_COMPANION_SOUL", removida_do_vercel=False)
+    _assert_fora_do_registro("RPG_COMPANION_SOUL")
 
 
 @pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
@@ -146,7 +144,7 @@ def test_flag_npc_two_phase_ignora_env(monkeypatch, valor):
 
 
 def test_flag_npc_two_phase_fora_do_registro():
-    _assert_fora_do_registro("RPG_NPC_TWO_PHASE", removida_do_vercel=False)
+    _assert_fora_do_registro("RPG_NPC_TWO_PHASE")
 
 
 @pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
@@ -169,4 +167,4 @@ def test_flag_replan_after_ignora_env(monkeypatch, valor):
 
 
 def test_flag_replan_after_fora_do_registro():
-    _assert_fora_do_registro("RPG_REPLAN_AFTER", removida_do_vercel=False)
+    _assert_fora_do_registro("RPG_REPLAN_AFTER")

@@ -128,11 +128,6 @@ RPG_BROWSER_EXECUTABLE:
   default: null
   spec: SPEC-201
   note: "só teste/CI/desenvolvimento (browser executable)"
-RPG_CALENDAR:
-  kind: dev
-  default: null
-  spec: SPEC-303
-  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_CARD_DECK:
   kind: release
   default: "off"
@@ -213,11 +208,6 @@ RPG_COMPANION_ROMANCE:
   default: "on"
   spec: SPEC-300
   note: "desligamento de conteúdo/classificação etária (romance de companheiro); SPEC-384 D1"
-RPG_COMPANION_SOUL:
-  kind: dev
-  default: null
-  spec: SPEC-300
-  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_CONTEXT_GLOBAL_CONCURRENCY:
   kind: ops
   default: null
@@ -647,11 +637,6 @@ RPG_LOG_PROPAGATE:
   default: "0"
   spec: SPEC-239
   note: "ajuste operacional (log propagate)"
-RPG_LORE_QUESTS:
-  kind: dev
-  default: null
-  spec: SPEC-313
-  note: "aposentada (SPEC-384); só listada em REMOVED_NAMES até o deploy seguinte"
 RPG_MEDIATED_STREAM:
   kind: release
   default: "off"
@@ -695,11 +680,6 @@ RPG_NPC_SELF:
   default: "on"
   spec: SPEC-310
   note: "desligamento de emergência do NPC com vida própria; SPEC-384 D1"
-RPG_NPC_TWO_PHASE:
-  kind: dev
-  default: null
-  spec: SPEC-318
-  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_NPC_WORLD:
   kind: release
   default: "off"
@@ -860,11 +840,6 @@ RPG_RATE_LIMIT_STORE:
   default: null
   spec: SPEC-105
   note: "configuração de ambiente (nunca o valor) (rate limit store)"
-RPG_REPLAN_AFTER:
-  kind: dev
-  default: null
-  spec: SPEC-318
-  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_REQUEST_RLS:
   kind: config
   default: null
@@ -898,11 +873,6 @@ RPG_ROUTES:
   default: null
   spec: SPEC-032
   note: "configuração de ambiente (nunca o valor) (routes)"
-RPG_RUMORS:
-  kind: dev
-  default: null
-  spec: SPEC-312
-  note: "aposentada (SPEC-384); só listada em REMOVED_NAMES até o deploy seguinte"
 RPG_RUMORS_ADOPTED:
   kind: release
   default: "shadow"
@@ -1197,11 +1167,6 @@ RPG_WORLD_ENGINE:
   spec: SPEC-301
   expires: 2027-01-25
   note: "motor de mundo vivo"
-RPG_WORLD_QUESTS:
-  kind: dev
-  default: null
-  spec: SPEC-305
-  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_WT_PUSH:
   kind: dev
   default: null

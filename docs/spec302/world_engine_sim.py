@@ -28,7 +28,7 @@ _CALENDAR_MODE = None  # `world_calendar.mode` original (segue o motor), guardad
 
 
 def _rumors_off(off: bool) -> None:
-    """SPEC-384: `RPG_RUMORS` foi aposentada; a trajetoria "sem rumores" do S6 troca
+    """SPEC-384: a flag dos rumores foi aposentada; a trajetoria "sem rumores" do S6 troca
     `rumors.mode` por `off` e restaura o original ao fim."""
     from services import rumors
 
@@ -38,7 +38,7 @@ def _rumors_off(off: bool) -> None:
 
 
 def _set_calendar(value: str) -> None:
-    """SPEC-384: `RPG_CALENDAR` foi aposentada (o calendario segue o motor); para comparar
+    """SPEC-384: a flag do calendario foi aposentada (o calendario segue o motor); para comparar
     `--calendar on|off` o simulador troca `world_calendar.mode` e `on` restaura o original."""
     global _CALENDAR_MODE
     from services import world_calendar as wcal

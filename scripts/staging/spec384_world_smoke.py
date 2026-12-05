@@ -1,9 +1,9 @@
 """SPEC-384 D1 (fase 1): smoke real do mundo vivo no staging, um veredito por flag.
 
 Joga uma campanha curta (default 14 turnos reais, teto com ``--max-turns``) que vira pelo menos 1 dia e
-procura, de fora, o sinal de que o caminho `on` de cada flag rodou: ``RPG_LORE_QUESTS``,
-``RPG_WORLD_QUESTS``, ``RPG_RUMORS``, ``RPG_CALENDAR``, ``RPG_COMPANION_SOUL``, ``RPG_NPC_TWO_PHASE`` e
-``RPG_REPLAN_AFTER`` (R1.2b da SPEC-384). Fontes: ``GET /game/state`` a cada turno, a linha do jogo em
+procura, de fora, o sinal de que o caminho `on` de cada flag rodou: ``lore_quests``,
+``world_quests``, ``rumors``, ``calendar``, ``companion_soul``, ``npc_two_phase`` e
+``replan_after`` (R1.2b da SPEC-384). Fontes: ``GET /game/state`` a cada turno, a linha do jogo em
 ``app.games.state`` (so contagens) e os logs da funcao (``vercel logs --json``) filtrados pelos
 ``x-vercel-id`` dos proprios turnos. Mapa de sinais: ``docs/spec384/d1-sinais.md``.
 
@@ -31,13 +31,13 @@ from scripts.staging import s192
 from scripts.staging.e2e_session import _h, stream_turn
 
 FLAGS = (
-    "RPG_LORE_QUESTS",
-    "RPG_WORLD_QUESTS",
-    "RPG_RUMORS",
-    "RPG_CALENDAR",
-    "RPG_COMPANION_SOUL",
-    "RPG_NPC_TWO_PHASE",
-    "RPG_REPLAN_AFTER",
+    "lore_quests",
+    "world_quests",
+    "rumors",
+    "calendar",
+    "companion_soul",
+    "npc_two_phase",
+    "replan_after",
 )
 DEFAULT_MAX_TURNS = 14
 # lore_quests.LORE_KINDS (copiado de proposito: o script nao importa codigo de produto)
@@ -48,7 +48,6 @@ LORE_KINDS = frozenset(
 LOG_QUERIES = (
     "world.calendar",
     "rumor.born",
-    "rumor.shadow_born",
     "rumor.perceived",
     "world_quest.offered",
     "world_quest.shadow_offer",
@@ -70,125 +69,159 @@ PLAN: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "explore",
         "Observo ao redor com cuidado e procuro alguém para conversar.",
-        ("RPG_NPC_TWO_PHASE",),
+        ("npc_two_phase",),
     ),
     (
         "talk",
         "Me aproximo da primeira pessoa que vejo, me apresento e pergunto o nome dela.",
-        ("RPG_NPC_TWO_PHASE", "RPG_COMPANION_SOUL"),
+        ("npc_two_phase", "companion_soul"),
     ),
     (
         "rumor",
         "Pergunto a essa pessoa se ela ouviu algum rumor ou notícia por aqui.",
-        ("RPG_RUMORS",),
+        ("rumors",),
     ),
     (
         "work",
         "Pergunto se há algum trabalho, favor ou tarefa que eu possa fazer por aqui.",
-        ("RPG_WORLD_QUESTS", "RPG_LORE_QUESTS"),
+        ("world_quests", "lore_quests"),
     ),
     (
         "work_accept",
         "Aceito a tarefa e pergunto por onde devo começar.",
-        ("RPG_WORLD_QUESTS", "RPG_LORE_QUESTS"),
+        ("world_quests", "lore_quests"),
     ),
-    ("rest", "Descanso um pouco.", ("RPG_CALENDAR",)),
-    ("rest", "Descanso até o fim do dia.", ("RPG_CALENDAR",)),
-    ("rest", "Passo a noite descansando.", ("RPG_CALENDAR", "RPG_RUMORS")),
+    ("rest", "Descanso um pouco.", ("calendar",)),
+    ("rest", "Descanso até o fim do dia.", ("calendar",)),
+    ("rest", "Passo a noite descansando.", ("calendar", "rumors")),
     (
         "rumor",
         "Pergunto aos moradores se há novidades ou boatos desde ontem.",
-        ("RPG_RUMORS",),
+        ("rumors",),
     ),
     (
         "recruit",
         "{npc}, venha comigo: junte-se a mim na jornada.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
-    ("rest", "Descanso mais uma vez.", ("RPG_CALENDAR", "RPG_RUMORS")),
-    ("rest", "Durmo até o amanhecer.", ("RPG_CALENDAR", "RPG_RUMORS")),
-    ("travel", "Viajo para {dest}.", ("RPG_REPLAN_AFTER", "RPG_CALENDAR")),
+    ("rest", "Descanso mais uma vez.", ("calendar", "rumors")),
+    ("rest", "Durmo até o amanhecer.", ("calendar", "rumors")),
+    ("travel", "Viajo para {dest}.", ("replan_after", "calendar")),
     (
         "talk",
         "Converso com alguém daqui sobre as novidades do lugar e peço notícias.",
-        ("RPG_RUMORS", "RPG_NPC_TWO_PHASE", "RPG_REPLAN_AFTER"),
+        ("rumors", "npc_two_phase", "replan_after"),
     ),
 )
 
-# Plano curto so para RPG_COMPANION_SOUL: a relacao sobe no maximo 1 por turno e o recrutamento pede
+# Plano curto so para companion_soul: a relacao sobe no maximo 1 por turno e o recrutamento pede
 # relacao >= 7 e 2 conversas, entao o plano conversa com o mesmo NPC antes de cada convite.
 PLAN_COMPANION: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "talk",
         "Me aproximo da primeira pessoa que vejo, me apresento e pergunto o nome dela.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
     (
         "bond",
         "Converso com {npc} com calma, ouço a história dela e ofereço ajuda no que precisar.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
     (
         "bond",
         "Divido minha comida com {npc} e agradeço pela companhia.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
     (
         "bond",
         "Ajudo {npc} na tarefa que ela está fazendo, sem pedir nada em troca.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
     (
         "bond",
         "Conto a {npc} de onde vim e pergunto o que ela mais deseja da vida.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
-    ("recruit", "{npc}, venha comigo: junte-se a mim na jornada.", ("RPG_COMPANION_SOUL",)),
+    ("recruit", "{npc}, venha comigo: junte-se a mim na jornada.", ("companion_soul",)),
     (
         "bond",
         "Elogio a coragem de {npc} e prometo dividir com ela tudo o que eu ganhar na estrada.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
     (
         "bond",
         "Defendo {npc} diante dos outros e digo que confio nela.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
-    ("recruit", "{npc}, venha comigo: junte-se a mim na jornada.", ("RPG_COMPANION_SOUL",)),
+    ("recruit", "{npc}, venha comigo: junte-se a mim na jornada.", ("companion_soul",)),
     (
         "bond",
         "Pergunto a {npc} o que achou do caminho até aqui e ouço com atenção.",
-        ("RPG_COMPANION_SOUL",),
+        ("companion_soul",),
     ),
 )
-PLANS = {"world": PLAN, "companion": PLAN_COMPANION}
+# Plano para ver rumor e quest de lore na mesma partida. O plano `world` vira so 2 dias (rumor nasce
+# com probabilidade por dia) e pede trabalho sem nome, entao o turno pode ir para o narrador e a
+# proposta de quest sai como comum (`not_npc`). Aqui o pedido vai ao NPC pelo nome e ha 6 noites.
+PLAN_DAYS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "explore",
+        "Observo ao redor com cuidado e procuro alguém para conversar.",
+        ("npc_two_phase",),
+    ),
+    (
+        "talk",
+        "Me aproximo da primeira pessoa que vejo, me apresento e pergunto o nome dela.",
+        ("npc_two_phase",),
+    ),
+    (
+        "bond",
+        "{npc}, você tem algum trabalho, favor ou tarefa que eu possa fazer por aqui?",
+        ("world_quests", "lore_quests"),
+    ),
+    ("bond", "{npc}, aceito a tarefa. Por onde devo começar?", ("world_quests", "lore_quests")),
+    ("rest", "Passo a noite descansando.", ("calendar", "rumors")),
+    ("rest", "Durmo até o amanhecer.", ("calendar", "rumors")),
+    ("rumor", "Pergunto aos moradores se há novidades ou boatos desde ontem.", ("rumors",)),
+    ("rest", "Passo a noite descansando.", ("calendar", "rumors")),
+    ("rest", "Durmo até o amanhecer.", ("calendar", "rumors")),
+    (
+        "rumor",
+        "Pergunto a quem encontro se ouviu algum rumor ou notícia nos últimos dias.",
+        ("rumors",),
+    ),
+    ("rest", "Passo a noite descansando.", ("calendar", "rumors")),
+    ("rest", "Durmo até o amanhecer.", ("calendar", "rumors")),
+    ("bond", "{npc}, o que andam dizendo por aqui? Alguma notícia ou boato novo?", ("rumors",)),
+)
+PLANS = {"world": PLAN, "companion": PLAN_COMPANION, "days": PLAN_DAYS}
 
 SIGNALS: dict[str, dict[str, str]] = {
-    "RPG_LORE_QUESTS": {
+    "lore_quests": {
         "signal": "log lore_quest.offered (ou world_quest.offered com kind de lore); quest com world_kind de lore em app.games.state",
         "where": "vercel logs + app.games.state.quests",
     },
-    "RPG_WORLD_QUESTS": {
+    "world_quests": {
         "signal": "log world_quest.offered (kind fora de lore); /game/state quest.side com kind=mundo e deadline_label",
         "where": "vercel logs + GET /game/state quest.side",
     },
-    "RPG_RUMORS": {
-        "signal": "log rumor.born (nao shadow_born) e rumor.perceived; /game/state world.news com kind noticia|boato",
+    "rumors": {
+        "signal": "log rumor.born e rumor.perceived; /game/state world.news com kind noticia|boato",
         "where": "vercel logs + GET /game/state world.news + world_sim.rumor_born_total",
     },
-    "RPG_CALENDAR": {
+    "calendar": {
         "signal": "/game/state world.date.label e world.season preenchidos depois de virar o dia; log world.calendar mode=on",
         "where": "GET /game/state world.date/season + vercel logs",
     },
-    "RPG_COMPANION_SOUL": {
+    "companion_soul": {
         "signal": "/game/state party[].approval_label (e bond_label); app.games.state.companion_souls",
         "where": "GET /game/state party + app.games.state.companion_souls",
     },
-    "RPG_NPC_TWO_PHASE": {
+    "npc_two_phase": {
         "signal": "npcs[].sheet_status == 'full' (so o enrich grava); log enrich.npc_sheet_completed; rpg.turn npc_sheets_deferred",
         "where": "app.games.state.npcs + vercel logs",
     },
-    "RPG_REPLAN_AFTER": {
+    "replan_after": {
         "signal": "log campaign.replan com deferred=true; rpg.turn replan_deferred",
         "where": "vercel logs (linha campaign.replan e rpg.turn)",
     },
@@ -314,10 +347,10 @@ def _lore(events: list[dict], db: dict) -> dict:
         "shadow_or_off_events": len(off),
     }
     if offered or db.get("lore_quests"):
-        return _verdict(True, "ok", ev, "RPG_LORE_QUESTS")
+        return _verdict(True, "ok", ev, "lore_quests")
     if off:
-        return _verdict(False, "shadow_or_off_seen", ev, "RPG_LORE_QUESTS")
-    return _verdict(None, "not_observed", ev, "RPG_LORE_QUESTS")
+        return _verdict(False, "shadow_or_off_seen", ev, "lore_quests")
+    return _verdict(None, "not_observed", ev, "lore_quests")
 
 
 def _world_quests(states: list[dict], events: list[dict], db: dict, lore: dict) -> dict:
@@ -341,12 +374,12 @@ def _world_quests(states: list[dict], events: list[dict], db: dict, lore: dict) 
         "shadow_events": len(shadow),
     }
     if offered or db.get("world_quests"):
-        return _verdict(True, "ok", ev, "RPG_WORLD_QUESTS")
+        return _verdict(True, "ok", ev, "world_quests")
     if lore["ok"]:
-        return _verdict(True, "implied_by_lore_chain", ev, "RPG_WORLD_QUESTS")
+        return _verdict(True, "implied_by_lore_chain", ev, "world_quests")
     if shadow:
-        return _verdict(False, "shadow_seen", ev, "RPG_WORLD_QUESTS")
-    return _verdict(None, "not_observed", ev, "RPG_WORLD_QUESTS")
+        return _verdict(False, "shadow_seen", ev, "world_quests")
+    return _verdict(None, "not_observed", ev, "world_quests")
 
 
 def _rumors(states: list[dict], events: list[dict], db: dict) -> dict:
@@ -363,15 +396,12 @@ def _rumors(states: list[dict], events: list[dict], db: dict) -> dict:
         default=0,
     )
     heard = len(_ev(events, "rumor.perceived")) + news
-    shadow = len(_ev(events, "rumor.shadow_born"))
-    ev = {"born": born, "heard": heard, "news_rumor_max": news, "shadow_born": shadow}
+    ev = {"born": born, "heard": heard, "news_rumor_max": news}
     if born and heard:
-        return _verdict(True, "ok", ev, "RPG_RUMORS")
+        return _verdict(True, "ok", ev, "rumors")
     if born:
-        return _verdict(None, "born_not_heard", ev, "RPG_RUMORS")
-    if shadow:
-        return _verdict(False, "shadow_seen", ev, "RPG_RUMORS")
-    return _verdict(None, "not_observed", ev, "RPG_RUMORS")
+        return _verdict(None, "born_not_heard", ev, "rumors")
+    return _verdict(None, "not_observed", ev, "rumors")
 
 
 def _calendar(states: list[dict], events: list[dict]) -> dict:
@@ -386,12 +416,12 @@ def _calendar(states: list[dict], events: list[dict]) -> dict:
         "calendar_event_modes": modes,
     }
     if days < 1:
-        return _verdict(None, "no_day_flip", ev, "RPG_CALENDAR")
+        return _verdict(None, "no_day_flip", ev, "calendar")
     if modes and modes != ["on"]:
-        return _verdict(False, "calendar_event_not_on", ev, "RPG_CALENDAR")
+        return _verdict(False, "calendar_event_not_on", ev, "calendar")
     if dates and seasons:
-        return _verdict(True, "ok", ev, "RPG_CALENDAR")
-    return _verdict(False, "date_or_season_missing", ev, "RPG_CALENDAR")
+        return _verdict(True, "ok", ev, "calendar")
+    return _verdict(False, "date_or_season_missing", ev, "calendar")
 
 
 def _soul(states: list[dict], db: dict) -> dict:
@@ -411,10 +441,10 @@ def _soul(states: list[dict], db: dict) -> dict:
         "db_companion_souls": db.get("companion_souls", 0),
     }
     if labels:
-        return _verdict(True, "ok", ev, "RPG_COMPANION_SOUL")
+        return _verdict(True, "ok", ev, "companion_soul")
     if party:
-        return _verdict(False, "companion_without_soul_labels", ev, "RPG_COMPANION_SOUL")
-    return _verdict(None, "no_companion_recruited", ev, "RPG_COMPANION_SOUL")
+        return _verdict(False, "companion_without_soul_labels", ev, "companion_soul")
+    return _verdict(None, "no_companion_recruited", ev, "companion_soul")
 
 
 def _two_phase(events: list[dict], db: dict) -> dict:
@@ -432,10 +462,10 @@ def _two_phase(events: list[dict], db: dict) -> dict:
         "sheet_failed_events": len(_ev(events, "enrich.npc_sheet_failed")),
     }
     if done or deferred or db.get("npc_sheet_full"):
-        return _verdict(True, "ok", ev, "RPG_NPC_TWO_PHASE")
+        return _verdict(True, "ok", ev, "npc_two_phase")
     if db.get("npc_sheet_stub"):
-        return _verdict(None, "stub_never_completed", ev, "RPG_NPC_TWO_PHASE")
-    return _verdict(None, "no_npc_introduced_by_narrator", ev, "RPG_NPC_TWO_PHASE")
+        return _verdict(None, "stub_never_completed", ev, "npc_two_phase")
+    return _verdict(None, "no_npc_introduced_by_narrator", ev, "npc_two_phase")
 
 
 def _replan(events: list[dict]) -> dict:
@@ -454,10 +484,10 @@ def _replan(events: list[dict]) -> dict:
         "world_replan_triggers": len(_ev(events, "campaign.world_replan_trigger")),
     }
     if deferred or turn_marks:
-        return _verdict(True, "ok", ev, "RPG_REPLAN_AFTER")
+        return _verdict(True, "ok", ev, "replan_after")
     if legacy:
-        return _verdict(False, "legacy_inline_path_ran", ev, "RPG_REPLAN_AFTER")
-    return _verdict(None, "no_replan_provoked", ev, "RPG_REPLAN_AFTER")
+        return _verdict(False, "legacy_inline_path_ran", ev, "replan_after")
+    return _verdict(None, "no_replan_provoked", ev, "replan_after")
 
 
 def evaluate_flags(states: list[dict], events: list[dict], db: dict) -> dict[str, dict]:
@@ -466,13 +496,13 @@ def evaluate_flags(states: list[dict], events: list[dict], db: dict) -> dict[str
     ja filtrados pelos turnos do smoke e `summarize_db_state`."""
     lore = _lore(events, db)
     return {
-        "RPG_LORE_QUESTS": lore,
-        "RPG_WORLD_QUESTS": _world_quests(states, events, db, lore),
-        "RPG_RUMORS": _rumors(states, events, db),
-        "RPG_CALENDAR": _calendar(states, events),
-        "RPG_COMPANION_SOUL": _soul(states, db),
-        "RPG_NPC_TWO_PHASE": _two_phase(events, db),
-        "RPG_REPLAN_AFTER": _replan(events),
+        "lore_quests": lore,
+        "world_quests": _world_quests(states, events, db, lore),
+        "rumors": _rumors(states, events, db),
+        "calendar": _calendar(states, events),
+        "companion_soul": _soul(states, db),
+        "npc_two_phase": _two_phase(events, db),
+        "replan_after": _replan(events),
     }
 
 
@@ -637,7 +667,8 @@ def main(argv: list[str] | None = None) -> int:
         "--plan",
         choices=sorted(PLANS),
         default="world",
-        help="`companion`: plano curto que so tenta provar RPG_COMPANION_SOUL",
+        help="`companion`: plano curto so para companion_soul; `days`: trabalho pedido ao NPC "
+        "pelo nome e 6 noites, para ver rumor e quest de lore na mesma partida",
     )
     a = ap.parse_args(argv)
     if a.dry_run:

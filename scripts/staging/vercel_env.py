@@ -61,12 +61,7 @@ PREVIEW_LITERALS = {"RPG_RUNTIME_PROFILE": "hosted-supabase", "RPG_BIND_HOST": "
 # (SPEC-218 boot fail-closed) e LLM_PROVIDER forcaria um provider unico fora de ROUTES.
 # SPEC-217: RPG_JEV_ROUTER_PRIMARY_APPROVED e aprovacao exclusiva do dono para o Jev em `primary`; so e enviada
 # com ``--jev-router-mode primary --owner-approved-primary`` (OPTIONAL_FLAGS: apagada em off/shadow).
-REMOVED_NAMES = (
-    "RPG_FORCE_MOCK",
-    "LLM_PROVIDER",
-    "RPG_LORE_QUESTS",
-    "RPG_RUMORS",
-)  # SPEC-384 R1.4: ultimas duas so ate 1 deploy
+REMOVED_NAMES = ("RPG_FORCE_MOCK", "LLM_PROVIDER")
 # Pares exclusivos do modo RLS (SPEC-224): ao alternar rollback <-> RLS o upsert deixaria a variavel do
 # outro modo para tras (ex.: RPG_REQUEST_RLS=off sobrevivendo a volta ao RLS efetivo).
 MODE_EXCLUSIVE = ("RPG_REQUEST_RLS", "RPG_ADMIN_DATABASE_URL")
