@@ -34,5 +34,5 @@ export type AppCore = {
   deletionInProgress: MutableRefObject<boolean>;
   accountBalanceGeneration: MutableRefObject<number>;
   accountBalanceAbort: MutableRefObject<AbortController | null>;
-  pushLog: (text: string, role: "player" | "narrator", type: LogEntry["type"]) => void;
+  pushLog: (text: string, role: "player" | "narrator", type: LogEntry["type"]) => number;
 };
