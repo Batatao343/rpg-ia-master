@@ -473,6 +473,9 @@ Opcional, se o coordenador já for publicar a `main` no staging: login, 2 turnos
   subindo pelo R2.3), sem diretiva extra: o warning `exhaustive-deps` do bootstrap some quando ele vai para o hook,
   e antecipar as diretivas exigiria uma provisória que a spec não prevê. Os critérios da Etapa 2 (testes do escopo)
   e da Etapa 3 valem os dois no mesmo commit.
+- Executor (05/12), Etapa 5: `handleUiError` ficou com deps `[setBanner]` em vez de `[]` (R4 dizia `[]`). Motivo:
+  ao sair do `App`, `setBanner` vira membro desestruturado do `core` e o `exhaustive-deps` o acusa; o setter é o
+  `setState` estável do `useState`, então a identidade do callback é a mesma e nenhuma diretiva extra é necessária.
 
 ## 7. Riscos & compatibilidade
 

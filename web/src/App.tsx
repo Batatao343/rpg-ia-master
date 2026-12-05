@@ -10,14 +10,13 @@ import { PlayScreen } from "./components/PlayScreen";
 import { SaveScreen } from "./components/SaveScreen";
 import { EmberField } from "./components/EmberField";
 import { DeathModal } from "./components/DeathModal";
-import type { LevelUpPick } from "./components/LevelUpModal";
 import { CombatSimulatorScreen } from "./components/CombatSimulatorScreen";
 import { AuthScreen } from "./components/AuthScreen";
-import { errMsg, errRequestId } from "./lib/errorMessages";
 import { LS_KEY, type AppCore, type Screen } from "./hooks/core";
 import { loadHistory as loadHistoryFor, useSaves } from "./hooks/useSaves";
 import { useImageQuote } from "./hooks/useImageQuote";
 import { useTurn } from "./hooks/useTurn";
+import { useGameActions } from "./hooks/useGameActions";
 import { useAccountBalance, useAuthSession, type NativeCtx } from "./hooks/useAuthSession";
 import { GameActionsProvider } from "./context/GameActionsContext";
 import { AccountScreen } from "./components/AccountScreen";
@@ -70,112 +69,13 @@ export function App() {
   const { authError, authErrorId, authNotice, setAuthError, setAuthErrorId, setAuthNotice, handleLogin,
     completeAuthenticatedSession, handleDeletionStarted, handleAccountDeleted, handleDeletionRecoveryRequired, handleLogout } =
     useAuthSession(core, nativeCtx, { resetImageQuote, resetTurn, loadHistory, refreshBalance });
+  const { handleUiError, handleEquip, handleCardReward, handlePrepareCards, handleLevelUp, handleDeathChoice } =
+    useGameActions(core, { loadHistory });
 
   function pushLog(text: string, role: "player" | "narrator", type: LogEntry["type"]): number {
     const id = logSeq.current++;
     setLog((prev) => [...prev, { id, text, role, type }]);
     return id;
-  }
-
-  const handleUiError = useCallback((message: string, requestId?: string) => {
-    setBanner({ msg: message, kind: "error", requestId });
-  }, []);
-
-  // Fase 4.3: equipar/desequipar e recarregar o estado completo (AC/ataque derivam).
-  async function handleEquip(pick: { item_id?: string; unequip_slot?: string }) {
-    if (busy || !gameId.current) return;
-    const generation = session.current, gid = gameId.current;
-    setBusy(true);
-    try {
-      await api.postEquip({ ...pick, game_id: gid });
-      const r = await api.getState(gid);
-      if (session.current !== generation) return;
-      setData(r);
-    } catch (err) {
-      if (session.current !== generation) return;
-      setBanner({ msg: "Não deu para equipar: " + errMsg(err), kind: "error", requestId: errRequestId(err) });
-    } finally {
-      if (session.current === generation) setBusy(false);
-    }
-  }
-
-  // SPEC-333: espólio de Cartas / Forja. A regra mora no servidor; o estado canônico volta do GET
-  // (os blocos `espolio_pendente`/`forja` somem sozinhos quando a ação é aceita).
-  async function handleCardReward(request: api.CardRewardRequest): Promise<{ ok: boolean; message: string }> {
-    if (busy || !gameId.current) return { ok: false, message: "Aguarde a ação em andamento." };
-    const generation = session.current, gid = gameId.current;
-    try {
-      const done = await api.postCardReward(request, gid);
-      try {
-        const r = await api.getState(gid);
-        if (session.current === generation) setData(r);
-      } catch {
-        // A ação já foi gravada: mescla o que a resposta trouxe em vez de fingir recusa.
-        if (session.current === generation) setData((prev) => prev && prev.game_id === gid ? {
-          ...prev, player_stats: { ...prev.player_stats, ...done.player_stats } } : prev);
-      }
-      return { ok: true, message: done.log };
-    } catch (err) {
-      return { ok: false, message: errMsg(err) };
-    }
-  }
-
-  // SPEC-209 R4/R7: preparar Cartas. Devolve a mensagem do servidor (ou null) para a aba
-  // desfazer a mudança otimista; o estado canônico volta sempre do GET.
-  async function handlePrepareCards(prepared: string[]): Promise<string | null> {
-    if (busy || !gameId.current) return "Aguarde a ação em andamento.";
-    const generation = session.current, gid = gameId.current;
-    try {
-      const done = await api.postPrepareCards({ prepared, game_id: gid });
-      try {
-        const r = await api.getState(gid);
-        if (session.current === generation) setData(r);
-      } catch {
-        // A preparação já foi gravada: um GET falho não pode virar "recusado" (R13).
-        if (session.current === generation) setData((prev) => prev && prev.game_id === gid ? {
-          ...prev, player_stats: { ...prev.player_stats, cards: done.cards, prepared_slots: done.prepared_slots } } : prev);
-      }
-      return null;
-    } catch (err) {
-      return errMsg(err);
-    }
-  }
-
-  // Fase 4.1: aplica escolha de level up e mescla o player atualizado no estado.
-  async function handleLevelUp(choiceId: string, pick: LevelUpPick) {
-    if (busy) return;
-    const generation = session.current;
-    setBusy(true);
-    try {
-      const r = await api.postLevelUp({ choice_id: choiceId, ...pick, game_id: gameId.current });
-      if (session.current !== generation) return;
-      setData((prev) =>
-        prev ? { ...prev, player_stats: { ...prev.player_stats, ...r.player_stats } } : prev
-      );
-    } catch (err) {
-      if (session.current !== generation) return;
-      setBanner({ msg: "Escolha recusada: " + errMsg(err), kind: "error", requestId: errRequestId(err) });
-    } finally {
-      if (session.current === generation) setBusy(false);
-    }
-  }
-
-  // spec checkpoints-morte (D2): resolve a tela de morte (continuar / aceitar).
-  async function handleDeathChoice(choice: "continue" | "accept") {
-    if (busy) return;
-    const generation = session.current;
-    setBusy(true);
-    try {
-      const r = await api.resolveDeath(gameId.current, choice);
-      if (session.current !== generation) return;
-      setData(r);
-      if (r.game_id) await loadHistory(r.game_id, generation);
-    } catch (err) {
-      if (session.current !== generation) return;
-      setBanner({ msg: "A Roda hesitou: " + errMsg(err), kind: "error", requestId: errRequestId(err) });
-    } finally {
-      if (session.current === generation) setBusy(false);
-    }
   }
 
   // SPEC-321 R6: cotação de retrato + imagens encomendadas moram no painel Personagem (não no topo da tela).
