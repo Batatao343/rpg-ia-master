@@ -1,6 +1,6 @@
 # SPEC-423 — Latência: prólogo e primeira narração ao vivo na abertura do jogo
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11: "pode. e execute elas"; Etapa 0 e Fase A implementadas, revisão Sol `APPROVED_WITH_FOLLOWUPS` com confirmação em 04/12, medição da Etapa 0 no staging em 04/12; flag `RPG_PROLOGUE_STREAM` `off` por padrão; **Fase A promovida a `on` no staging em 05/12** (critério da §5 atendido, números na §6 item 2); **Etapa B1 pousada em 05/12** (refatoração com oráculo, revisão Sol `APPROVED_WITH_FOLLOWUPS` na 2ª rodada); falta a fase B2)
+> **Status:** `in-progress` (aprovada pelo dono em 13/11: "pode. e execute elas"; Etapa 0 e Fase A implementadas, revisão Sol `APPROVED_WITH_FOLLOWUPS` com confirmação em 04/12, medição da Etapa 0 no staging em 04/12; flag `RPG_PROLOGUE_STREAM` `off` por padrão; **Fase A promovida a `on` no staging em 05/12** (critério da §5 atendido, números na §6 item 2); **Etapa B1 pousada em 05/12** (refatoração com oráculo, revisão Sol `APPROVED_WITH_FOLLOWUPS` na 2ª rodada); **Etapa B2 pousada em 05/12** com `RPG_OPENING_STREAM` `off` por padrão (revisão Sol `APPROVED_WITH_FOLLOWUPS` na 3ª rodada); falta a promoção da Fase B no staging, §6 itens 3 a 5)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-22
 > **Depende de:** SPEC-316 (`done`, narração antecipada no SSE + R5 "não salvo"), SPEC-319 (`done`, `stream_structured`, `StreamGuard`, `NarrativeExtractor`), SPEC-320 (`done`, typewriter/selo/retry no cliente), SPEC-351 e SPEC-366 (`done`, prólogo ligado às tramas + guard de vazamento do prólogo), SPEC-247 (`done`, worker SSE conclui após desconexão)
 > **Desbloqueia:** follow-up C8 (bundle/bootstrap) mede a abertura com esta spec já ligada
@@ -468,12 +468,15 @@ Confirmar com `bash scripts/dev/py.sh scripts/dev/size_budget.py` em cada pouso 
 
 - [x] Etapa 0 pousada e marcadores de medição da §2.1 trocados por valores do staging antes da B2. (Marcadores trocados em 04/12; pousada com a Fase A no mesmo dia, `main` `13c74f87`.)
 - [ ] I1–I10 com os testes nomeados verdes (escopo pelo executor, suíte completa 1× pelo coordenador em cada pouso).
-- [ ] Evidência: `test_prologue_stream_first_chunk_before_llm_returns` e `test_opening_stream_narrative_before_commit` falham no HEAD e passam na branch.
+      (05/12: todos verdes na suíte de pouso da B2, menos um que não rodou: `test_commit_create_same_operation_once`
+      é `infra_local`, pede Postgres, e `tests/test_opening_stream_local.py` não está na lista do `audit-local`.)
+- [x] Evidência: `test_prologue_stream_first_chunk_before_llm_returns` e `test_opening_stream_narrative_before_commit` falham no HEAD e passam na branch.
+      (B2: `red_green.sh 423` 23 de 24, o 24º é o `infra_local`; o teste da abertura também cai com a mutação que manda `state` antes do commit.)
 - [x] B1: goldens de equivalência iguais; testes de stream existentes sem edição; `routes/turn.py` menor.
       (05/12: os dois goldens passam com o produto da `main` e com o da branch (`red_green.sh 423 --equivalence`, 2/2);
       as quatro suítes protegidas sem diff contra a `main`; `routes/turn.py` 1902 → 1380 linhas.)
-- [ ] Guard de FallbackLLM: `isinstance(result, StartScenario)` no caminho de stream; template sem 500.
-- [ ] `config/flags.yaml` com as duas flags; gate de flags verde; `off` como default.
+- [x] Guard de FallbackLLM: `isinstance(result, StartScenario)` no caminho de stream; template sem 500.
+- [x] `config/flags.yaml` com as duas flags; gate de flags verde; `off` como default.
 - [x] **Promoção da Fase A no staging** (`shadow` → `on`): `would_replace` < 5 % em ≥ 15 prólogos;
       tempo até o 1º texto do prólogo, p50 ≤ 4 s no cliente; tempo total do prólogo ≤ baseline + 10 %; 0 erro.
       (05/12: `would_replace` 0 de 15; 1º texto p50 1,73 s por API e 2,9 s no navegador; prólogo completo p50
@@ -481,8 +484,8 @@ Confirmar com `bash scripts/dev/py.sh scripts/dev/size_budget.py` em cada pouso 
 - [ ] **Promoção da Fase B no staging** (`shadow` → `on`): tempo de "Começar a jornada" até o 1º texto,
       p50 ≤ 6 s no cliente; `state` ≤ baseline + 10 %; `token_replace` < 5 %; **0 partida duplicada e 0
       save parcial** em ≥ 12 aberturas, incluindo 3 com desconexão forçada.
-- [ ] `size_budget.py` verde em cada pouso; `ruff check` limpo.
-- [ ] Saves antigos carregam (nenhum campo novo em `GameState`).
+- [x] `size_budget.py` verde em cada pouso; `ruff check` limpo. (`routes/turn.py` ficou em 1380, o teto.)
+- [x] Saves antigos carregam (nenhum campo novo em `GameState`). (`state.py` e `persistence.py` sem commit desta spec.)
 
 ## 6. Smoke test com LLM real
 
@@ -538,7 +541,7 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   `RPG_PROLOGUE_STREAM=shadow` (12 prólogos, 6 criações de partida; `docs/auditorias/latencia-staging-2026-12-04.md`
   na `main`). Prólogo no servidor: mediana 7,3 s (LLM 6,3 s); 1ª palavra em `shadow`: 0,99 s; criação da partida:
   mediana 15,8 s. Depois da medição o staging voltou ao HEAD da `main` e a variável foi removida.
-- **Fase B2:** não rodou (a Fase A está `on` no staging desde 05/12 e a B1 pousou no mesmo dia).
+- **Fase B2, o que não rodou no pouso (05/12):** `test_commit_create_same_operation_once` (`infra_local`, sem Postgres nesta máquina e fora da lista do `audit-local`); o `schemathesis` (não instalado aqui; a rota entrou no grupo com catálogo do fuzz e a prova é o job `api-fuzz` do `validate` depois do push); o CI pré-pouso de branch (desligado: aguarda autorização do dono para push de branch). A §6 itens 3 a 5 roda no staging depois do deploy.
 - **B1 sem smoke real próprio:** é refatoração sem mudança de comportamento; a prova é o oráculo e a suíte. O smoke do
   staging com o código da B1 (`post_deploy_smoke`, `vercel_smoke`, `e2e_session`) roda no deploy seguinte ao pouso.
 
@@ -651,3 +654,4 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
 - **05/12, coordenador (decisão por delegação do dono; veto possível), I3:** o texto da I3 passou a dizer o que o código faz (falha em `submit_personal_npc` = partida existe, replay no retry), pois a versão anterior contradizia a R13 e a SPEC-351 R18.
 - **05/12, executor (correção da revisão Sol, B2):** (P1) causa: o limite `llm_aux` por dono por minuto (6) cobra 1 slot por requisição (stream, cada 409, replay); com o prólogo do minuto anterior o POST de +30 s recebia 429, o laço relançava, o cliente voltava à criação e o worker gravava a partida: a próxima criação gerava a 2ª. Conserto (R16): `postNewGameReplay` espera também no 429 `rate_limited` (`retry_after_seconds`, default 60 s, teto 65 s, no máximo 2 esperas, 1 tentativa por espera); depois de `accepted` o 1º POST espera 2 s (economiza 1 slot); `useSaves` mantém o `action_id` enquanto o corpo da tentativa que não terminou for idêntico (só zera no `state`). (P2) o teste de evidência passou a ler até o fluxo silenciar e afirmar que `state` não saiu com o commit preso (mutação: commit desacoplado → vermelho). (P3) duplo clique (e2e), aviso "Modo simulado" também no ramo com chunks, dono do selo vindo do principal da rota (teste), `fail` único com uso (`_FailOnce`; sem `operation.release_failed`). Follow-ups: claim preso até 180 s se o gerador nunca é iterado (§7); uso perdido no `POST /game/new` com falha (já na `main`).
 - **05/12, executor (correção da revisão Sol, 2ª rodada B2):** regra final do `action_id` da criação (R16): **o `action_id` é mantido enquanto dono e corpo forem os mesmos e só é trocado depois de `state`, de mudança de corpo, de troca de conta ou de logout.** Causa do ajuste: a ref sem dono fazia a conta B reusar o id da conta A (409 por ~62 s a cada clique). A regra mora em `web/src/creationId.ts` (função pura; dono = `owner.current` do app, `"legacy"` = sem usuário identificado, id novo por clique como antes); `clearOwner` (logout, troca de dono) e `rpg:auth-expired` chamam `forgetCreation()`, assim como o sucesso (`state`: stream, fallback POST e replay passam pelo mesmo ramo; com a flag `off` duas criações seguidas, cada uma bem-sucedida, têm ids distintos). (P3) `_FailOnce` só marca `failed` depois de o `fail` com uso dar certo; se ele levantar, o `fail` do `operation_scope` ainda libera o claim.
+- **05/12, coordenador (revisão e pouso da B2):** revisão Sol em 3 rodadas. 1ª: `CHANGES_REQUIRED` por um P1 (o laço de replay do cliente esbarrava no limite de 6 chamadas `llm_aux` por minuto; um 429 no meio devolvia o jogador à criação enquanto o worker gravava a partida) e um P2 (o teste de evidência não pegava `state` antes do commit). 2ª: `CHANGES_REQUIRED` por um P2 criado por um pedido meu além do achado (o `action_id` estável não guardava o dono: outra conta na mesma aba com o mesmo corpo ficava presa em 409, inclusive com a flag `off`); corrigido com a regra em `web/src/creationId.ts` (dono e corpo) e esquecimento em logout e sessão expirada. 3ª: `APPROVED_WITH_FOLLOWUPS`. Suíte completa de pouso (`FULL_N=2 full.sh`): 12494 passed, 332 skipped, 1 xfailed, rc 0. e2e completo: 542 passed, 21 skipped. Follow-ups (P3): claim preso por até 180 s se o gerador SSE nunca for iterado; uso de LLM perdido quando o `POST /game/new` falha (já existia na `main`, `routes/turn.py:77-91`: o `operation_scope` falha o claim sem uso e o `fail` com uso recebe `LeaseHeld`); entre abas, troca de conta em outra aba com criação pendente e corpo idêntico dá 409 por ~62 s; os dois erros de tipo de `ThreadMenu`; `tests/test_opening_stream_local.py` fora da lista do `audit-local`. Antes do `on` no staging o revisor pede medir: desconexão na Vercel (a partida aparece sem POST? a função é congelada?), os 429 por minuto no par prólogo + abertura, e uma criação que falha pelo stream (uso gravado, sem `operation.release_failed`).
