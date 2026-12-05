@@ -76,7 +76,6 @@ def test_enrich_stays_serial_when_plan_reads_sheets(monkeypatch):
 
     monkeypatch.setattr(enrich, "_enrich_npcs", npcs)
     monkeypatch.setattr(enrich, "_enrich_plan", plan)
-    monkeypatch.setattr(enrich.latency_flags, "replan_after_on", lambda: True)
     out = enrich.enrich_node({"npcs": {"Okka": {"name": "Okka"}}})
     assert order == ["npcs", "plan"]
     assert seen["npcs"]["Okka"].get("completed") is True

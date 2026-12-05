@@ -96,7 +96,6 @@ OPTIONAL_FLAGS = (
     "RPG_PROLOGUE_STREAM",
     "RPG_OPENING_STREAM",
     "RPG_LLM_HEDGE_MS",
-    "RPG_REPLAN_AFTER",
     "RPG_DAY_DIGEST",
     "RPG_ARCHIVE_POLICY",
     "RPG_ARCHIVE_POLICY_SHADOW",
@@ -165,7 +164,6 @@ WORLD_FLAGS = (
     "RPG_OPENING_STREAM",  # SPEC-423 R17: off|shadow|on (ausente = off)
     "RPG_LLM_HEDGE_MS",  # SPEC-319 R5: ms ate o 2o candidato (ausente = 0 = sem hedge)
     "RPG_PROMPT_STATIC_FIRST",  # SPEC-317 R9: on|off (ausente = off)
-    "RPG_REPLAN_AFTER",  # SPEC-318 R4: off|on (ausente = on)
     "RPG_DAY_DIGEST",  # SPEC-318 R3: llm|inline (ausente = inline)
     "RPG_ARCHIVE_POLICY",  # SPEC-318 R5: legacy|lean (ausente = legacy)
     "RPG_ARCHIVE_POLICY_SHADOW",  # SPEC-318 R5: 0|1 (ausente = 0)
@@ -195,7 +193,6 @@ WORLD_FLAGS = (
 # Valores aceitos por flag que fogem de off|shadow|on.
 WORLD_FLAG_VALUES: dict[str, tuple[str, ...]] = {
     "RPG_LLM_HEDGE_MS": ("0", "3000", "4000", "6000", "8000"),
-    "RPG_REPLAN_AFTER": ("off", "on"),
     "RPG_DAY_DIGEST": ("llm", "inline"),
     "RPG_ARCHIVE_POLICY": ("legacy", "lean"),
     "RPG_ARCHIVE_POLICY_SHADOW": ("0", "1"),

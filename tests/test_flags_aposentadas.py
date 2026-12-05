@@ -147,3 +147,26 @@ def test_flag_npc_two_phase_ignora_env(monkeypatch, valor):
 
 def test_flag_npc_two_phase_fora_do_registro():
     _fora_do_registro("RPG_NPC_TWO_PHASE", removida_do_vercel=False)
+
+
+@pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
+def test_flag_replan_after_ignora_env(monkeypatch, valor):
+    """Com a env em `off` o replan continua no `enrich` e o router nao espera pelo planejador."""
+    from agents import campaign_manager as cm
+    from agents import enrich
+    from tests.test_replan_after_delivery import _plan, _state
+
+    monkeypatch.setenv("RPG_REPLAN_AFTER", valor)
+    calls = []
+
+    def fake_build(state, info=None):
+        calls.append(state["world"]["turn_count"])
+        return _plan(arc_title="Novo Arco", last_planned_turn=state["world"]["turn_count"])
+
+    monkeypatch.setattr(cm, "_build_plan", fake_build)
+    out = enrich.enrich_node(_state(campaign_plan=_plan(last_planned_turn=1)))
+    assert calls and out["campaign_plan"]["arc_title"] == "Novo Arco"
+
+
+def test_flag_replan_after_fora_do_registro():
+    _fora_do_registro("RPG_REPLAN_AFTER", removida_do_vercel=False)

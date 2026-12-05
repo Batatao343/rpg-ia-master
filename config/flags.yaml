@@ -861,11 +861,10 @@ RPG_RATE_LIMIT_STORE:
   spec: SPEC-105
   note: "configuração de ambiente (nunca o valor) (rate limit store)"
 RPG_REPLAN_AFTER:
-  kind: release
-  default: "on"
+  kind: dev
+  default: null
   spec: SPEC-318
-  expires: 2027-01-25
-  note: "gate de replanejamento da campanha"
+  note: "aposentada (SPEC-384); nome só citado em scripts/staging/spec384_world_smoke.py (evidência do smoke)"
 RPG_REQUEST_RLS:
   kind: config
   default: null
