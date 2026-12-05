@@ -197,4 +197,30 @@ ruff check (6 arquivos) → só C401 pré-existente; ruff format --check → lim
 git diff --name-only eef926d7 1b754de1 | grep rumor|world_engine|perceived|npc_world|world_quests|lore → vazio
 ```
 
+> **Veredito (confirmação):** APPROVED
+
+---
+
+## D1 conserto de gates do pouso (05/12)
+
+Revisei o commit `e5b7591e`, do coordenador: 10 arquivos, +14/−29.
+
+**a. Nenhum teste ficou mais fraco.**
+- **`test_npc_two_phase.py::test_npc_memory_pending_not_embedded_in_node`:** cobre o mesmo que antes, e um pouco mais. O `setattr(npc_mod, "add_npc_memory", boom, raising=False)` cria o atributo mesmo sem o import. Se alguém trouxer de volta o `from rag import add_npc_memory` no topo, o nome é sobrescrito por `boom` na hora do teste. O `setattr("rag.add_npc_memory", boom)` pega também um import tardio dentro do nó, coisa que a versão antiga não pegava.
+- **`test_backend_rag_offline_simula_writes_com_eventos_sem_faiss`:** saiu só a chamada pelo alias que deixou de existir, daí o 6 → 5. O conjunto de operações ainda inclui `add_npc_memory`, pelas trocas em `rag` e no arquivista, que continuam exercitadas.
+- **`test_backend_rag_offline_restaura_aliases_entre_multiplas_campanhas`:** ganhou `assert not hasattr(npc_module, "add_npc_memory")`. Se o alias voltar sem a troca no runner, o teste fica vermelho, o que protege o item b.
+- **Stubs removidos em `test_npc_identity_grounding`, `test_prompt_injection_corpus` e `test_review_blockers_npc_preparation`:** eram troca sem efeito de um nome que não existe mais.
+
+**b. Tirar o alias do runner não abre caminho para o playtest offline gravar no índice real.** Em `agents/npc.py`, o único import de `rag` é `query_npc_memory, query_rag` (`:19`). Não sobra `add_npc_memory`, `add_memory*` nem `add_texts`/`add_documents`. `services/memory_retry.py` (`enqueue_npc_memory`, `normalize_pending_npc_memory`) só monta as linhas da fila. A escrita fica com `agents/archivist.py`, cujo alias continua trocado em `playtest/runner.py:712`, além de `rag.add_npc_memory`.
+
+**c. O catálogo só perdeu `rumor.shadow_born`.** No diff, `observability/events.py` e `docs/operacao/EVENTOS_DE_LOG.md` têm uma linha removida cada, só essa. O baseline do ruff só apertou (BLE001 17→16, E402 13→12, C901 3→1), coerente com a saída da escrita direta, que tinha `except Exception` e `inspect`, no `npc_actor_node`.
+
+### Evidência verificada
+
+```text
+git show e5b7591e → lido inteiro
+rg "add_npc_memory|add_memory|add_texts|add_documents|from rag|import rag" agents/npc.py → só `from rag import query_npc_memory, query_rag`
+pt.sh -n 0, em série: test_npc_two_phase 26 passed · test_playtest_observability_hardening 30 passed · test_npc_identity_grounding 7 passed · test_prompt_injection_corpus 24 passed · test_review_blockers_npc_preparation 10 passed · test_log_event_registry 4 passed · test_ruff_counts 7 passed
+```
+
 > **Veredito:** APPROVED
