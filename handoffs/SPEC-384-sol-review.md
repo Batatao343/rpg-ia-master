@@ -223,4 +223,54 @@ rg "add_npc_memory|add_memory|add_texts|add_documents|from rag|import rag" agent
 pt.sh -n 0, em série: test_npc_two_phase 26 passed · test_playtest_observability_hardening 30 passed · test_npc_identity_grounding 7 passed · test_prompt_injection_corpus 24 passed · test_review_blockers_npc_preparation 10 passed · test_log_event_registry 4 passed · test_ruff_counts 7 passed
 ```
 
-> **Veredito:** APPROVED
+> **Veredito (gates do pouso):** APPROVED
+
+---
+
+## D1 limpeza da R1.4 e smoke pós-lote (05/12)
+
+Revisei o commit `41ca8165`, do coordenador: 9 arquivos, +979/−178.
+
+**a. Registro: limpo.** `config/flags.yaml` perdeu exatamente as 7 entradas `kind: dev` (−35 linhas) e nada mais. `REMOVED_NAMES` voltou a `("RPG_FORCE_MOCK", "LLM_PROVIDER")`. `scripts/flag_registry.py check` sai 0. O `rg` das 7 env em `.py` fora de `tests/` não acha nada.
+
+**b. Script de smoke: nenhum veredito mudou de sentido.** As chaves viraram slugs, o que fecha o meu P3-2. `SIGNALS` e `evaluate_flags` usam a mesma chave, e o resto da troca é mecânica. Mudou o seguinte:
+- **`_rumors`:** saíram a consulta a `rumor.shadow_born` e o retorno `False, "shadow_seen"`. O ramo era inalcançável depois do lote: o emissor saiu de `services/rumors.py` e o evento saiu do catálogo. O teste dele podia sair. Nada que ainda aconteça ficou sem cobertura: rumor desligado (motor em `off`/`shadow`) nunca emitiu `shadow_born` e sempre caiu em `not_observed`, como continua caindo. A garantia de que a env não muda nada está em `test_flag_rumors_ignora_env`.
+- **Plano `days`:** a única coisa nova. Tem teste (`test_plano_de_dias_pede_trabalho_ao_npc_e_dorme_varias_noites`).
+- **P3 sem ação obrigatória:** pela mesma lógica, `world_quest.shadow_offer` e `lore_quest.shadow_offer` (`spec384_world_smoke.py:53, 55, 341, 369`) também não têm mais emissor nem entrada no catálogo. Os vereditos `shadow_seen` e `shadow_or_off_seen`, quando vêm só de `shadow_offer`, viraram código morto. O `lore_quest.downgraded reason=mode_off` continua vivo, com o motor em `off`. Dá para limpar se o script for tocado de novo.
+
+**c. Helper do teste: mais forte.** Antes o teste aceitava a entrada ausente **ou** com `kind: dev`, e exigia o nome em `REMOVED_NAMES` para 2 das flags. Agora exige `name not in REGISTRY` e `name not in REMOVED_NAMES` para as 7, e mantém as 4 asserções de antes (`OPTIONAL_FLAGS`/`WORLD_FLAGS`, `WORLD_FLAG_VALUES`, preset e `.env.example`). Um `kind: dev` esquecido, ou um nome de volta no `REMOVED_NAMES`, agora fica vermelho. Junto com o gate do registro, isso impede qualquer `.py` de produto ou script de voltar a citar a env.
+
+**d. Evidência do §6, conferida nos arquivos.** Os 3 JSON rodaram em `git_sha` `27eff22d`. Todos tiveram `errors_5xx: 0` e limpeza `games_deleted 1` / `user_delete_status 200`.
+- **`world` (14 turnos, 2 dias):** calendário `ok` (14/14 estados com data e estação, `world.calendar` em modo `on`). Duas fases `ok` (5 fichas completas, 0 stub). Replan `ok` (1 adiado). Rumor, quests e alma `not_observed`/`no_companion`. `raw_log_rows.events_applied` deu **0** e `turn_log_lines` 0, então o `turn_log_errors: 0` dessa passada não prova nada. Confirmo a sua leitura. O motivo exato do `lore_quest.downgraded` (2) não está no JSON, só a contagem; o `reason=not_npc` vem dos logs que você leu.
+- **`days` (13 turnos, 2 dias):** `rumor.born` 1, `heard` 2 (1 `rumor.perceived` e 1 `news_rumor_max`). No banco, `rumor_born_total` 1, `lore_quests` 2, `api_mundo_max` 2, `lore_quest.offered` 1 e `world_quest.offered` 1. Calendário `ok`, duas fases `ok`, `events_applied` 13 e **`turn_log_lines` 13 com 0 erro**.
+- **`companion` (10 turnos):** `party` = 1 a partir do turno 9, `approval_labels: ["neutro"]`, `db_companion_souls` 1, 10 linhas `rpg.turn` com 0 erro.
+- **`bond_labels` vazio:** é o esperado, e conta como "companheiro com rótulos de alma". `api_presenters.py:244-248` só põe `bond_label` quando `soul.romance` é `vinculo`/`compromisso`, estágio de romance que 10 turnos não alcançam. O rótulo de alma do R29 é o `approval_label` (`:243`), presente.
+
+**O item 2 do §6 fecha com os três juntos.**
+- `world_sim` preenchido (`has_world_sim: true` nos três).
+- Rótulo de estação (`world`, `days`).
+- ≥ 1 rumor ouvido e ≥ 1 quest de lore/mundo oferecida (`days`).
+- Companheiro com rótulo de alma (`companion`).
+- 0 erro 5xx nos três.
+- 0 violação `error` no `rpg.turn` nas duas passadas que têm linhas (`days` 13, `companion` 10).
+
+A spec descreve "uma campanha". A divisão em planos é um desvio pequeno e justificado: recrutar companheiro exige o plano dedicado (relação ≥ 7 e 2 conversas), e os sinais são de subsistemas independentes.
+
+**Follow-up (P3):** o "`RPG_RUMORS=off` posto à mão" é a parte do §6.2 que não consigo verificar pelos arquivos. Nenhum JSON registra o ambiente, e a `plan_note` do `days` cita `s384_run_days.py`, que não está versionado. A afirmação está só no corpo do commit. Em código, a garantia já existe (`test_flag_rumors_ignora_env`, e o simulador abaixo). Para o registro ao vivo ficar auditável, recomendo pôr no Histórico da spec o horário em que a env foi posta e apagada (`vercel env ls`/`rm`) ao lado do `at` do `days.json`.
+
+**e. Repetido: idêntico.** `world_engine_sim.py --s312 --days 60 --seeds 3` com e sem as 7 env em `off` dá saída byte a byte igual (`cmp`, 739 B, S6 = 5164/6009).
+
+## Evidência verificada
+
+```text
+git show 41ca8165 → lido (flags.yaml −35 só as 7 entradas; REMOVED_NAMES; script; testes; 3 JSON)
+py.sh scripts/flag_registry.py check → rc=0
+rg RPG_(LORE_QUESTS|WORLD_QUESTS|RUMORS|CALENDAR|COMPANION_SOUL|NPC_TWO_PHASE|REPLAN_AFTER) --type py fora de tests/ → nada
+rg shadow_offer|shadow_fail|shadow_born em services/agents/observability/events.py → nada (só o script de smoke ainda consulta shadow_offer)
+pt.sh -n 0, em série: test_flags_aposentadas 32 passed · test_spec384_world_smoke 25 passed · test_flag_registry 15 passed · test_spec192_vercel_env 29 passed
+py: resumo dos 3 JSON 27eff22d (flags/evidence/db/jobs/event_counts/raw_log_rows/turns) → números citados acima
+sed api_presenters.py:236-248 → bond_label só com romance vinculo/compromisso
+world_engine_sim.py --s312 --days 60 --seeds 3, com e sem as 7 env=off → cmp idêntico
+```
+
+> **Veredito:** APPROVED_WITH_FOLLOWUPS
