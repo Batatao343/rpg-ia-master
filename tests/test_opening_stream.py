@@ -822,3 +822,30 @@ def test_opening_stream_worker_gets_owner_from_route_principal(world, monkeypatc
 
     assert _names(_run(main))[-1] == "state"
     assert seen and set(seen) == {str(principal.user_id)}
+
+
+def test_opening_stream_transient_fail_with_usage_still_releases_claim(world, monkeypatch):
+    """O `fail` com uso levanta (erro passageiro): o `fail` do escopo ainda roda e libera o claim."""
+    import routes.turn as turn
+
+    real_fail = world.fail
+    calls = []
+
+    def flaky(claim, code, *, usage_events=()):
+        calls.append(bool(usage_events))
+        if len(calls) == 1:
+            raise RuntimeError("banco indisponivel")
+        return real_fail(claim, code, usage_events=usage_events)
+
+    monkeypatch.setattr(world, "fail", flaky)
+    monkeypatch.setattr(
+        turn,
+        "game_graph",
+        _Hook(turn.game_graph, "archivist", lambda _d: (_ for _ in ()).throw(RuntimeError("boom"))),
+    )
+
+    async def main():
+        return await _start(_open_req()).drain()
+
+    assert _names(_run(main))[-1] == "error"
+    assert len(calls) == 2 and len(world.fails) == 1  # o 2o `fail` (do escopo) liberou o claim

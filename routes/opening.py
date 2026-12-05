@@ -192,9 +192,9 @@ class _FailOnce:
 
 def _fail_with_usage(claim, exc: BaseException, once: _FailOnce) -> None:
     """Marca o claim `fail` COM o uso capturado (R15); dentro do `operation_scope` o uso ainda vale."""
-    once.failed = True
     try:
         once._coordinator.fail(claim, type(exc).__name__, usage_events=_captured_usage(claim))
+        once.failed = True  # so depois de dar certo: erro passageiro deixa o `fail` do escopo rodar
     except Exception as fail_exc:  # noqa: BLE001 - o log do `_release_failed` e o rastro
         _release_failed(claim, fail_exc, exc)
 

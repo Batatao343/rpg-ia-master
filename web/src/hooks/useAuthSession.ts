@@ -9,6 +9,7 @@ import { safeStorage } from "../safeStorage";
 import { loadPending, clearPending, clearOwner as clearPendingOwner, type PendingOperation } from "../pendingOperation";
 import { clearWorkspaceOwner } from "../workspace/workspaceStorage";
 import { forgetAllChatSessions } from "../workspace/chatSessionStore";
+import { forgetCreation } from "../creationId";
 import { unlockTurn } from "../turnLock";
 import { hasEmailActionLink } from "../components/AuthScreen";
 import { authErrorMessage } from "../lib/authErrors";
@@ -48,6 +49,7 @@ export function useAccountBalance(core: AppCore) {
 
 /** Logout/troca de dono: pendências, layout do workspace e rascunhos em memória (SPEC-204 R9). */
 function clearOwner(owner: string) {
+  forgetCreation();
   clearPendingOwner(owner);
   clearWorkspaceOwner(owner);
   forgetAllChatSessions();
@@ -80,6 +82,7 @@ export function useAuthSession(core: AppCore, nativeCtx: MutableRefObject<Native
       if (deletionInProgressRef.current) return;
       sessionRef.current++;
       resetImageQuote();
+      forgetCreation();
       setBusy(false); setThinking(false); setData(null); setLog([]); unlockTurn();
       setAccountBalance(null);
       setScreen("auth");

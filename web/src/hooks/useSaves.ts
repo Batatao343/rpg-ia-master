@@ -6,6 +6,7 @@ import { resetBookScroll } from "../workspace/chatSessionStore";
 import { speakerFromHistory } from "../lib";
 import { errMsg, errRequestId } from "../lib/errorMessages";
 import type { CombatSimulatorPayload, CreatePayload, GameResponse } from "../types";
+import { creationActionId, forgetCreation } from "../creationId";
 import { LS_KEY, type AppCore } from "./core";
 import type { OpeningStream } from "./useTurn";
 
@@ -44,7 +45,7 @@ export function useSaves(
     setBanner, setPending, setSaves } = core;
   const { onTurn, openImageQuote, resetImageQuote, resetTurn, loadHistory, opening } = deps;
   // SPEC-423 R16: ficha + `action_id` do clique, vivos até o `state` (retry reusa os dois).
-  const creation = useRef<{ payload: CreatePayload; actionId: string; mode?: string; body: string } | null>(null);
+  const creation = useRef<{ payload: CreatePayload; actionId: string; mode?: string } | null>(null);
   const [creationFailed, setCreationFailed] = useState(false);
 
   async function handleCreate(payload: CreatePayload, openingStream?: string, reuseActionId?: string) {
@@ -53,10 +54,8 @@ export function useSaves(
     const generation = ++session.current;
     // UMA vez por clique (stream, POST e retry). Corpo idêntico ao da tentativa anterior que não terminou
     // (laço de replay esgotou, erro): mesmo `action_id` (recibo -> replay, em execução -> 409, falhou -> reexecuta).
-    const last = creation.current;
-    const body = JSON.stringify(payload);
-    const actionId = reuseActionId ?? (last && last.body === body ? last.actionId : crypto.randomUUID());
-    creation.current = { payload, actionId, mode: openingStream, body };
+    const actionId = reuseActionId ?? creationActionId(owner.current, JSON.stringify(payload));
+    creation.current = { payload, actionId, mode: openingStream };
     setCreationFailed(false);
     resetImageQuote();
     setScreen("play");
@@ -74,6 +73,7 @@ export function useSaves(
       });
       if (!active()) return;
       creation.current = null;
+      forgetCreation();
       opening.finish(r, hadChunks);
       if (payload.generate_portrait && r.game_id) {
         void openImageQuote(r.game_id);
