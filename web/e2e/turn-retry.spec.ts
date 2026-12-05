@@ -45,6 +45,34 @@ test.describe("turno em voo: guarda de corrida e retry", () => {
     expect(posts(backend)).toHaveLength(0);
   });
 
+  // SPEC-392 R8: oráculo do 401 no meio do turno. O fluxo invalidado sai em `!active()` antes de pedir custo/saldo.
+  test("401 no meio do turno: o fluxo invalidado não pede custo nem saldo, e a narração volta uma vez pelo histórico", async ({ page, backend }) => {
+    backend.delayStream();
+    await openGame(page);
+    await send(page, "Ação lenta de Ayla");
+    await expect.poll(() => streams(backend).length).toBe(1);
+    backend.authenticated = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("rpg:auth-expired")));
+    await expect(page.getByRole("heading", { name: "Retorne à fogueira" })).toBeVisible();
+    const costs = () => backend.requests.filter((r) => /^\/game\/[^/]+\/operations\/[^/]+\/cost$/.test(r.path)).length;
+    const balances = () => backend.requests.filter((r) => r.path === "/account/balance").length;
+    const n0 = { cost: costs(), balance: balances() };
+    const streamDone = page.waitForResponse((r) => new URL(r.url()).pathname === "/game/action/stream");
+    backend.releaseStream();
+    await streamDone;
+    await page.waitForTimeout(300);
+    expect({ cost: costs(), balance: balances() }).toEqual(n0);
+    expect(posts(backend)).toHaveLength(0);
+    expect(streams(backend)).toHaveLength(1);
+    await page.getByLabel("E-mail").fill("alguem@example.test");
+    await page.getByLabel("Senha", { exact: true }).fill("SenhaSegura123!");
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("heading", { name: "Continuar jornada" }).waitFor();
+    await page.getByRole("button", { name: /^Ayla/ }).click();
+    await expect(page.getByText("O mundo responde a: Ação lenta de Ayla").first()).toBeVisible();
+    await expect(page.getByText("O mundo responde a: Ação lenta de Ayla")).toHaveCount(1);
+  });
+
   test("Nova jornada e Sair ficam travados enquanto o turno voa; a resposta chega uma vez", async ({ page, backend }) => {
     backend.delayStream();
     await openGame(page);
