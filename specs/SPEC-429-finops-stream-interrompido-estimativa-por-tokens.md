@@ -1,7 +1,7 @@
 # SPEC-429 — finops-stream-interrompido-estimativa-por-tokens
 
-> **Status:** `draft`
-> **Criada:** 2026-11-23 · **Atualizada:** 2026-11-23
+> **Status:** `approved` (05/12, dono: seguir as recomendações do autor; D-1 a D-6 registradas na §8)
+> **Criada:** 2026-11-23 · **Atualizada:** 2026-12-05
 > **Depende de:** SPEC-236, SPEC-237, SPEC-319, SPEC-248 (todas `done`)
 > **Desbloqueia:** staging sem corte diário (`503 daily_spend_cap`) causado por uma estimativa fixa de US$ 1
 > **Risco:** `alto` (finops: valor gravado como gasto em `app.usage_events`, teto diário, alertas; `spec-reviewer` obrigatório)
@@ -320,7 +320,7 @@ no hedge (`llm_setup.py:1633-1700`), cada `_stream_attempt` roda na própria thr
 
 ## 5. Critérios de aceite
 
-- [ ] As três medições da §1.2 trocadas pelos valores e D-1 a D-6 registradas antes de `approved`
+- [x] As três medições da §1.2 trocadas pelos valores e D-1 a D-6 registradas antes de `approved`
 - [ ] Teste de reprodução do incidente vermelho no HEAD `8e6cb2f4` e verde depois (saída nos dois momentos no hand-back)
 - [ ] I1–I8 verdes; `test_bug_finops_wallet_jobs.py` intocado e verde
 - [ ] Orçamentos de tamanho sem aumento (`tests/size_budget.json` sem diff)
@@ -368,6 +368,17 @@ Calibra a margem contra uso real e confere o formato no staging. Custo esperado 
 - **Relatórios FinOps:** a margem por SKU e o `cost_spike` ficam menores a partir do deploy; o histórico não muda (D-3).
 
 ## 8. Pontos de decisão do dono
+
+**Decididas em 05/12 (dono, pelo diálogo do coordenador: "Sim, as duas", seguir as recomendações):**
+D-1 = (a) limitada por (b), com (b) sem contagem e (c) fora do card · D-2 = S0 (teto diário sem mudança) ·
+D-3 = H0 (eventos antigos ficam) · D-4 = incluir `hedge_lost` pelo ramo "sem contagem" · D-6 = sim (aviso de
+cadeia rasa no boot). A D-5 não é código: recarregar o saldo DeepSeek e pôr `GOOGLE_API_KEY` no staging segue
+como ação do dono, em `ESTADO_ATUAL.md` § Bloqueios.
+
+Nota para o executor: os valores esperados dos testes da Etapa 1 escritos com o card de 13/11
+(`0.058982400`, `0.002040000`, `stream-estimate-v1:2026-11-13-v1`) devem ser recalculados com o card instalado
+hoje (`data/pricing/rate_card_2026-12-04.json`: `bound` = `0.089784320`). Derive do card no teste em vez de
+copiar o literal antigo.
 
 - **D-1 — Alternativa de estimativa.** (a) limitada por (b), com (b) sem contagem e (c) fora do card (**recomendado**)
   · (b) sozinha (mais simples, só `usage_metering.py`; 17 cortes/dia ainda estouram) · manter o piso (não resolve).
