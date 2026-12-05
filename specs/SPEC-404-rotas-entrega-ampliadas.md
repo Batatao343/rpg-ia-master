@@ -137,3 +137,5 @@ Todos os trechos são de `lore_nova/locations.txt` (público).
 Revisão (P1-1/P1-2/P2-1): lucro conferido pela recompensa real (`lq.reward_for`, banda por distância), `qty` ≤ maior estoque da origem e o destino não vende o item. A `minerio_skallgard_brekmar` (legada) dá prejuízo e fica como está (R6).
 
 Total 10 rotas; origens: nova_arcadia 3, skallgard 3, pantano 2, brekmar 1, pradaria 1; 6 regiões de destino (nova_arcadia, brekmar, pradaria_ruinas, montanhas_afiadas, costa_negra, selva_xylos).
+
+**Pouso (05/12, coordenador).** Suíte completa `FULL_N=2 full.sh` sobre `f508e472`: 12305 passed, 330 skipped, 1 xfailed e 1 falha, `tests/test_ruff_counts.py::test_repo_respeita_contagens` (contagem folgada: `services/lore_quests.py×PERF401 5 → 4`, efeito da extração de `_route_items`). Corrigido com `ruff_baseline.py --tighten` (`e8eba448`); `tests/test_ruff_counts.py`, `tests/test_size_budget.py` e `tests/test_delivery_routes.py` re-rodados: 53 passed. A suíte inteira não foi repetida depois desse ajuste de baseline.
