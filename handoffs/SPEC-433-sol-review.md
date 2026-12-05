@@ -220,7 +220,7 @@ Resposta do executor aos achados da rodada 1: `scripts/speech/measure_stt_model.
 
 ## Evidência verificada
 
-Rodada 2: `bash scripts/dev/red_green.sh 433` em `c509007e`. As 22 linhas `tests/test_stt_model_measure.py::* | vermelho (import) | verde | OK` foram omitidas aqui (o módulo não existe na `main`); as demais vão abaixo.
+Rodada 2: `bash scripts/dev/red_green.sh 433` em `c509007e`. Tabela completa. As 22 linhas `tests/test_stt_model_measure.py` ficam vermelhas na `main` por import, porque o módulo não existe lá.
 
 | teste | main | branch | veredito |
 |---|---|---|---|
