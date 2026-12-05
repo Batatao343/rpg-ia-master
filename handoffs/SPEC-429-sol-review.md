@@ -82,12 +82,14 @@ Postgres (sem Postgres local).
 
 ## Evidência verificada
 
-`bash scripts/dev/red_green.sh 429` no worktree (main = `4c770eac` + testes, branch = `11948e99`):
+Rodada 2: `bash scripts/dev/red_green.sh 429` no worktree. A coluna `main` é `4c770eac` com os
+testes da branch; a coluna `branch` é `4d7169b8`.
 
 | teste | main | branch | veredito |
 |---|---|---|---|
 | tests/test_bug_finops_wallet_jobs_local.py::test_legacy_stream_interrupted_row_round_trips | vermelho | skip | FAIL: nao passa na branch |
 | tests/test_llm_route_health.py::test_boot_policy_logs_the_thin_tiers_and_does_not_raise | vermelho (import) | verde | OK |
+| tests/test_llm_route_health.py::test_malformed_routes_never_break_the_boot | vermelho (import) | verde | OK |
 | tests/test_llm_route_health.py::test_no_key_at_all_is_mock_mode_and_stays_silent | vermelho (import) | verde | OK |
 | tests/test_llm_route_health.py::test_only_groq_warns_for_the_three_tiers | vermelho (import) | verde | OK |
 | tests/test_llm_route_health.py::test_thin_routes_reports_the_missing_providers | vermelho (import) | verde | OK |
@@ -96,6 +98,7 @@ Postgres (sem Postgres local).
 | tests/test_spec197_daily_cap.py::test_incident_pair_stays_under_daily_cap | vermelho | verde | OK |
 | tests/test_stream_usage_estimate.py::test_cost_basis_of_marks_the_estimate | vermelho (import) | verde | OK |
 | tests/test_stream_usage_estimate.py::test_counting_stream_counts_chunks_and_characters_without_keeping_text | vermelho (import) | verde | OK |
+| tests/test_stream_usage_estimate.py::test_cut_usage_never_raises_even_on_a_hostile_input | vermelho (import) | verde | OK |
 | tests/test_stream_usage_estimate.py::test_cut_usage_prefers_the_provider_block_and_needs_a_chunk | vermelho (import) | verde | OK |
 | tests/test_stream_usage_estimate.py::test_interrupted_usage_formula_and_edges | vermelho (import) | verde | OK |
 | tests/test_stream_usage_estimate.py::test_text_chars_adds_the_tool_schema_json | vermelho (import) | verde | OK |
@@ -112,19 +115,21 @@ Postgres (sem Postgres local).
 | tests/test_usage_metering.py::test_incident_stream_interrupted_priced_by_card | vermelho | verde | OK |
 | tests/test_usage_metering.py::test_missing_half_of_the_count_enters_at_the_card_maximum | vermelho | verde | OK |
 | tests/test_usage_metering.py::test_normalize_attempts_unchanged_outside_stream_interrupted | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_usage_metering.py::test_off_card_cut_with_large_estimate_stays_at_the_floor | vermelho | verde | OK |
 | tests/test_usage_metering.py::test_stream_estimate_has_its_own_pricing_version | vermelho | verde | OK |
 | tests/test_usage_metering.py::test_stream_interrupted_input_beyond_the_card_maximum_is_capped | vermelho | verde | OK |
 | tests/test_usage_metering.py::test_stream_interrupted_never_exceeds_reserve_bound | vermelho | verde | OK |
 | tests/test_usage_metering.py::test_stream_interrupted_off_card_keeps_floor | verde | verde | FAIL: nao prova a mudanca |
 | tests/test_usage_metering.py::test_stream_interrupted_without_counts_uses_reserve_bound | vermelho | verde | OK |
 
-red_green: 26/31 OK
+red_green: 29/34 OK
 
 Leitura dos 5 FAIL:
-- Quatro são guardas de regressão, e é esperado que passem na `main`: o oráculo I6, a R8 da
-  carteira, o bloco do provedor e o piso fora do card. Este último, porém, é **vazio** pelo
-  P1-1: precisa de unidades acima de 10 mil tokens.
+- Quatro são guardas de regressão que já passam na `main`: o oráculo I6, a R8, o bloco do
+  provedor e o piso fora do card de 6.400 tokens. O teste novo de 24 mil tokens cobre agora o
+  limiar que este último não alcança.
 - O I7 pula por falta de Postgres local, como a spec já previa.
+- Rodada 1 (`11948e99`): 26/31 OK, com os mesmos 5 FAIL.
 
 ## Correções aplicadas
 
@@ -149,4 +154,36 @@ sonda (script descartável, sem rede): bound 120b 0.089784320; incidente 0.00302
 sonda: RPG_ROUTES com candidato de 3 elementos → ValueError em runtime._warn_thin_routes
 ```
 
-> **Veredito:** `CHANGES_REQUIRED`
+Veredito da rodada 1: `CHANGES_REQUIRED`.
+
+## Rodada 2 (commit `4d7169b8`)
+
+`git diff 5936152b..4d7169b8`, lido inteiro.
+
+| ID | Estado | Verificação |
+|---|---|---|
+| P1-1 | resolvido | `_llm_counts` (`services/usage_metering.py:172-186`) recebe `card` e descarta a contagem estimada quando o modelo não está no card. Refiz a sonda: `interrupted_usage(50000, 4000, 1000)` (25.000/4.000 tokens) em `minimax:MiniMax-M2` e em `minimax:mystery-model` dá **US$ 1,000000000**, `unknown-conservative-v1`, unidades `None` e digest **igual** ao de `usage=None`. No card nada mudou: incidente 4000/2400 = US$ 0,003024; sem contagem = US$ 0,089784320. Teste novo `test_off_card_cut_with_large_estimate_stays_at_the_floor` (24 mil tokens, acima do limiar), vermelho na `main` e verde na branch. |
+| P1-1 (ordem) | ok | O `card = _MODELS.get(...)` subiu antes de `_llm_counts`. É um `dict.get` puro e só `_llm_counts` passa a usá-lo antes. Com `card` presente, a condição se reduz à antiga (`outcome != "stream_interrupted"`). O oráculo I6 continua verde na `main` e na branch. |
+| P2-1 | resolvido | `_warn_thin_routes` (`infrastructure/runtime.py:654-661`) envolve import e chamada em `except Exception` e loga `llm.route_health_failed` só com `error_type`. Sonda: `RPG_ROUTES='{"fast": "groq"}'` com `GROQ_API_KEY=sk-SECRETVALUE` não levanta e loga `{"error_type": "ValueError", "event": "llm.route_health_failed"}`, sem a chave nem a rota. O `except` não esconde falha que devesse derrubar o boot: é só diagnóstico. A rota malformada continua aparecendo em `llm.routes_invalid`/runtime como antes, e o boot nunca falhou por rota. O `noqa: BLE001` é de regra ativa (`pyproject.toml:79`). |
+| P2-1 (registro) | ok | `llm.route_health_failed` está em `observability/events.py` e em `docs/operacao/EVENTOS_DE_LOG.md`, e `test_log_event_registry.py` passa. |
+| P3-1 | resolvido | `text_chars` captura `Exception` com `silent-ok` e devolve 0, e a entrada não lida vai ao máximo do card (conservador). Há teste com `to_messages` que levanta. |
+| P3-2 | registrado | Follow-up na spec (bloco "Follow-ups registrados"), junto da D-5. |
+| teste de 6.400 tokens | aceitável | Mantê-lo não faz mal: guarda o caso pequeno, e o teste novo cobre o limiar que ele não alcança. A lacuna que eu apontei está fechada. |
+
+Achado novo: nenhum. Observação P3, sem bloqueio: o teste do boot afirma `"k" not in error_type`, uma
+checagem fraca (o nome da classe nunca contém o valor). A garantia real é que só `type(exc).__name__`
+é logado, e foi conferida no código e na sonda.
+
+Comandos da rodada 2:
+
+```text
+bash scripts/dev/red_green.sh 429 → 29/34 OK (5 FAIL explicados na Evidência)
+bash scripts/dev/pt.sh <16 arquivos do escopo, incl. boot_policy/boot_log/runtime_profiles/log_event_registry> -n 2 → 342 passed, 18 skipped
+bash scripts/dev/py.sh -m ruff check services/usage_metering.py services/stream_usage_estimate.py infrastructure/runtime.py services/llm_route_health.py → All checks passed
+sonda descartável (sem rede): fora do card 25000/4000 → 1.000000000, digest igual ao de usage=None; boot com RPG_ROUTES malformado → só warning
+```
+
+Não verificado: I7 em Postgres (sem `RPG_TEST_DATABASE_URL`), smoke §6 (chave Groq do dono) e a suíte
+completa (coordenador, no pouso).
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
