@@ -853,3 +853,44 @@ confirmação do coordenador ou uma rodada curta de Sol só nesse diff.
 Não verificado nesta rodada: Postgres real, Vercel, schemathesis, provider real e suíte completa.
 
 > **Veredito:** `CHANGES_REQUIRED`
+
+### Etapa B2, 3ª rodada (05/12, commit `313bacc1`)
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `313bacc1` (diff `19ab795b..313bacc1`: `web/src/creationId.ts` novo, `useSaves.ts`, `useAuthSession.ts`, `routes/opening.py` (1 linha), testes, spec). `routes/turn.py` sem diff nesta rodada; contra a `main` continuam só as 8 linhas aprovadas na 1ª rodada. `POST /game/new`, goldens da B1, `test_sse_core.py`, `test_new_game_state.py` e as suítes protegidas: sem diff contra a `main`.
+
+| ID | Estado | Verificação |
+|---|---|---|
+| B2-R2-P2-1 | **resolvido** | `creationActionId(owner, body)` só reusa o id com dono **e** corpo iguais e dono diferente de `"legacy"` (`web/src/creationId.ts:8-13`). `forgetCreation()` é chamado no sucesso (`useSaves.ts:76`; stream, POST de fallback e replay passam pelo mesmo ramo), em `clearOwner` (`useAuthSession.ts:52`) e no `rpg:auth-expired` (`:85`). Mutação: tirar `last.owner === owner` deixa `creationId.test.mjs` vermelho (5 pass, 1 fail). Desfeita. |
+| B2-R2-P3-1 | **resolvido** | `once.failed = True` só depois do `fail` com uso (`routes/opening.py:197`). Mutação: voltar a marcar antes deixa `test_opening_stream_transient_fail_with_usage_still_releases_claim` vermelho. Desfeita. |
+
+**Cenário da conta A pendente → conta B na mesma aba, mesmo corpo**, conferido pelo fluxo real:
+- **Login normal / cadastro:** `completeAuthenticatedSession` (`useAuthSession.ts:198-200`) chama `clearOwner(A)`, que zera a ref, e troca `owner.current` para B. Mesmo sem o `forget`, a comparação de dono daria id novo.
+- **Logout seguido de login:** `handleLogout` chama `clearOwner` (`:270`). Depois, o login como B: id novo.
+- **Sessão expirada e novo login:** o handler zera a ref (`:85`), e o login troca o dono. Id novo.
+- **Link de e-mail e bootstrap com sessão de outra conta:** são carregamentos de página. O módulo nasce com `last = null`, e o bootstrap ainda chama `clearOwner` no link de e-mail (`:150`). Id novo.
+- **Exclusão de conta:** `clearOwner` + `owner = "legacy"` (`:237-238`). Id novo a cada clique.
+- **Clique antes de `owner.current` ser preenchido:** a tela de criação só aparece depois de `bootstrapSession` gravar o dono (`:148`, antes de qualquer `setScreen`). Se `/auth/config` falhar, o dono fica `"legacy"`, que é id novo por clique, como antes da spec. Nunca cai em dono errado na mesma aba.
+
+**Estado de módulo (global da aba):** há uma só instância do `useSaves` (no `App`). O StrictMode repete render e efeitos, mas não chama `handleCreate`. O `node --test` roda cada arquivo em processo próprio, e `creationId.test.mjs` carrega um módulo novo por teste (`#${Math.random()}`). Sem problema. O `retryCreate` usa a ref local `creation`, que o logout não zera, mas o botão "Tentar de novo" só aparece com `screen === "play" && creationFailed && !data`. Depois de um login só se chega a `play` por `handleCreate` (que zera `creationFailed`) ou por save (`data` preenchido), então o botão fica inalcançável.
+
+#### Achados que restam (todos P3, follow-up)
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B2-R3-P3-1 | P3 | `web/src/creationId.ts:9` | Residual entre abas: a aba 1 tem uma criação de A pendente, a aba 2 troca o cookie para B, e a aba 1 (com `owner.current` ainda A) clica com o mesmo corpo. O id de A é reusado sob B e dá 409 por ~62 s. Exige 2 abas, uma troca de conta no meio e corpo idêntico. A defesa de página velha da SPEC-204 cobre parte disso. | Aceitar; se aparecer, ouvir o evento `storage` de troca de dono. |
+| B2-R3-P3-2 | P3 | `routes/opening.py:195-199` | No caminho do erro passageiro, o 2º `fail` (do escopo) libera o claim **sem** o uso, então o uso daquela tentativa se perde. É o mesmo efeito do desvio 5, num caso raro. | Junto do follow-up do desvio 5. |
+| desvio 5, B1-P3-3, B2-P3-2 | P3 | (inalterados) | Follow-ups já registrados. | — |
+
+```text
+git diff 19ab795b..313bacc1 --stat → 7 arquivos; routes/turn.py sem diff
+bash scripts/dev/pt.sh test_opening_stream, test_opening_stream_local, test_sse_core, test_new_game_state, test_size_budget, test_ruff_counts, test_no_silent_except -n 2 → 60 passed, 1 skipped
+bash scripts/dev/pt.sh tests/test_opening_stream.py -n 2 (2ª vez) → 41 passed
+mutação _FailOnce (marcar antes) → 1 vermelho (transient_fail...); mutação creationId sem dono → creationId.test.mjs 5 pass / 1 fail; ambas desfeitas
+baseline_growth --base main → nenhum baseline cresceu; weak_tests --spec 423 → OK (27 novos, 0 marcas); type_gate --land → OK; ruff limpo
+cd web && npm test → 356 pass, 0 fail; tsc rc 0; lint rc 0
+playwright e2e/opening-stream.spec.ts → 1ª: 12 passed, 1 failed por net::ERR_NO_BUFFER_SPACE (socket do Windows, ambiente); 2ª: 13 passed. Sem web/dist
+```
+
+A `## Evidência verificada` da Fase A e a da B2 (`red_green: 23/24 OK`, o 24º é o `infra_local`) seguem válidas. Os testes novos desta rodada só acrescentam casos.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
