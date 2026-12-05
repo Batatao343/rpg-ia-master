@@ -370,7 +370,7 @@ class Spy(Fake):
         return await super().transcribe(candidate, audio)
 
 
-def _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch):
+def _assert_round2_stops_on_budget(corpus, tmp_path, monkeypatch):
     fake = Fake()
     _ready(monkeypatch, fake)
     assert msm.main(_argv(corpus, tmp_path, max_usd=CAP, out="o2")) == msm.EXIT_STOPPED
@@ -382,7 +382,7 @@ def test_interrupcao_com_chamada_em_voo_e_rodada_2_para_no_teto(corpus, tmp_path
     _ready(monkeypatch, Fake(interrupt_on=2))
     with pytest.raises(KeyboardInterrupt):
         msm.main(_argv(corpus, tmp_path, max_usd=CAP))
-    _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch)
+    _assert_round2_stops_on_budget(corpus, tmp_path, monkeypatch)
 
 
 def test_processo_morto_no_meio_da_chamada_deixa_o_voo_no_disco(corpus, tmp_path, monkeypatch):
@@ -398,7 +398,7 @@ def test_processo_morto_no_meio_da_chamada_deixa_o_voo_no_disco(corpus, tmp_path
     msm._SPEND_LEDGER.write_text(ledger, encoding="utf-8")
     for old in msm._PROJECT_OUT.parent.glob("medicao.*.json"):
         old.unlink()
-    _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch)
+    _assert_round2_stops_on_budget(corpus, tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(
@@ -410,7 +410,7 @@ def test_morte_entre_o_tmp_e_o_replace_conta_o_tmp(corpus, tmp_path, monkeypatch
     msm._PROJECT_OUT.write_text(json.dumps(old), encoding="utf-8")
     msm._PROJECT_OUT.with_name(leftover).write_text(json.dumps(new), encoding="utf-8")
     msm._SPEND_LEDGER.write_text(json.dumps(new), encoding="utf-8")  # written first
-    _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch)
+    _assert_round2_stops_on_budget(corpus, tmp_path, monkeypatch)
 
 
 def test_medicao_apagada_a_mao_recusa_sem_chamada(corpus, tmp_path, monkeypatch):
