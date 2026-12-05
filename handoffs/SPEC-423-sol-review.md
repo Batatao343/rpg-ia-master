@@ -759,3 +759,97 @@ desconexão (§6.5), provider real, suíte completa (é do coordenador).
 - Antes do `on` no staging: a §6.5 com 3 desconexões forçadas, contando partidas **e** 429 no log de abuso.
 
 > **Veredito:** `CHANGES_REQUIRED`
+
+### Etapa B2, 2ª rodada (05/12, commit `573a7e25`)
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `573a7e25` (diff `6a151f5e..573a7e25`: `routes/opening.py`, `web/src/api.ts`, `web/src/hooks/useSaves.ts`, `web/src/hooks/useTurn.ts`, testes, e2e, spec). `routes/turn.py`, o `POST /game/new`, os goldens da B1, os dois testes deles e as suítes protegidas estão **sem diff** nesta rodada e contra a `main` (fora as 8 linhas da 1ª rodada em `routes/turn.py`).
+
+| ID | Estado | Verificação |
+|---|---|---|
+| B2-P1-1 | **resolvido** | Ver "Conta dos slots" abaixo. `postNewGameReplay` espera em 429 `rate_limited` (o `code` vem de `detail`, e `retryAfterSeconds` vem do corpo ou do `Retry-After`, `web/src/http.ts:97-105`). Faz no máximo 2 esperas de 429, que não gastam as do 409, e 1 tentativa por espera. Espera 2 s antes do 1º POST depois de `accepted`. Os 3 testes unitários novos passam. |
+| B2-P2-1 | **resolvido** | Refiz a mutação M1 (`commit_create` numa thread sem esperar): `test_opening_stream_narrative_before_commit` ficou **vermelho** nas 3 execuções. A leitura não é frágil a tempo para o lado vermelho: o laço só sai num timeout de 0,7 s **com** `commit_reached` setado. Sob carga ele continua lendo, e o teto é o `wait_for` de 30 s. O único efeito de carga é poder deixar uma mutação passar verde (o `state` mutante chega > 0,7 s depois do `commit_reached`), nunca reprovar o código certo. Rodei o arquivo 3× com `-n 2`: 40/40 nas três. |
+| B2-P3-1 | resolvido, com ressalva (B2-R2-P3-1) | `_FailOnce` é criado por worker (`routes/opening.py:213`), então é por operação e não é compartilhado entre requisições. Só o worker chama `fail`. A thread de heartbeat usa `heartbeat`/`is_completed` por `__getattr__` (falta no falso = `None`, igual a antes). O novo `test_..._without_release_failed_log` passa. |
+| B2-P3-2 | registrado na §7 | ok |
+| B2-P3-3 | **resolvido** | `test_opening_stream_worker_gets_owner_from_route_principal`: `monkeypatch.undo()` tira a troca global de `current_principal`, o principal fica só no `principal_scope` da thread da requisição e o selo no worker sai com o `user_id` certo. |
+| B2-P3-4 | **resolvido** | e2e de duplo clique: 1 corpo de stream e 0 POST. |
+| B2-P3-5 | **resolvido** | `noteDegraded` foi extraído **sem mudar o texto nem a ordem** (`onTurn` chama no mesmo ponto, depois de `setData`). O ramo com chunks chama também. O e2e "modo simulado" passa e o turno normal não muda (diff lido; `npm test` 350/350). |
+| I3 / desvio 3 | **resolvido** | O texto da spec agora bate com o código, e a decisão está no Histórico. |
+
+**Conta dos slots por minuto** (6 por dono, classe `llm_aux`; limitador `PostgresRateLimiter.consume`,
+`infrastructure/postgres_turns.py:852-880`). A janela é **fixa** e começa na 1ª requisição depois de vencida. O 429
+**conta** (`request_count + 1`), mas a janela zera em `window_started_at + 60 s`, e o `retry_after` é exatamente o
+que falta para isso. Esperar o `retry_after` portanto **sai** do limite: a 1ª tentativa depois da espera é a nº 1 da
+janela nova. Ela não fica presa, a menos que outra aba consuma slots em paralelo. Com 0 vira 60 s (default
+conservador). Tempos depois da queda D (1º POST em D+2, depois 409 com 2/4/8/16/30 s):
+
+- **Prólogo no mesmo minuto** (prólogo em P, stream em P+20, queda em P+23): P(1), stream(2), POSTs em P+25(3),
+  +27(4), +31(5), +39(6). O POST em P+55 é o 7º e recebe 429 com `retry_after` ≈ 5 s. Em P+60 vem a janela nova, com
+  replay ou 409.
+  - Worker de 20 s (termina em P+40): replay em P+60.
+  - Worker de 40 s (termina em P+60): se P+60 ainda der 409, a espera de 30 s leva o replay a P+90.
+- **Prólogo no minuto anterior** (janela aberta em P = S−50): a janela vira em P+60, então nenhum 429.
+  - Worker de 40 s: 409 em P+55, +57, +61, +69 e +85; replay em P+115, a última tentativa antes do teto.
+- **Quando o laço ainda desiste:** (a) worker que passa de ~62 s depois da queda, somados os eventuais 60–65 s
+  de espera de 429, que não gastam as esperas de 409; (b) um 3º 429, que exige ≥ 6 chamadas `llm_aux` do mesmo dono
+  em 3 janelas seguidas (só com outra aba ou outro dispositivo). Nos dois casos, com o `action_id` estável o clique
+  seguinte com o mesmo corpo vira 409 ou replay, e não 2ª partida. A exceção é o B2-R2-P2-1.
+
+**`action_id` estável por corpo (mudança pedida pelo coordenador).** Avaliei cada caso pedido:
+- Comparação do corpo (`JSON.stringify`): o corpo sai sempre do mesmo `payload()`, com o mesmo `scenario` e
+  `scenario_token`. Se der falso "diferente", o resultado é um id novo, o comportamento de antes. Falso "igual" não
+  existe.
+- `request_hash` diferente com o mesmo id: só se o corpo mudasse, e aí o id muda junto.
+- Cenário novo ("Refinar") muda `scenario`/`scenario_token`, então o id é novo.
+- Sucesso zera a ref em todos os caminhos: stream, POST de fallback e replay. Todos voltam por `requestNewGame` até
+  `useSaves.ts:76`. Partida A criada → a ref zera → apagar A e criar B com o mesmo corpo gera id novo e partida nova.
+- Sucesso que chega com a sessão já trocada (`!active()`, p.ex. `rpg:auth-expired` no meio) **mantém** a ref. Se a
+  mesma conta clicar de novo com o mesmo corpo, recebe o replay da partida que de fato foi criada. Isso é bom.
+- Erro definitivo (400/402/403/422): cada clique é 1 tentativa, que repete o erro como antes, sem laço. Se o claim
+  falhou, a operação é reexecutável.
+- Recibo vencido ou expurgado: o claim insere de novo e reexecuta (1 partida).
+- **Troca de conta no mesmo navegador: regressão (B2-R2-P2-1).**
+
+#### Achados que restam
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B2-R2-P2-1 | P2 | `web/src/hooks/useSaves.ts:56-58` (com `:92`, `:107`) | A ref guarda o `action_id` sem o dono. Ela sobrevive a logout e a `rpg:auth-expired`, porque o `useSaves` vive no `App`, que não desmonta. A conta A tem uma criação que não terminou em `state` (erro, laço esgotado, sessão expirada). A conta B entra na mesma aba e envia o **mesmo corpo** (fluxo clássico sem assistente; no assistente o `scenario_token` é do dono e o corpo muda). B reusa o id de A. O recibo é filtrado por `owner_id` e volta `None` (`postgres_turns.py:646-650`). O `claim` acha a linha de outro dono e levanta `Conflict("idempotency key indisponível")`. `_begin_create_operation` responde **409 `operation_in_progress`** (`api_core.py:653-659`). O cliente espera ~62 s e desiste, e todo clique seguinte com o mesmo corpo repete o ciclo: **409 eterno** até mudar um campo ou recarregar a página. A regra vale também com `RPG_OPENING_STREAM=off`, porque `requestNewGame` usa o mesmo `actionId` no POST clássico. Então chega à produção com a flag desligada, e antes desta rodada cada clique tinha id novo. | Amarrar a ref ao dono: guardar `owner: owner.current` (já está no `core`, `useSaves.ts:43`) e reusar só se `last.owner === owner.current && last.body === body`. Opcional: zerar `creation.current` em `handleLogout`/`auth-expired`. Teste unitário ou e2e das regras do id estável (hoje **nenhum** teste cobre a mudança): mesmo corpo depois de erro → mesmo id; `state` → id novo no clique seguinte; outro dono → id novo. |
+| B2-R2-P3-1 | P3 | `routes/opening.py:195` | `once.failed = True` é marcado **antes** do `fail` com uso. Se esse `fail` levantar por erro transitório de banco (não por cerca), o `fail` do `operation_scope` vira no-op e o claim fica `running` até o lease vencer (180 s). O rastro existe (`_release_failed` loga em error), então nada fica escondido, mas a 2ª chance de liberar se perde. Antes desta rodada o escopo tentava de novo (sem uso). | Marcar `failed = True` só **depois** de o `fail` com uso dar certo. Se ele levantar, o escopo tenta liberar de novo e loga se também falhar. |
+| B1-P3-3, desvio 5 | P3 | (inalterados) | Follow-ups já registrados. | — |
+
+Os testes ficaram fortes: as 7 mutações da 1ª rodada seguem derrubando testes, e a M1 agora derruba também o teste
+de evidência.
+
+```text
+git diff 6a151f5e..573a7e25 --stat → 8 arquivos (routes/opening.py, web/src/api.ts, useSaves.ts, useTurn.ts, testes, e2e, spec); routes/turn.py e tests/data sem diff
+mutação M1 refeita × 3 → test_opening_stream_narrative_before_commit vermelho nas 3 (desfeita, git status limpo)
+bash scripts/dev/pt.sh opening_stream, opening_stream_local, sse_core, new_game_state, streaming, hardening_persistencia_sse, log_event_registry, abuse_policy, size_budget, ruff_counts, no_silent_except, structured_output_guards, flag_registry -n 2 → 181 passed, 1 skipped
+bash scripts/dev/pt.sh tests/test_opening_stream.py -n 2 (2× extra) → 40 passed, 40 passed
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu
+weak_tests.py --spec 423 → OK (26 testes novos, 0 marcas); type_gate.py --land → OK types: nenhum erro novo; size_budget rc 0; ruff limpo
+git diff main...HEAD (goldens, test_sse_core, test_new_game_state, test_streaming, test_hardening_persistencia_sse, test_prologue, test_spec351_api) → vazio
+cd web && npm test → 350 pass, 0 fail; npx tsc --noEmit rc 0; npm run lint rc 0; playwright e2e/opening-stream.spec.ts → 13 passed (sem web/dist)
+```
+
+**Para o executor:** o B2-R2-P2-1 se resolve com 1 linha mais um teste, e o B2-R2-P3-1 com 1 linha. Basta a
+confirmação do coordenador ou uma rodada curta de Sol só nesse diff.
+
+**Para o coordenador medir no staging antes do `on`** (a §6 já prevê parte disto):
+1. **Desconexão na Vercel** (§6.5, 3 aberturas): fechar o SSE logo depois do 1º `narrative` e conferir no log se
+   sai `sse.worker_finished_after_disconnect` **e** se a partida aparece em `/game/saves` sem POST nenhum. Se a função
+   congelar quando a resposta fecha, o worker não grava, o claim fica `running` até 180 s e o fallback toma 409 até
+   desistir. Medir em quantos segundos o POST com o mesmo `action_id` vira replay e se alguma partida aparece
+   **depois** (thread retomada numa instância reaproveitada).
+2. **Contagem de slots:** nas 3 desconexões, com o prólogo pedido no mesmo minuto, contar os 429
+   `rate_limited` `scope=owner` em `abuse.*` e confirmar que nenhum termina sem a partida. A meta é 0 partida
+   duplicada e 0 save parcial (§5).
+3. **`shadow` → `on`**: `would_replace` < 5 % com `transport=opening_stream`, tempo até o 1º texto p50 ≤ 6 s e
+   `state` ≤ baseline + 10 %.
+4. **Uso medido numa criação que falha** pelo stream: provocar uma falha e conferir que
+   `app.usage_events` recebeu o uso da operação `failed` e que não saiu `operation.release_failed`.
+5. **Troca de conta na mesma aba** depois de uma criação com erro, mesmo corpo, só depois da correção do
+   B2-R2-P2-1: tem de criar normalmente.
+
+Não verificado nesta rodada: Postgres real, Vercel, schemathesis, provider real e suíte completa.
+
+> **Veredito:** `CHANGES_REQUIRED`
