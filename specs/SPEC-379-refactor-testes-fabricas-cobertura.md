@@ -1,6 +1,6 @@
 # SPEC-379 — Testes: fábricas de estado, fake único de LLM, cobertura real e testes que leem código-fonte
 
-> **Status:** `in-progress` — só falta a Etapa 8 (baseline de cobertura do 1º `coverage.yml` na `main`, D3). Etapas 0–7 pousadas e revisadas (Sol: `handoffs/SPEC-379-sol-review.md`, `handoffs/SPEC-379-sol-independent-review.md`). **Não segura a W6**: a 377 pode seguir.
+> **Status:** `done` (05/12: Etapa 8 fechada. Baseline do 1º `coverage.yml` na `main` em [docs/spec379/coverage-baseline.md](../docs/spec379/coverage-baseline.md): 89,0 % de linhas e 82,2 % de ramos, sem falha sob o tracer. Etapas 0–7 pousadas e revisadas em 03–04/11, Sol `APPROVED_WITH_FOLLOWUPS`: `handoffs/SPEC-379-sol-review.md`, `handoffs/SPEC-379-sol-independent-review.md`.)
 > **Criada:** 2026-11-03 · **Atualizada:** 2026-11-03
 > **Origem:** auditoria de qualidade de 03/11, [docs/auditorias/auditoria-qualidade-codigo-2026-11-03.md](../docs/auditorias/auditoria-qualidade-codigo-2026-11-03.md) §4.6 (itens 1–3 e "Cobertura") e §5 letras **H + I**; regras da onda **W1–W8** (§6.2). Fica de fora o que a §6.4 retirou: **não** renomear os 299 `test_specNNN_*`.
 > **Risco:** `alto` (infra de teste e prova de equivalência; revisão `Sol` já exigida (W7); classificado em 13/11 pelo coordenador, SPEC-415)
@@ -429,20 +429,20 @@ As branches paradas (ex.: `spec-214`, `spec-349-pre-sync`, `feat/*`, `refactor/*
 
 ## 5. Critérios de aceite
 
-- [ ] R1: `pytest-cov` no grupo `dev`; diff do `uv.lock` só com adições; `requirements.txt` intocado; `coverage.yml` passa em `test_workflows_contract.py` e `test_ci_docs_only.py`; o resumo traz o top 20; nenhum gate de porcentagem.
-- [ ] R1.7: `docs/spec379/coverage-baseline.md` commitado, com total de linhas e ramos e o top 20.
-- [ ] R2: `tests/test_factories.py` verde, incluindo a paridade com `POST /game/new` em `level=1` e `level=3`.
-- [ ] R3: `tests/test_scripted_llm.py` verde, incluindo `ScriptedLLM.failing()` equivalente ao `FallbackLLM` no guard do `character_creator`.
-- [ ] R4: no máximo 20 arquivos migrados, cada um em um commit com contagem coletada igual, mesmos ids passando e zero linha de asserção alterada; a lista de "não migráveis" está no hand-back.
-- [ ] R5: TESTES.md e BRIEF_SUBAGENTE.md com a regra; o parágrafo de TESTES.md:29-31 consertado.
-- [ ] R6: `docs/spec379/fonte_inventario.md` com uma decisão por função; todos os leitores de `App.tsx` resolvidos e pousados; cada (a) com a quebra provada e cada (b) com o teste que cobre citado.
-- [ ] `git diff --name-only main...spec-379` dentro da lista branca da §3.2 (zero arquivo de produto, zero caminho protegido de eval).
-- [ ] `tests/conftest.py` sem diff.
-- [ ] Nenhum `test_specNNN_*` renomeado (`git diff --name-status` sem `R`).
-- [ ] `uv run pytest` verde (suíte completa offline, pelo coordenador, uma vez no pouso), com contagem coletada total = contagem da Etapa 0 − testes apagados no R6(b) + testes novos (a conta fica no hand-back).
-- [ ] Guard de FallbackLLM: não se aplica a código de produto (nenhum `with_structured_output` novo no produto); o R3.3 o exercita nos testes.
-- [ ] Saves antigos continuam carregando: não se aplica (persistência intocada); o R2.6 prova o round-trip do estado da fábrica.
-- [ ] Revisão independente (`spec-reviewer` Opus) refez a prova do R4.2 em pelo menos 1 arquivo (W7).
+- [x] R1: `pytest-cov` no grupo `dev`; diff do `uv.lock` só com adições; `requirements.txt` intocado; `coverage.yml` passa em `test_workflows_contract.py` e `test_ci_docs_only.py`; o resumo traz o top 20; nenhum gate de porcentagem.
+- [x] R1.7: `docs/spec379/coverage-baseline.md` commitado, com total de linhas e ramos e o top 20.
+- [x] R2: `tests/test_factories.py` verde, incluindo a paridade com `POST /game/new` em `level=1` e `level=3`.
+- [x] R3: `tests/test_scripted_llm.py` verde, incluindo `ScriptedLLM.failing()` equivalente ao `FallbackLLM` no guard do `character_creator`.
+- [x] R4: no máximo 20 arquivos migrados, cada um em um commit com contagem coletada igual, mesmos ids passando e zero linha de asserção alterada; a lista de "não migráveis" está no hand-back.
+- [x] R5: TESTES.md e BRIEF_SUBAGENTE.md com a regra; o parágrafo de TESTES.md:29-31 consertado.
+- [x] R6: `docs/spec379/fonte_inventario.md` com uma decisão por função; todos os leitores de `App.tsx` resolvidos e pousados; cada (a) com a quebra provada e cada (b) com o teste que cobre citado.
+- [x] `git diff --name-only main...spec-379` dentro da lista branca da §3.2 (zero arquivo de produto, zero caminho protegido de eval).
+- [x] `tests/conftest.py` sem diff.
+- [x] Nenhum `test_specNNN_*` renomeado (`git diff --name-status` sem `R`).
+- [x] `uv run pytest` verde (suíte completa offline, pelo coordenador, uma vez no pouso), com contagem coletada total = contagem da Etapa 0 − testes apagados no R6(b) + testes novos (a conta fica no hand-back).
+- [x] Guard de FallbackLLM: não se aplica a código de produto (nenhum `with_structured_output` novo no produto); o R3.3 o exercita nos testes.
+- [x] Saves antigos continuam carregando: não se aplica (persistência intocada); o R2.6 prova o round-trip do estado da fábrica.
+- [x] Revisão independente (`spec-reviewer` Opus) refez a prova do R4.2 em pelo menos 1 arquivo (W7).
 
 ## 6. Smoke test com LLM real
 
@@ -523,6 +523,7 @@ Nenhum achado foi rejeitado.
 - **Feito:** Etapa 1 (`tests/factories.py` + `tests/test_factories.py`, 9 testes), Etapa 2 (`tests/fakes/scripted_llm.py` + 17 testes), Etapa 3 (pytest-cov no `dev`, `[tool.coverage.*]`, `.gitignore`, `coverage_summary.py`, `coverage.yml`, seção "Cobertura"), Etapa 7 (TESTES.md "Onde mora um teste novo", conserto do parágrafo do fuzz, BRIEF), Etapa 0 parcial (inventário gerado em `docs/spec379/fonte_inventario.md`; W1 dos candidatos R4 sem trava), Etapa 6 parcial (6 arquivos migrados: fase26, fase33, fase34, mvp, dossiers, checkpoints, um commit cada, com prova R4.2).
 - **Desvios:** (1) R2.6: `load_game_state` religa `sync_vitality`/defaults, então o `player` carregado ganha `vitalidade_base_bonus` e o `world` ganha `shelter=None`; o teste afirma igualdade das chaves originais e que só essas duas chaves são acrescentadas. (2) `story_update_llm(**campos)` entrou em `tests/fakes/scripted_llm.py` (helper do storyteller: responde a qualquer variante de `StoryUpdate`). (3) `_CountingLLM` com asserção em `.calls` de classe (`test_day_digest_inline`) não migrou: exigiria mudar linha de `assert` (W3).
 - **Pendente:** Etapa 8 (baseline via CI, D3), migração dos demais candidatos R4 (até 20 arquivos).
+- **Etapa 8 (05/12, coordenador):** baseline transcrita dos artefatos dos runs `coverage` 42474880590 (08/11, `f27238ee`, o 1º na `main`) e 46266643564 (29/11, `16a353e3`): 89,0 % → 89,2 % de linhas, 82,2 % → 82,4 % de ramos; nenhum teste falhou só sob cobertura; tempo do step 17 min 34 s e 12 min 45 s, contra 11 min 14 s do job `test` sem tracer em 04/12. Os critérios da §5 foram marcados nesta data com base nos pousos de 03–04/11 e nas duas revisões Sol; a migração R4 ficou nos arquivos já pousados (o teto de 20 era máximo, não meta).
 - **Ciclo 2 (04/11):** Etapa 4 feita (e2e `auth-bootstrap` e `visual-cue`, 3 testes Python de leitura de App.tsx/SceneArtwork apagados, `design.test.mjs` R5 reancorado em `web/src/**`; quebra de cada e2e provada e descartada). Etapa 5 feita para todas as linhas (a)/(b) do inventário (297, 303_passes, bug_api_pending, 352, 192 com teste de comportamento e quebra provada; `test_bug_memoria_resiliencia` ficou (c)). Etapa 6: mais 14 arquivos migrados, total 20 (teto D11), um commit cada com a prova R4.2 completa (contagens e sha256 da lista ordenada de ids que passaram) no corpo.
 - **Desvios do ciclo 2:** (1) `test_spec192_vercel_packaging::test_hosted_profile_never_writes_saves_or_faiss` só contava ocorrências no fonte (a hipótese da §3.6 de que o teste provava o comportamento era falsa); virou teste de comportamento de `save_game_state`; a contagem de `rag.py` ficou sem substituto (gap para a 378). (2) Não migráveis por W3/R4.4 (assert de `.calls` inteiro, importadores com `c[1]` = tier, ou `hp` × `vitalidade`): `test_conflito_tatica`, `test_interlocutor`, `test_spec302_perception`, `test_encounter_identity_repro`, `test_death_flow`; `test_merchant_profile` e `test_campaign_grounding_deferred` ficaram fora por tocarem `playtest/invariants.py` (branch 372, W1). (3) `test_prompt_injection_corpus` usa `ObedientLLM(ScriptedLLM)` local, só para expor `.prompts` sem mudar assert.
 

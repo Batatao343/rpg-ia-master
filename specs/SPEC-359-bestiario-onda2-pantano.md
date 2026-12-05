@@ -1,7 +1,7 @@
 # SPEC-359 — Bestiário de Valoria, onda 2: Pântano da Melancolia
 
-> **Status:** `approved`
-> **Criada:** 2026-10-28 · **Atualizada:** 2026-10-28
+> **Status:** `done` (Etapas 3–4 entregues aqui em 28/10; Etapas 5–9 entregues dentro da SPEC-349, que integrou a branch `spec-359` por merge em 02/11 e pousou com as 12 regiões: `c0778c98`, `a1751163`. Fechada em 05/12 pelo coordenador; ver §9.)
+> **Criada:** 2026-10-28 · **Atualizada:** 2026-12-05
 > **Risco:** `alto` (conteúdo que entra em combate e Cartas; revisão Opus já exigida; classificado em 13/11 pelo coordenador, SPEC-415)
 > **Depende de:** SPEC-349 (processo, gate `services/bestiary_lint.py`, formatos, onda 1; branch base `spec-349`), SPEC-348 (lore, `main` be7212f3)
 > **Desbloqueia:** Etapas 5–9 da onda 2 (mecânica, Cartas, arena, pouso); onda 3 (`pradaria_ruinas`)
@@ -67,7 +67,7 @@ com fallback para a onda 1); `data/bestiary.json` e `data/graph/entities_extra.j
 
 - [x] Tabuleiro e fichas sem erro no gate (`lint.py --regiao pantano_melancolia`)
 - [x] Todas as fichas novas `revisao: aprovada` por revisor ≠ autor (2 rodadas, APPROVED_WITH_FOLLOWUPS)
-- [ ] Etapas 5–9: mecânica, arena (20/22 do Pântano nos dois modos), `validate_content` 0 ERRO e rumores cobertos pela SPEC-349 §9; faltam o smoke real e o `uv run pytest` no pouso
+- [x] Etapas 5–9: mecânica, arena, `validate_content` 0 ERRO e rumores, entregues e pousados pela SPEC-349 (suíte completa verde no pouso dela). O smoke real das criaturas novas segue a pendência única que a 349 registra para as 12 regiões.
 
 ## 6. Smoke test com LLM real
 
@@ -103,3 +103,16 @@ num teste de harness como string livre (`tests/test_playtest_harness.py`), sem l
   chefe, arena, rumores, `tests/test_spec359_onda_pantano.py`, smoke, pouso); o gate global segue com
   os 2 erros U11 pré-existentes da onda 1 (`enemy_elemental_fogo_poluido`, `enemy_polvo_esgoto`).
 - Doc de arte (para o criador de imagens): `docs/arte/bestiario-349/pantano_melancolia.md`.
+
+**Fechamento (05/12, coordenador).**
+- As Etapas 5–9 não rodaram nesta spec: a SPEC-349 integrou a branch `spec-359` (tabela "Integração
+  das 12 regiões", `specs/SPEC-349-…md`) e entregou Cartas, números, fases de chefe, arena e rumores
+  das 12 regiões de uma vez. Na `main`: `data/bestiario/fichas/pantano_melancolia.yaml` (21 `nova`),
+  `data/cards/criaturas/pantano_melancolia.json`, entradas em `data/bestiary.json`.
+- Conferido em 05/12 na `main` `742616b4`: `scripts/bestiario/lint.py --regiao pantano_melancolia`
+  → 30 fichas, 0 erro, 0 aviso; `scripts/validate_content.py` → 0 ERRO.
+- Desvio: `tests/test_spec359_onda_pantano.py` não foi criado. A 349 trocou o teste por região pelos
+  testes de tema que valem para todas (`tests/test_spec349_*`), e a recalibração de chefes veio na
+  SPEC-373.
+- Pendências P2-1, P2-2, P2-3 e P2-6 (parecenças de contra-jogo) continuam abertas como follow-up
+  de conteúdo, sem spec.
