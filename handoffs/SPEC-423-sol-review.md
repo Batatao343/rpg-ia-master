@@ -510,3 +510,36 @@ Não verificado: smoke real (B1 é refatoração e não tem rota nova); suíte c
 - Follow-ups: B1-P3-2 e B1-P3-3 (podem ir na B2 ou em spec própria).
 
 > **Veredito:** `CHANGES_REQUIRED`
+
+### Confirmação da B1, 2ª rodada (05/12, commit `1293a73b`)
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `1293a73b` (diff `99c3e058..1293a73b`: `routes/sse_core.py`, `routes/turn.py:1350`, `scripts/gen_event_catalog.py:38`)
+
+| ID | Estado | Verificação |
+|---|---|---|
+| B1-P1-1 | **resolvido** | Logger injetado chama-se `sse_log` (parâmetro) e `self.sse_log` (atributo). O scanner casa por nome completo **ou pelo último atributo** (`WRAPPERS.get(name) or WRAPPERS.get(name.split(".")[-1])`, `scripts/gen_event_catalog.py:223`), então `self.sse_log(...)` entra só com a chave `sse_log`. Gerador rodado: 413 eventos, `sse.error`, `sse.token_replace`, `sse.early_narrative_shadow`, `sse.token_stream_shadow` e `sse.worker_finished_after_disconnect` presentes; depois de `ruff format`, `observability/events.py` e `docs/operacao/EVENTOS_DE_LOG.md` **sem diff** (desfeito, `git status` limpo). Os únicos call sites `sse_log(`/`*.sse_log(` do repositório estão em `routes/sse_core.py` (grep), logo a chave genérica não inventa evento em outro módulo. |
+| B1-P3-1 | **resolvido** | `worker_done(outcome, result, sse_log)` no `finally` do worker (`routes/sse_core.py:207`). |
+| B1-P3-2 | follow-up B2 | Decisão do coordenador; sem mudança nesta rodada. |
+| B1-P3-3 | follow-up | Concordo em não fazer aqui: os erros são de antes da B1 e estão fora do `include` do gate, e corrigir mexe na assinatura pública de `services/prologue.py`. Vai para spec própria ou para a B2. |
+
+Sombreamento do nome `sse_log`: os defaults `sse_log=sse_log` de `worker_done`, `record_early_delivery` e
+`stream_worker_events` são avaliados na definição, depois de `def sse_log` (`routes/sse_core.py:37`), e
+apontam para a função do módulo. Dentro de `_start_worker`, `worker_done`, `record_early_delivery` e
+`_Presenter`, todas as chamadas usam o logger injetado, como o `_sse_log` de `routes.turn` fazia antes da B1.
+Nenhum ponto ficou com o logger errado. Em produção `routes/turn.py:1350` passa `sse_log=_sse_log`, que é o
+próprio `sse_core.sse_log`: nada some do log.
+
+Integridade do oráculo: `git diff 199f1a56..HEAD` nos 2 testes novos e nos 2 goldens = vazio;
+`git diff main...HEAD` em `test_streaming.py`, `test_hardening_persistencia_sse.py`, `test_prologue.py`,
+`test_spec351_api.py` = vazio.
+
+```text
+bash scripts/dev/pt.sh test_log_event_registry, test_sse_core, test_new_game_state, test_streaming, test_hardening_persistencia_sse, test_prologue_stream_route, test_prologue_stream, test_correlation_isolation, test_size_budget, test_ruff_counts, test_ruff_protected_exempt, test_no_silent_except -n 2 → 93 passed
+bash scripts/dev/py.sh scripts/gen_event_catalog.py + ruff format → 413 eventos, sem diff
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu (rc 0)
+ruff check routes/sse_core.py routes/turn.py scripts/gen_event_catalog.py → All checks passed
+```
+
+Restam B1-P3-2 (B2) e B1-P3-3 (follow-up), ambos P3.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
