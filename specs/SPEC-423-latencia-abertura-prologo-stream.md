@@ -1,6 +1,6 @@
 # SPEC-423 — Latência: prólogo e primeira narração ao vivo na abertura do jogo
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11: "pode. e execute elas"; Etapa 0 e Fase A implementadas, revisão Sol `APPROVED_WITH_FOLLOWUPS` com confirmação em 04/12, medição da Etapa 0 no staging em 04/12; flag `RPG_PROLOGUE_STREAM` `off` por padrão; **Fase A promovida a `on` no staging em 05/12** (critério da §5 atendido, números na §6 item 2); faltam as fases B1 e B2)
+> **Status:** `in-progress` (aprovada pelo dono em 13/11: "pode. e execute elas"; Etapa 0 e Fase A implementadas, revisão Sol `APPROVED_WITH_FOLLOWUPS` com confirmação em 04/12, medição da Etapa 0 no staging em 04/12; flag `RPG_PROLOGUE_STREAM` `off` por padrão; **Fase A promovida a `on` no staging em 05/12** (critério da §5 atendido, números na §6 item 2); **Etapa B1 pousada em 05/12** (refatoração com oráculo, revisão Sol `APPROVED_WITH_FOLLOWUPS` na 2ª rodada); falta a fase B2)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-22
 > **Depende de:** SPEC-316 (`done`, narração antecipada no SSE + R5 "não salvo"), SPEC-319 (`done`, `stream_structured`, `StreamGuard`, `NarrativeExtractor`), SPEC-320 (`done`, typewriter/selo/retry no cliente), SPEC-351 e SPEC-366 (`done`, prólogo ligado às tramas + guard de vazamento do prólogo), SPEC-247 (`done`, worker SSE conclui após desconexão)
 > **Desbloqueia:** follow-up C8 (bundle/bootstrap) mede a abertura com esta spec já ligada
@@ -465,10 +465,12 @@ Confirmar com `bash scripts/dev/py.sh scripts/dev/size_budget.py` em cada pouso 
 
 ## 5. Critérios de aceite
 
-- [ ] Etapa 0 pousada e marcadores de medição da §2.1 trocados por valores do staging antes da B2. (Marcadores trocados em 04/12; falta o pouso.)
+- [x] Etapa 0 pousada e marcadores de medição da §2.1 trocados por valores do staging antes da B2. (Marcadores trocados em 04/12; pousada com a Fase A no mesmo dia, `main` `13c74f87`.)
 - [ ] I1–I10 com os testes nomeados verdes (escopo pelo executor, suíte completa 1× pelo coordenador em cada pouso).
 - [ ] Evidência: `test_prologue_stream_first_chunk_before_llm_returns` e `test_opening_stream_narrative_before_commit` falham no HEAD e passam na branch.
-- [ ] B1: goldens de equivalência iguais; testes de stream existentes sem edição; `routes/turn.py` menor.
+- [x] B1: goldens de equivalência iguais; testes de stream existentes sem edição; `routes/turn.py` menor.
+      (05/12: os dois goldens passam com o produto da `main` e com o da branch (`red_green.sh 423 --equivalence`, 2/2);
+      as quatro suítes protegidas sem diff contra a `main`; `routes/turn.py` 1902 → 1380 linhas.)
 - [ ] Guard de FallbackLLM: `isinstance(result, StartScenario)` no caminho de stream; template sem 500.
 - [ ] `config/flags.yaml` com as duas flags; gate de flags verde; `off` como default.
 - [x] **Promoção da Fase A no staging** (`shadow` → `on`): `would_replace` < 5 % em ≥ 15 prólogos;
@@ -535,7 +537,9 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   `RPG_PROLOGUE_STREAM=shadow` (12 prólogos, 6 criações de partida; `docs/auditorias/latencia-staging-2026-12-04.md`
   na `main`). Prólogo no servidor: mediana 7,3 s (LLM 6,3 s); 1ª palavra em `shadow`: 0,99 s; criação da partida:
   mediana 15,8 s. Depois da medição o staging voltou ao HEAD da `main` e a variável foi removida.
-- **Fase A com `on` no staging e fases B1/B2:** não rodaram.
+- **Fase B2:** não rodou (a Fase A está `on` no staging desde 05/12 e a B1 pousou no mesmo dia).
+- **B1 sem smoke real próprio:** é refatoração sem mudança de comportamento; a prova é o oráculo e a suíte. O smoke do
+  staging com o código da B1 (`post_deploy_smoke`, `vercel_smoke`, `e2e_session`) roda no deploy seguinte ao pouso.
 
 ## 7. Riscos & compatibilidade
 
