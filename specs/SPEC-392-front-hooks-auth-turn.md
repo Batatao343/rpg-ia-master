@@ -468,6 +468,11 @@ Opcional, se o coordenador já for publicar a `main` no staging: login, 2 turnos
   previa só para a Etapa 3. Etapa 2 parada e sem commit (trabalho em `git stash` do worktree); a decisão é fundir
   Etapas 2+3 num commit (R6.1/R6.2/R2.3 entram juntos) ou manter a ordem trazendo as diretivas e a subida de
   `resumeSession` para a Etapa 2.
+  **Decisão do coordenador (05/12):** a ordem de commits passa a ser 1 → 2+3 (fundidas) → 4 → 5 → 6. Motivo: o
+  estado final das duas juntas é o desenhado (3 diretivas R6.1 no `App`, 2 do R6.2 nos efeitos `[]`, `resumeSession`
+  subindo pelo R2.3), sem diretiva extra: o warning `exhaustive-deps` do bootstrap some quando ele vai para o hook,
+  e antecipar as diretivas exigiria uma provisória que a spec não prevê. Os critérios da Etapa 2 (testes do escopo)
+  e da Etapa 3 valem os dois no mesmo commit.
 
 ## 7. Riscos & compatibilidade
 

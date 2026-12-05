@@ -1,15 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import * as api from "./api";
-import { isNativeApp, isAndroidClient } from "./native/platform";
-import { playAdapter } from "./purchases";
-import { installNativeLifecycle } from "./native/lifecycle";
-import { decideBack } from "./native/backPolicy";
-import { isMobileViewport, offChatSurface, returnToChat } from "./workspace/mobileSurface";
+import { isMobileViewport } from "./workspace/mobileSurface";
 import { safeStorage } from "./safeStorage";
-import { preparePendingWithOrigin, loadPending, clearPending, clearPendingIfOwn, clearOwner as clearPendingOwner, shouldClearPending, type PendingOperation } from "./pendingOperation";
-import { clearWorkspaceOwner } from "./workspace/workspaceStorage";
-import { forgetAllChatSessions } from "./workspace/chatSessionStore";
+import { preparePendingWithOrigin, loadPending, clearPending, clearPendingIfOwn, shouldClearPending, type PendingOperation } from "./pendingOperation";
 import { lockTurn, turnLocked, unlockTurn } from "./turnLock";
 import { looksDegraded } from "./lib";
 import type { ActionOptions, GameResponse, LogEntry, SaveSummary } from "./types";
@@ -21,13 +15,13 @@ import { EmberField } from "./components/EmberField";
 import { DeathModal } from "./components/DeathModal";
 import type { LevelUpPick } from "./components/LevelUpModal";
 import { CombatSimulatorScreen } from "./components/CombatSimulatorScreen";
-import { AuthScreen, hasEmailActionLink } from "./components/AuthScreen";
-import { authErrorMessage } from "./lib/authErrors";
+import { AuthScreen } from "./components/AuthScreen";
 import { errMsg, errRequestId } from "./lib/errorMessages";
 import { publishRejectedPlay } from "./lib/rejectedPlay";
 import { LS_KEY, type AppCore, type Screen } from "./hooks/core";
 import { loadHistory as loadHistoryFor, useSaves } from "./hooks/useSaves";
 import { useImageQuote } from "./hooks/useImageQuote";
+import { useAccountBalance, useAuthSession, type NativeCtx } from "./hooks/useAuthSession";
 import { GameActionsProvider } from "./context/GameActionsContext";
 import { AccountScreen } from "./components/AccountScreen";
 import { estilhasLabel } from "./lib/estilhas";
@@ -40,24 +34,11 @@ import {
   type OpeningMemo, type TurnWait,
 } from "./turnWait";
 
-/** Logout/troca de dono: pendências, layout do workspace e rascunhos em memória (SPEC-204 R9). */
-function clearOwner(owner: string) {
-  clearPendingOwner(owner);
-  clearWorkspaceOwner(owner);
-  forgetAllChatSessions();
-}
-
-const SIGNUP_NOTICE = "Se o endereço puder receber mensagens, enviamos um link de confirmação. "
-  + "Abra o e-mail (confira também spam e a aba Atualizações) e clique no link para ativar a conta.";
-
-
 export function App() {
   const [screen, setScreen] = useState<Screen>("bootstrap");
   // reducedMotion="user" só desliga transform/layout; o fade de opacidade entre telas também para.
   const reduceMotion = useReducedMotion();
   const accountReturn = useRef<Screen>("saves");
-  const checkoutReturnRequested = () => ["success", "cancel"].includes(
-    new URLSearchParams(window.location.search).get("checkout") || "");
   const [accountBalance, setAccountBalance] = useState<string | null>(null);
   const accountBalanceGeneration = useRef(0);
   const accountBalanceAbort = useRef<AbortController | null>(null);
@@ -76,9 +57,6 @@ export function App() {
   const clearBanner = useCallback(() => setBanner(null), []);
   const [continueData, setContinueData] = useState<GameResponse | null>(null);
   const [saves, setSaves] = useState<SaveSummary[]>([]);
-  const [authError, setAuthError] = useState("");
-  const [authErrorId, setAuthErrorId] = useState<string | undefined>(undefined);
-  const [authNotice, setAuthNotice] = useState("");
   const [authConfig, setAuthConfig] = useState<api.AuthConfig>();
   const [authRequired, setAuthRequired] = useState(false);
   const gameId = useRef<string | null>(safeStorage.get(LS_KEY));
@@ -93,245 +71,25 @@ export function App() {
     authConfig, setAuthConfig, accountBalance, setAccountBalance,
     session, owner, gameId, logSeq, accountReturn, deletionInProgress, accountBalanceGeneration, accountBalanceAbort, pushLog,
   };
+  const { refreshBalance, syncAccountBalance } = useAccountBalance(core);
   const { imageQuote, setImageQuote, imageBusy, imageError, resetImageQuote, openImageQuote,
     handleGeneratePortrait, confirmImageQuote, restorePortrait } = useImageQuote(core, refreshBalance);
   const loadHistory = (gid: string, generation: number) => loadHistoryFor(core, gid, generation);
   const { handleCreate, handleCreateSimulation, handleContinue, handleContinueSave, handleDeleteSave, handleNew } =
     useSaves(core, { onTurn, openImageQuote, resetImageQuote, resetTurn, loadHistory });
-  useEffect(() => {
-    const expired = () => {
-      if (deletionInProgress.current) return;
-      session.current++;
-      resetImageQuote();
-      setBusy(false); setThinking(false); setData(null); setLog([]); unlockTurn();
-      setAccountBalance(null);
-      setScreen("auth");
-    };
-    window.addEventListener('rpg:auth-expired', expired);
-    return () => window.removeEventListener('rpg:auth-expired', expired);
-  }, []);
-
   // SPEC-193: Android back/resume. Latest-state ref so the listeners registered once never go stale.
-  const nativeCtx = useRef({ screen: "bootstrap" as Screen, busy: false, pending: null as PendingOperation | null, hasSaves: false });
+  const nativeCtx = useRef<NativeCtx>({ screen: "bootstrap" as Screen, busy: false, pending: null as PendingOperation | null, hasSaves: false });
+  // eslint-disable-next-line react-hooks/refs -- espelho do último render para listeners nativos (SPEC-193)
   nativeCtx.current = { screen, busy, pending, hasSaves: saves.length > 0 };
-  const resumeBusy = useRef(false);
-  useEffect(() => {
-    let dispose: () => void = () => {};
-    let cancelled = false;
-    void installNativeLifecycle({
-      onBack: () => decideBack(nativeCtx.current.screen, nativeCtx.current.busy, !!nativeCtx.current.pending, offChatSurface()),
-      onBackToChat: () => { returnToChat(); },
-      onBackNavigate: () => setScreen(nativeCtx.current.screen === "account" ? accountReturn.current : (nativeCtx.current.hasSaves ? "saves" : "create")),
-      onResume: () => { void resumeSession(); },
-    }).then(d => { if (cancelled) d(); else dispose = d; }).catch(() => {});
-    return () => { cancelled = true; dispose(); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- deps deliberadas: o efeito deve reexecutar só nestas chaves (callbacks/valores recriados a cada render não podem disparar de novo)
-  }, []);
-
-  // Resume never re-sends: it re-validates the cookie session and reconciles a persisted pending
-  // operation by its operation_id (server idempotency, SPEC-111/141), exactly like a reload.
-  async function resumeSession() {
-    if (resumeBusy.current) return;
-    resumeBusy.current = true;
-    try {
-      const config = await api.getAuthConfig();
-      if (config.required && !config.authenticated) { window.dispatchEvent(new Event('rpg:auth-expired')); return; }
-      // SPEC-194: re-send unconsumed Play purchases (idempotent /verify; recovers process death).
-      if (isAndroidClient()) void playAdapter(api.googlePlayBackend).restorePending().catch(() => {});
-      const gid = gameId.current, user = owner.current;
-      if (nativeCtx.current.screen !== "play" || !gid || nativeCtx.current.busy) return;
-      const saved = loadPending(user, gid);
-      if (!saved) return;
-      const status = await api.getOperation(gid, saved.operation_id);
-      if (status.status === "completed") {
-        clearPending(user, gid); setPending(null);
-        setData(await api.getState(gid));
-        await loadHistory(gid, session.current);
-      }
-    } catch { /* offline/transient: user can retry; pending stays persisted */ }
-    finally { resumeBusy.current = false; }
-  }
-
+  const { authError, authErrorId, authNotice, setAuthError, setAuthErrorId, setAuthNotice, handleLogin,
+    completeAuthenticatedSession, handleDeletionStarted, handleAccountDeleted, handleDeletionRecoveryRequired, handleLogout } =
+    useAuthSession(core, nativeCtx, { resetImageQuote, resetTurn, loadHistory, refreshBalance });
   const simNoticed = useRef(false);
-
-  // spec polish-sessao (R3): havendo campanhas salvas, a tela inicial as lista.
-  useEffect(() => {
-    let active = true;
-    async function bootstrapSession() {
-      try {
-        let config = await api.getAuthConfig();
-        // SPEC-193: native app restart drops session cookies; the persistent refresh cookie
-        // revives it. Exactly ONE refresh attempt, then re-check config; never loops.
-        if (isNativeApp() && config.required && !config.authenticated && await api.refreshSessionOnce()) {
-          config = await api.getAuthConfig();
-        }
-        if (!active) return;
-        setAuthRequired(config.required);
-        setAuthConfig(config);
-        owner.current = config.user_id || "legacy";
-        if (hasEmailActionLink) {
-          clearOwner(owner.current);
-          safeStorage.remove(LS_KEY);
-          gameId.current = null;
-          setPending(null);
-          setScreen("auth");
-          return;
-        }
-        if (config.required && !config.authenticated) {
-          setScreen("auth");
-          return; // não chama rotas protegidas antes do login
-        }
-        if (config.authenticated) {
-          void refreshBalance(config.user_id || "legacy", session.current);
-          // SPEC-194: cold start after process death — re-send unconsumed Play purchases (idempotent).
-          if (isAndroidClient()) void playAdapter(api.googlePlayBackend).restorePending().catch(() => {});
-        }
-      } catch {
-        // Compatibilidade com API legacy anterior à rota /auth/config.
-      }
-      try {
-        const list = await api.getSaves();
-        if (!active) return;
-        setSaves(list);
-        accountReturn.current = list.length > 0 ? "saves" : "create";
-        setScreen(checkoutReturnRequested() ? "account" : accountReturn.current);
-      } catch {
-        // API antiga/sem saves — mantém o fluxo clássico de "continuar última".
-        const saved = safeStorage.get(LS_KEY);
-        if (!saved) { if (active) setScreen("create"); return; }
-        try {
-          const response = await api.getState(saved);
-          if (active) { setContinueData(response); setScreen("create"); }
-        } catch {
-          safeStorage.remove(LS_KEY);
-          if (active) setScreen("create");
-        }
-      }
-    }
-    void bootstrapSession();
-    return () => { active = false; };
-  }, []);
-
-  async function completeAuthenticatedSession() {
-      deletionInProgress.current = false;
-      const config = await api.getAuthConfig();
-      if (!config.authenticated) throw new Error("Sessão não confirmada.");
-      setAuthConfig(config);
-      const nextOwner = config.user_id || "legacy";
-      if (owner.current !== nextOwner) clearOwner(owner.current);
-      owner.current = nextOwner;
-      session.current++;
-      resetImageQuote();
-      setPending(null);
-      const list = await api.getSaves();
-      setSaves(list);
-      accountReturn.current = list.length ? "saves" : "create";
-      setScreen(checkoutReturnRequested() ? "account" : accountReturn.current);
-      void refreshBalance(nextOwner, session.current);
-  }
-
-  async function handleLogin(email: string, password: string, create: boolean, captchaToken?: string) {
-    setBusy(true);
-    setAuthError(""); setAuthErrorId(undefined); setAuthNotice("");
-    try {
-      const result = await (create ? api.signup(email, password, captchaToken) : api.login(email, password, captchaToken));
-      if (!result.authenticated) {
-        // Mesmo texto para conta nova ou existente (não enumera), mas diz o próximo passo.
-        setAuthNotice(create ? SIGNUP_NOTICE
-          : result.message || "Se o endereço puder receber mensagens, enviaremos as instruções.");
-        return;
-      }
-      await completeAuthenticatedSession();
-    } catch (error) {
-      setAuthError(authErrorMessage(error, create ? "signup" : "login"));
-      setAuthErrorId(errRequestId(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function handleDeletionStarted() {
-    deletionInProgress.current = true;
-    accountBalanceAbort.current?.abort();
-    accountBalanceGeneration.current++;
-    session.current++;
-    resetImageQuote();
-    clearOwner(owner.current);
-    owner.current = "legacy";
-    setPending(null);
-    safeStorage.remove(LS_KEY);
-    gameId.current = null;
-    setData(null); setContinueData(null); setLog([]);
-    setBanner(null); resetTurn(); setThinking(false);
-    setAccountBalance(null); setSaves([]);
-    setAuthConfig(previous => previous ? { ...previous, authenticated: false, user_id: undefined } : previous);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("checkout"); url.searchParams.delete("order_id");
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    setAuthError("");
-  }
-
-  function handleAccountDeleted() {
-    setAuthNotice("Exclusão da conta iniciada. Seus dados de jogo não estão mais disponíveis.");
-    setScreen("auth");
-  }
-
-  function handleDeletionRecoveryRequired() {
-    deletionInProgress.current = false;
-    setAuthNotice("Entre novamente para verificar ou retomar a exclusão da conta.");
-    setScreen("auth");
-  }
-
-  async function handleLogout() {
-    setBusy(true);
-    try {
-      await api.logout();
-      deletionInProgress.current = false;
-      session.current++;
-      resetImageQuote();
-      clearOwner(owner.current);
-      setPending(null);
-      safeStorage.remove(LS_KEY);
-      gameId.current = null;
-      setData(null);
-      setLog([]);
-      setAccountBalance(null);
-      setSaves([]);
-      setScreen("auth");
-    } catch (error) {
-      setBanner({ msg: "Não foi possível encerrar a sessão: " + errMsg(error), kind: "error", requestId: errRequestId(error) });
-    } finally {
-      setBusy(false);
-    }
-  }
 
   function pushLog(text: string, role: "player" | "narrator", type: LogEntry["type"]): number {
     const id = logSeq.current++;
     setLog((prev) => [...prev, { id, text, role, type }]);
     return id;
-  }
-
-  async function refreshBalance(expectedOwner: string, generation: number) {
-    const balanceGeneration = ++accountBalanceGeneration.current;
-    accountBalanceAbort.current?.abort();
-    const abort = new AbortController();
-    accountBalanceAbort.current = abort;
-    try {
-      const balance = await api.getAccountBalance(abort.signal);
-      if (owner.current === expectedOwner && session.current === generation
-          && accountBalanceGeneration.current === balanceGeneration)
-        setAccountBalance(balance.available_milli);
-    } catch {
-      if (owner.current === expectedOwner && session.current === generation
-          && accountBalanceGeneration.current === balanceGeneration) setAccountBalance(null);
-    } finally {
-      if (accountBalanceAbort.current === abort) accountBalanceAbort.current = null;
-    }
-  }
-
-  function syncAccountBalance(availableMilli: string) {
-    accountBalanceGeneration.current++;
-    setAccountBalance(availableMilli);
   }
 
   /** SPEC-320 R11: a narração abre capítulo (capitular)? 1ª da sessão ou 1ª após trocar de local. */
@@ -791,6 +549,7 @@ export function App() {
   ) : null;
   const confirmLeave = !!pending || turn.stage === "narrated" || turn.stage === "failed-after-narration";
 
+  // eslint-disable-next-line react-hooks/refs -- dono/sessão do render que pintou a tela de Conta e a fila (SPEC-383, SPEC-427)
   const renderedOwner = owner.current;
   const renderedSession = session.current;
   return (
@@ -798,6 +557,7 @@ export function App() {
       <div className="atmosphere" aria-hidden />
       <EmberField />
       {screen !== "play" && <Banner state={banner} onDone={clearBanner} />}
+      {/* eslint-disable-next-line react-hooks/refs -- cotação só da sessão viva (SPEC-326) */}
       {imageQuote && imageQuote.session === session.current && screen === "play" &&
         <ImageQuoteDialog quote={imageQuote.quote} busy={imageBusy} error={imageError}
           onConfirm={() => void confirmImageQuote()} onCancel={() => { setImageQuote(null); if (imageQuote.enemyId) restorePortrait(); }} />}
