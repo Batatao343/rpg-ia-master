@@ -1,6 +1,6 @@
 # SPEC-433 — stt-troca-gpt-4o-mini-transcribe
 
-> **Status:** `approved` (05/12, dono: seguir as recomendações do autor; D1 = opção A, confirmada pelas fontes de 05/12 em `docs/spec433/fontes.md`. Só a Etapa 0 roda agora; a Etapa 1 espera a chave, o gasto de até US$ 1,00 e o corpus de voz gravado pelo dono)
+> **Status:** `in-progress` (Etapa 0 pousada em 05/12 com revisão Opus `APPROVED_WITH_FOLLOWUPS` em 3 rodadas; aprovada em 05/12, dono: seguir as recomendações do autor; D1 = opção A, confirmada pelas fontes de 05/12 em `docs/spec433/fontes.md`. Só a Etapa 0 roda agora; a Etapa 1 espera a chave, o gasto de até US$ 1,00 e o corpus de voz gravado pelo dono)
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-05
 > **Depende de:** SPEC-186, SPEC-196, SPEC-197 e SPEC-409 (`done`). SPEC-431 (`approved` na branch `spec-431`, `bcfa52a6`): o card de STT de 04/12 dela é a base, e esta spec não gera card fora do ciclo mensal.
 > **Desbloqueia:** STT com fallback pago depois de 26/02/2027, quando `gpt-4o-mini-transcribe` desliga. Também a renovação de março, que não pode mais listar esse modelo (R5).
