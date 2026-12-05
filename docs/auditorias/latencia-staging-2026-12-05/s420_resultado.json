@@ -1,0 +1,38 @@
+{
+  "base": "https://rpg-ia-master-staging.vercel.app",
+  "at": "2026-12-05T15:37:26.468436+00:00",
+  "item2": {
+    "attack_tries": 1,
+    "in_combat": true,
+    "cards_enabled": 5,
+    "queued": 1,
+    "post_count": 1,
+    "post_path": "/game/action/stream",
+    "post_has_action_id": true,
+    "click_to_post_ms": 1711,
+    "op_get_before_post": 0,
+    "op_get_total_after_click": 0,
+    "pending_banner": 0,
+    "ok": true
+  },
+  "item4": {
+    "post_before_reload": 1,
+    "op_get_before_post": 0,
+    "turn_in_flight_at_reload": true,
+    "restored": true,
+    "op_get_after_reload": 1,
+    "op_get_same_id_as_post": true,
+    "posts_after_reload": 0,
+    "posts_after_reload_same_id": true,
+    "echo_count": 1,
+    "pending_banner": 0,
+    "ok": true
+  },
+  "login": 200,
+  "new_game": 200,
+  "cleanup": {
+    "games_deleted": 1,
+    "user_delete_status": 200
+  },
+  "ok": true
+}

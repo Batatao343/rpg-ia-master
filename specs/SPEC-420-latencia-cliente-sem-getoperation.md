@@ -1,6 +1,6 @@
 # SPEC-420 — latencia-cliente-sem-getoperation
 
-> **Status:** `in-progress` (aprovada pelo dono em 13/11; código pousado em 22/11; revisão Sonnet APPROVED; smoke §6 no staging em 04/12: itens 1 e 3 passaram no navegador real; faltam os itens 2 e 4 no navegador real)
+> **Status:** `done` (05/12: smoke §6 fechado no staging `960b5ea2`, Chromium real: itens 1 e 3 em 04/12, itens 2 e 4 em 05/12, evidência em `docs/auditorias/latencia-staging-2026-12-05/` · aprovada pelo dono em 13/11; código pousado em 22/11; revisão Sonnet APPROVED)
 > **Criada:** 2026-11-13 · **Atualizada:** 2026-11-13
 > **Depende de:** nenhuma (SPEC-316, SPEC-320 e SPEC-383 já `done`; o contrato de retomada delas fica intacto)
 > **Desbloqueia:** nada diretamente; item L1a de `docs/auditorias/latencia-turno-2026-11-12.md` (linha 241 da fila)
@@ -133,7 +133,7 @@ Itens de `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md` § concorrência: todos tratam
 - [x] Suíte completa no pouso (22/11, `FULL_N=2 full.sh`): 11687 passed, 330 skipped, 2 xfailed, rc=0.
 - [x] Guard de FallbackLLM: não se aplica (sem `with_structured_output` novo).
 - [x] Saves antigos continuam carregando: não há mudança de save; pending `version: 1` antigo no `localStorage` continua lido (formato inalterado, R1).
-- [ ] Smoke §6 registrado.
+- [x] Smoke §6 registrado (itens 1 e 3: `docs/auditorias/latencia-staging-2026-12-04.md`; itens 2 e 4: `docs/auditorias/latencia-staging-2026-12-05/s420_resultado.json`).
 
 ## 6. Smoke test real
 
@@ -149,7 +149,7 @@ Registrar o resultado (prints do Network dos itens 1, 3 e 4) no handoff da revis
 
 ## Não rodou e por quê
 
-- **Smoke §6 (staging, 04/12, Chromium real):** itens 1 e 3 passaram (`docs/auditorias/latencia-staging-2026-12-04.md`): nenhum `GET …/operations/<id>` antes do `POST /game/action/stream`, eco em 40–47 ms; offline → banner e 0 eco; online → 1 consulta, 1 stream, 1 eco. Itens 2 (carta) e 4 (recarregar com turno em voo) não rodaram no navegador real; os e2e com backend simulado os cobrem.
+- **Smoke §6 (staging, 04/12, Chromium real):** itens 1 e 3 passaram (`docs/auditorias/latencia-staging-2026-12-04.md`): nenhum `GET …/operations/<id>` antes do `POST /game/action/stream`, eco em 40–47 ms; offline → banner e 0 eco; online → 1 consulta, 1 stream, 1 eco. Itens 2 e 4 rodaram em 05/12 no mesmo staging (`s420_browser.py`, conta e partida de teste criadas e apagadas pelo script): **item 2**, combate aberto no 1º ataque, 1 carta jogada, 0 `GET …/operations/<id>` antes do `POST /game/action/stream` (que leva `action_id`), 0 consulta depois; **item 4**, página recarregada com o turno em voo, 1 `GET …/operations/<id>` com o mesmo id do `POST`, 0 reenvio, 1 eco, sem banner de ação não confirmada. O script não conferiu o texto da narração restaurada, só o eco e o campo de ação liberado.
 - **Vermelho → verde (22/11):** na `main`, 4 unit e 3 dos 4 e2e novos falham (1 consulta no envio novo; eco ausente com a consulta pendurada; 1 eco logo após a falha); na branch, todos passam. O 4º e2e (pending existente consulta 1 vez) é controle e passa antes e depois. Handoff: `handoffs/SPEC-420-terra-review.md`.
 - Escrita da spec (13/11): nada foi executado pelo autor. As contagens "antes" da Etapa 0 vêm de leitura do source (`App.tsx:487,502-510`, `fixtures.ts:351-355,372-374`); o executor as confirma rodando os testes novos contra o código atual.
 - O 0,35 s não é remedido aqui: vem de `docs/auditorias/latencia-turno-medicao-2026-11-13.md:48` (n=120). O item 5 do smoke é opcional.
