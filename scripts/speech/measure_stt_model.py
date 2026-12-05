@@ -37,6 +37,10 @@ from services.text import fold
 
 ROOT = Path(__file__).resolve().parents[2]
 _PROJECT_OUT = ROOT / "docs" / "spec433" / "medicao.json"
+# Second record of the running total, outside the repo and independent of --out-dir: deleting
+# medicao.json by hand cannot reset the count (deleting both on purpose is not detected).
+DEFAULT_SPEND_LEDGER = Path.home() / ".rpg-ia" / "spec433_stt_spend.json"
+_SPEND_LEDGER = DEFAULT_SPEND_LEDGER
 MAX_USD_CEILING = Decimal("1.00")
 EXIT_STOPPED = 5
 BASELINE = Candidate("openai", "gpt-4o-mini-transcribe")
@@ -187,6 +191,10 @@ class _Report:
             "summary": _summary(self.calls),
         }
         try:
+            # ledger first: if the process dies between the two writes it is the larger one
+            _atomic_write_json(
+                _SPEND_LEDGER, {"spent_upper_bound_usd": data["spent_upper_bound_usd"]}
+            )
             _atomic_write_json(self.target, data)
         except Exception:  # silent-ok: last resort below, then it propagates
             if self.calls:
@@ -212,6 +220,7 @@ def _measure(
             rep.stopped = "unpriced" if bound is None else "budget"
             break
         rep.inflight = bound  # a crash/interrupt mid-call may have been charged
+        rep.save()  # write-ahead: the flight is on disk before the paid call is dispatched
         try:
             record, text = _one_call(case, provider)
         except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as the stop reason
@@ -287,31 +296,54 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _previous_spend(target: Path) -> Decimal:
-    """Spend so far across rounds (D4 caps the total). Each report stores the cumulative
-    ``spent_usd`` (previous rounds included), so the largest one is the running total."""
-    total = Decimal("0")
-    for path in [target, *target.parent.glob(f"{target.stem}.*.json")]:
-        if path.is_file() and not path.name.endswith(".orphan.json"):
-            try:
-                total = max(
-                    total, Decimal(json.loads(path.read_text(encoding="utf-8"))["spent_usd"])
-                )
-            except (OSError, ValueError, KeyError, ArithmeticError):
-                raise SystemExit(
-                    f"cannot read the spend of {path.name}; refusing the round"
-                ) from None
-    return total
+def _file_spend(path: Path) -> Decimal:
+    """Largest of ``spent_usd`` / ``spent_upper_bound_usd`` of one record; unreadable = refuse."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        raw = [data[k] for k in ("spent_usd", "spent_upper_bound_usd") if k in data]
+        if not raw or not all(isinstance(v, str) for v in raw):
+            raise TypeError
+        values = [Decimal(v) for v in raw]
+        if any(not v.is_finite() or v < 0 for v in values):
+            raise ValueError
+        return max(values)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+        raise SystemExit(
+            f"cannot read the spend recorded in {path}; inspect it by hand, refusing the round"
+        ) from None
+
+
+def _previous_spend(target: Path, ledger: Path) -> Decimal:
+    """Spend so far across rounds (D4 caps the total at US$ 1,00).
+
+    Reads the report, its archives, orphans and half-written ``.tmp`` files, plus the external
+    ledger. Reports store the cumulative total, so the largest value wins. One record missing,
+    or the two disagreeing, refuses the round: nothing is called until a human reconciles them."""
+    files = [target, *target.parent.glob(f"{target.stem}.*.json")]
+    files += target.parent.glob(f"{target.name}.*tmp")
+    reported = [_file_spend(p) for p in files if p.is_file()]
+    kept = _file_spend(ledger) if ledger.is_file() else None
+    if not reported and kept is None:
+        return Decimal("0")
+    if not reported or kept is None or max(reported) != kept:
+        raise SystemExit(
+            f"spend records disagree (reports: {max(reported) if reported else 'none'}, "
+            f"ledger {ledger}: {kept if kept is not None else 'none'}). Check which is right, "
+            "make both files carry the larger total, or remove both only if nothing was ever "
+            "paid. Refusing the round, no call made."
+        )
+    return kept
 
 
 def _paid_round(args: argparse.Namespace, plan: list[Case]) -> int:
     target = _PROJECT_OUT
     stamp = _utc_stamp()
-    previous = _previous_spend(target)  # before the archive moves the file
+    previous = _previous_spend(target, _SPEND_LEDGER)  # before the archive moves the file
     _archive_orphans(target, stamp)
     _archive_existing(target, stamp)
     report = _Report(args.max_usd, target, _corpus_sha256(args.corpus))
     report.previous = previous
+    report.save()  # both records exist from the first moment of the round
     try:
         _measure(plan, _build_provider(), max_usd=args.max_usd, out_dir=args.out_dir, report=report)
     except BaseException as exc:  # silent-ok: the record is saved, then the error propagates

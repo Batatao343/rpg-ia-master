@@ -34,6 +34,8 @@ def safety_net(monkeypatch, tmp_path_factory):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setattr(msm, "_build_provider", lambda: pytest.fail("real provider built"))
     monkeypatch.setattr(msm, "_PROJECT_OUT", tmp_path_factory.mktemp("proj") / "medicao.json")
+    # the external spend ledger never touches the real home directory
+    monkeypatch.setattr(msm, "_SPEND_LEDGER", tmp_path_factory.mktemp("home") / "spend.json")
     monkeypatch.setitem(speech_pricing._MODELS, "openai:gpt-transcribe", PER_MINUTE)
 
 
@@ -344,4 +346,123 @@ def test_tres_rodadas_nao_contam_o_gasto_em_dobro(corpus, tmp_path, monkeypatch)
     assert msm.main(_argv(corpus, tmp_path)) == 0  # 0.0135
     _ready(monkeypatch, Fake(fail_on=1))
     msm.main(_argv(corpus, tmp_path))  # fails at once: the report carries 0.0135 + 0.0045 bound
-    assert msm._previous_spend(msm._PROJECT_OUT) == Decimal("0.018")
+    assert msm._previous_spend(msm._PROJECT_OUT, msm._SPEND_LEDGER) == Decimal("0.018")
+
+
+# --- SPEC-433 review round 2 (P1-3, P1-4, P3-5): the cumulative ceiling cannot be pierced -- #
+CAP = "0.009"  # two calls of 0.0045
+
+
+class Spy(Fake):
+    """Records the files as they are on disk when the (paid) call is dispatched."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.snapshots = []
+
+    async def transcribe(self, candidate, audio):
+        self.snapshots.append(
+            (
+                msm._PROJECT_OUT.read_text(encoding="utf-8"),
+                msm._SPEND_LEDGER.read_text(encoding="utf-8"),
+            )
+        )
+        return await super().transcribe(candidate, audio)
+
+
+def _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch):
+    fake = Fake()
+    _ready(monkeypatch, fake)
+    assert msm.main(_argv(corpus, tmp_path, max_usd=CAP, out="o2")) == msm.EXIT_STOPPED
+    assert fake.calls == []
+    assert json.loads(msm._PROJECT_OUT.read_text(encoding="utf-8"))["stopped"] == "budget"
+
+
+def test_interrupcao_com_chamada_em_voo_e_rodada_2_para_no_teto(corpus, tmp_path, monkeypatch):
+    _ready(monkeypatch, Fake(interrupt_on=2))
+    with pytest.raises(KeyboardInterrupt):
+        msm.main(_argv(corpus, tmp_path, max_usd=CAP))
+    _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch)
+
+
+def test_processo_morto_no_meio_da_chamada_deixa_o_voo_no_disco(corpus, tmp_path, monkeypatch):
+    spy = Spy(interrupt_on=2)
+    _ready(monkeypatch, spy)
+    with pytest.raises(KeyboardInterrupt):
+        msm.main(_argv(corpus, tmp_path, max_usd=CAP))
+    report, ledger = spy.snapshots[1]  # what a hard kill during call 2 would have left
+    assert Decimal(json.loads(report)["spent_upper_bound_usd"]) == Decimal("0.009")
+    assert Decimal(json.loads(ledger)["spent_upper_bound_usd"]) == Decimal("0.009")
+    msm._PROJECT_OUT.unlink()  # restore the disk as of the kill: only the write-ahead exists
+    msm._PROJECT_OUT.write_text(report, encoding="utf-8")
+    msm._SPEND_LEDGER.write_text(ledger, encoding="utf-8")
+    for old in msm._PROJECT_OUT.parent.glob("medicao.*.json"):
+        old.unlink()
+    _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "leftover", ["medicao.json.999.tmp", "medicao.20261201T000000Z.orphan.json"]
+)
+def test_morte_entre_o_tmp_e_o_replace_conta_o_tmp(corpus, tmp_path, monkeypatch, leftover):
+    old = {"spent_usd": "0.0045", "spent_upper_bound_usd": "0.0045"}
+    new = {"spent_usd": "0.009", "spent_upper_bound_usd": "0.009"}
+    msm._PROJECT_OUT.write_text(json.dumps(old), encoding="utf-8")
+    msm._PROJECT_OUT.with_name(leftover).write_text(json.dumps(new), encoding="utf-8")
+    msm._SPEND_LEDGER.write_text(json.dumps(new), encoding="utf-8")  # written first
+    _round2_must_stop_on_budget(corpus, tmp_path, monkeypatch)
+
+
+def test_medicao_apagada_a_mao_recusa_sem_chamada(corpus, tmp_path, monkeypatch):
+    _ready(monkeypatch, Fake())
+    assert msm.main(_argv(corpus, tmp_path)) == 0
+    msm._PROJECT_OUT.unlink()
+    fake = Fake()
+    _ready(monkeypatch, fake)
+    with pytest.raises(SystemExit):
+        msm.main(_argv(corpus, tmp_path))
+    assert fake.calls == []
+
+
+def test_registro_externo_apagado_recusa_sem_chamada(corpus, tmp_path, monkeypatch):
+    _ready(monkeypatch, Fake())
+    assert msm.main(_argv(corpus, tmp_path)) == 0
+    msm._SPEND_LEDGER.unlink()
+    fake = Fake()
+    _ready(monkeypatch, fake)
+    with pytest.raises(SystemExit):
+        msm.main(_argv(corpus, tmp_path))
+    assert fake.calls == []
+
+
+def test_registros_divergentes_recusam_sem_chamada(corpus, tmp_path, monkeypatch):
+    _ready(monkeypatch, Fake())
+    assert msm.main(_argv(corpus, tmp_path)) == 0
+    msm._SPEND_LEDGER.write_text('{"spent_upper_bound_usd": "0.001"}', encoding="utf-8")
+    fake = Fake()
+    _ready(monkeypatch, fake)
+    with pytest.raises(SystemExit, match="disagree"):
+        msm.main(_argv(corpus, tmp_path))
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize(
+    "content", ["[1]", "{not json", '{"spent_usd": 5}', "{}", '{"spent_usd": "-1"}']
+)
+def test_relatorio_ilegivel_ou_de_tipo_errado_recusa(corpus, tmp_path, monkeypatch, content):
+    fake = Fake()
+    _ready(monkeypatch, fake)
+    (msm._PROJECT_OUT.parent / "medicao.20261201T000000Z.json").write_text(content)
+    with pytest.raises(SystemExit):
+        msm.main(_argv(corpus, tmp_path))
+    assert fake.calls == []
+
+
+def test_sem_confirm_spend_nao_cria_o_registro_externo(corpus, tmp_path):
+    assert msm.main(_argv(corpus, tmp_path)[:-1]) == 0
+    assert not msm._SPEND_LEDGER.exists() and not msm._PROJECT_OUT.exists()
+
+
+def test_registro_externo_padrao_fica_fora_do_repo():
+    assert not msm.DEFAULT_SPEND_LEDGER.resolve().is_relative_to(msm.ROOT)
+    assert msm._SPEND_LEDGER != msm.DEFAULT_SPEND_LEDGER  # the fixture redirected it

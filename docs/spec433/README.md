@@ -54,3 +54,7 @@ nenhuma chave `model:openai/*`.
 
 Formato do corpus da Etapa 1: diretório fora do repo com `<id>.wav` (WAV PCM) + `manifest.json`
 (lista de `{"id", "reference", "names"}`).
+
+## Teto acumulado da medição paga (D4: US$ 1,00 no total)
+
+O gasto de todas as rodadas conta contra `--max-usd`. O script mantém dois registros do total: o relatório `docs/spec433/medicao.json` (com os arquivados, órfãos e `.tmp`) e `~/.rpg-ia/spec433_stt_spend.json`, fora do repo e independente de `--out-dir`. Os dois são gravados antes de cada chamada paga (com a chamada em voo contada) e depois dela. Se um existe e o outro não, ou se divergem, a rodada é recusada sem nenhuma chamada. Apagar os dois de propósito o script não detecta.

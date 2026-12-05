@@ -180,6 +180,7 @@ Nada muda em runtime enquanto o card instalado não tiver entrada `per_minute`. 
 - **Deriva sem snapshot datada:** se a página não listar snapshot de `gpt-transcribe`, o id pode mudar de comportamento. Com snapshot, pina-se (D9).
 - **Modelo desligado ainda configurado:** depois de 26/02, o provider responde 4xx, que vira zero definitivo (`speech_pricing.py:52-55`), e o circuito abre (`speech_to_text.py:127-143`). Sem dano financeiro. O R6 deixa o problema visível no CI.
 - **Saves:** não mudam. O ledger de uso é append-only; eventos antigos mantêm o modelo antigo.
+- **Follow-up (P3-6, sem código agora):** `scripts/speech/measure_stt_model.py` importa helpers privados de `scripts/art/measure_image_model.py` (`_locked`, `_archive_existing`, `_archive_orphans`, `_atomic_write_json`, `_utc_stamp`, `LockError`, `ArchiveError`). Devem ir para um módulo público comum (ex.: `scripts/paid_round.py`), em spec própria ou na próxima que tocar os dois scripts.
 - **MockLLM/FallbackLLM:** não se aplicam. Os testes usam provider fake e `httpx.MockTransport`.
 
 ## 8. Decisões do dono
