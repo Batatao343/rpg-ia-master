@@ -46,6 +46,7 @@ Regras:
 - "Trava" de allowlist = conjunto exato esperado, não só regex e unicidade (SPEC-411 P3-1)
 - Writer persistente novo: round-trip save/load e save antigo carregando (AGENTS.md § Operação)
 - Preço que muda no rate card: procurar também os custos **derivados** do card fixados em teste (soma de turno, custo de evento), não só o preço unitário e a data; recalcular cada um com o card novo (SPEC-431 P1-1, `tests/test_api_attempt_telemetry.py:121`)
+- Ramo de custo "inalterado" que passa a receber unidades novas (estimadas) de outro módulo: o teste de "comportamento atual" usa unidades acima do limiar em que a fórmula antiga muda de valor (ex.: piso `max(US$ 1, unidades × 100/M)` com > 10 mil tokens), senão passa vazio (SPEC-429 P1-1, `services/usage_metering.py:172`)
 
 ## llm-structured
 
