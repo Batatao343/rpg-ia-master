@@ -10,7 +10,6 @@
   "flags": {
     "RPG_LAW": "on",
     "RPG_NPC_WORLD": "on",
-    "RPG_RUMORS": "on",
     "RPG_EARLY_NARRATIVE": "on",
     "RPG_COMBAT_REVEAL_RESIST": "on",
     "RPG_COMBAT_NONLETHAL": "on",

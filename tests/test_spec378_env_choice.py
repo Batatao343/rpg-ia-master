@@ -17,11 +17,10 @@ from services.env import env_choice
 
 GOLDEN = Path(__file__).parent / "fixtures" / "spec378" / "flag_readers.json"
 VALUES = [None, "", "ON", " shadow ", "off", "on", "lixo", "\ton\n", "primary"]
-DEPS = ("RPG_WORLD_ENGINE", "RPG_RUMORS", "RPG_RUMORS_PROPOSED")
+DEPS = ("RPG_WORLD_ENGINE", "RPG_RUMORS_PROPOSED")
 READERS = [
     ("services.world_engine", "mode", "RPG_WORLD_ENGINE"),
     ("services.npc_world", "mode", "RPG_NPC_WORLD"),
-    ("services.rumors", "mode", "RPG_RUMORS"),
     ("services.rumors", "proposed_mode", "RPG_RUMORS_PROPOSED"),
     ("services.rumor_adoption", "mode", "RPG_RUMORS_ADOPTED"),
     ("services.world_calendar", "mode", "RPG_CALENDAR"),

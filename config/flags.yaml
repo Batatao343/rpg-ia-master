@@ -903,11 +903,10 @@ RPG_ROUTES:
   spec: SPEC-032
   note: "configuração de ambiente (nunca o valor) (routes)"
 RPG_RUMORS:
-  kind: release
-  default: "on"
+  kind: dev
+  default: null
   spec: SPEC-312
-  expires: 2027-01-25
-  note: "rumores"
+  note: "aposentada (SPEC-384); só listada em REMOVED_NAMES até o deploy seguinte"
 RPG_RUMORS_ADOPTED:
   kind: release
   default: "shadow"

@@ -63,3 +63,18 @@ def test_flag_world_quests_ignora_env(monkeypatch, valor):
 
 def test_flag_world_quests_fora_do_registro():
     _fora_do_registro("RPG_WORLD_QUESTS", removida_do_vercel=False)
+
+
+@pytest.mark.parametrize("valor", ["off", "shadow", "lixo"])
+def test_flag_rumors_ignora_env(monkeypatch, valor):
+    from services import rumors
+
+    _mundo_on(monkeypatch)
+    monkeypatch.setenv("RPG_RUMORS", valor)
+    assert rumors.mode() == "on"
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "off")  # o motor continua mandando
+    assert rumors.mode() == "off"
+
+
+def test_flag_rumors_fora_do_registro():
+    _fora_do_registro("RPG_RUMORS", removida_do_vercel=True)

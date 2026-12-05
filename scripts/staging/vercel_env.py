@@ -65,7 +65,8 @@ REMOVED_NAMES = (
     "RPG_FORCE_MOCK",
     "LLM_PROVIDER",
     "RPG_LORE_QUESTS",
-)  # SPEC-384 R1.4: ultima so ate 1 deploy
+    "RPG_RUMORS",
+)  # SPEC-384 R1.4: ultimas duas so ate 1 deploy
 # Pares exclusivos do modo RLS (SPEC-224): ao alternar rollback <-> RLS o upsert deixaria a variavel do
 # outro modo para tras (ex.: RPG_REQUEST_RLS=off sobrevivendo a volta ao RLS efetivo).
 MODE_EXCLUSIVE = ("RPG_REQUEST_RLS", "RPG_ADMIN_DATABASE_URL")
@@ -82,7 +83,6 @@ OPTIONAL_FLAGS = (
     "RPG_COMPANION_SOUL",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
-    "RPG_RUMORS",
     "RPG_RUMORS_PROPOSED",
     "RPG_DYNAMIC_ART_ENABLED",
     "RPG_IMAGE_PRICE_PROFILE_PORTRAIT",
@@ -157,7 +157,6 @@ WORLD_FLAGS = (
     "RPG_COMPANION_SOUL",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
-    "RPG_RUMORS",
     "RPG_RUMORS_PROPOSED",
     "RPG_ROUTER_DETERMINISTIC_NPC",  # SPEC-317 R2: off|shadow|on (ausente = shadow)
     "RPG_EARLY_NARRATIVE",  # SPEC-316: off|shadow|on (ausente = shadow)
