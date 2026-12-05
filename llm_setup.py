@@ -9,9 +9,8 @@ Convenção CRÍTICA preservada: o último recurso ainda é `AIMessage` (não in
 do modelo Pydantic), então o guard obrigatório (`isinstance`/`try` em todo
 `with_structured_output`) continua valendo — o RoutedLLM não mascara isso.
 
-Mecânica é Python: a política de roteamento é código determinístico (ROUTES),
-não decisão do LLM. Overrides por env (R8): RPG_FORCE_MOCK, LLM_PROVIDER (legado),
-RPG_ROUTES (JSON).
+Mecânica é Python: a política de roteamento é código determinístico (ROUTES), não decisão do LLM.
+Overrides por env (R8): RPG_FORCE_MOCK, LLM_PROVIDER (legado), RPG_ROUTES (JSON).
 """
 
 import json

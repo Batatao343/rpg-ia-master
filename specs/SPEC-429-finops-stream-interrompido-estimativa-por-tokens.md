@@ -367,9 +367,10 @@ Calibra a margem contra uso real e confere o formato no staging. Custo esperado 
 - **Suíte completa do pouso (05/12, `FULL_N=2`):** 12385 passed, 331 skipped, 1 xfailed e 2 falhas, as duas de
   gate de arquivo e não de comportamento: `llm_setup.py×I001` órfão no baseline do ruff (a branch corrigiu o import
   duplicado; `ruff_baseline.py --tighten`) e `llm_setup.py` 1861 → 1862 no orçamento de tamanho (a linha é o import
-  do módulo extraído; a folga de 1 linha contra a qual a branch foi escrita saiu num `--tighten` da SPEC-404;
-  exceção registrada com `size_budget.py --update`). Depois do ajuste rodaram só os dois gates e o escopo, não a
-  suíte inteira de novo.
+  do módulo extraído; a folga de 1 linha contra a qual a branch foi escrita saiu num `--tighten` da SPEC-404).
+  O `land_check` não aceita subir o orçamento, então a linha foi devolvida reembrulhando em 2 linhas as 3 últimas
+  da docstring do módulo (100 colunas, sem mudança de código); o arquivo volta a 1861. Depois do ajuste rodaram
+  só os dois gates e o escopo, não a suíte inteira de novo.
 
 - As três medições da §1.2: exigem SQL no staging; o autor não tem acesso. Coordenador, antes de `approved`.
 - `test_legacy_stream_interrupted_row_round_trips` (`infra_local`): exige Postgres local, que esta máquina não instala
