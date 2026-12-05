@@ -70,17 +70,15 @@ class SpeechProvider(Protocol):
 
 
 def _form_fields(candidate: Candidate) -> dict:
-    data: dict = {
-        "model": candidate.model,
-        "temperature": "0",
-        "response_format": "verbose_json" if candidate.provider == "groq" else "json",
-    }
+    data: dict = {"model": candidate.model}
     if (candidate.provider, candidate.model) == ("openai", "gpt-transcribe"):
         # SPEC-433 R8: `languages` (ISO-639-1 list) replaces `language`; never both.
         # The bracket form is the SDK's multipart array style; the page does not state it.
         data["languages[]"] = ["pt"]
     else:
         data["language"] = "pt"
+    data["temperature"] = "0"
+    data["response_format"] = "verbose_json" if candidate.provider == "groq" else "json"
     return data
 
 

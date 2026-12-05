@@ -1,6 +1,6 @@
 # SPEC-433 — registro da Etapa 0 (05/12/2026)
 
-Etapa 0 offline: nenhuma chamada paga, nenhuma chamada à OpenAI, nenhum acesso ao staging.
+Etapa 0 offline: nenhuma chamada paga, nenhuma chamada à OpenAI. (c) e (d) foram medidos pelo coordenador no staging, só leitura.
 
 ## (a) Fontes e respostas ao `Requer: web`
 
@@ -29,14 +29,17 @@ Entradas da conta (tetos por tentativa do card): Groq turbo US$ 0,000666667; `gp
 US$ 0,03; `gpt-transcribe` US$ 0,0045 (entrada ainda não existe no card instalado; nasce na renovação
 de janeiro, R7).
 
-## (c) Volume real do fallback OpenAI no staging
+## (c) Volume real do fallback OpenAI no staging (medido em 05/12, só leitura)
 
-**Não medido** (sem acesso ao staging). Consulta a rodar:
-`select model, cost_basis, count(*) from app.usage_events where category='speech_to_text' and provider='openai' group by 1,2`.
+`app.usage_events` com `category='speech_to_text'`, por provider/model/cost_basis:
+`groq / whisper-large-v3-turbo`: 7 `rate_card` (16/10 a 04/12) e 2 `definitive_no_charge` (18/10);
+`openai / gpt-4o-mini-transcribe`: 1 `rate_card` e 1 `definitive_no_charge` (as duas em 18/10).
+O fallback OpenAI quase não é usado no staging.
 
-## (d) Kill switches
+## (d) Kill switches (medido em 05/12, só leitura)
 
-**Não medido**. Consulta: `scripts/admin_kill_switch.py list` (`stt_fallback_expensive`, `model:openai/*`).
+`scripts/admin_kill_switch.py list` no staging: `image_generation: false`, `stt_fallback_expensive: false`;
+nenhuma chave `model:openai/*`.
 
 ## O que a Etapa 0 entrega
 

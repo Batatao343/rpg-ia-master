@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -21,6 +22,15 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+from scripts.art.measure_image_model import (
+    ArchiveError,
+    LockError,
+    _archive_existing,
+    _archive_orphans,
+    _atomic_write_json,
+    _locked,
+    _utc_stamp,
+)
 from services.speech_pricing import speech_bound, speech_event, time_billed
 from services.speech_to_text import Candidate, HttpSpeechProvider, SpeechProvider, prepare_audio
 from services.text import fold
@@ -31,7 +41,8 @@ MAX_USD_CEILING = Decimal("1.00")
 EXIT_STOPPED = 5
 BASELINE = Candidate("openai", "gpt-4o-mini-transcribe")
 CANDIDATE = Candidate("openai", "gpt-transcribe")
-MODELS = (Candidate("groq", "whisper-large-v3-turbo"), BASELINE, CANDIDATE)
+# spec Etapa 1, passo 3: Groq -> candidate -> baseline, so a non-exact baseline never hides it
+MODELS = (Candidate("groq", "whisper-large-v3-turbo"), CANDIDATE, BASELINE)
 _KEYS = {"groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY"}
 WER_MARGIN, NAMES_MARGIN, LATENCY_MAX_MS = 0.03, 1, 20_000  # R11
 
@@ -67,13 +78,36 @@ def names_hit(names: tuple[str, ...] | list[str], hypothesis: str) -> int:
     return sum(1 for name in names if " " + " ".join(_words(name)) + " " in padded)
 
 
-def build_plan(corpus: Path, models: tuple[Candidate, ...] = MODELS) -> list[Case]:
+def _manifest_rows(corpus: Path) -> list[dict]:
     rows = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or not rows:
+        raise SystemExit("manifest.json must be a non-empty list")
+    for row in rows:
+        names = row.get("names", []) if isinstance(row, dict) else None
+        if not (
+            isinstance(row, dict)
+            and isinstance(row.get("id"), str)
+            and re.fullmatch(r"[A-Za-z0-9._-]{1,80}", row["id"])
+            and isinstance(row.get("reference"), str)
+            and isinstance(names, list)
+            and all(isinstance(n, str) for n in names)
+        ):
+            raise SystemExit("manifest row with a wrong shape (id, reference, names)")
+    return rows
+
+
+def build_plan(corpus: Path, models: tuple[Candidate, ...] = MODELS) -> list[Case]:
+    """Validates every clip offline (``prepare_audio``) so nothing is paid for a bad corpus."""
     plan = []
-    for row in rows:  # clip-major: every model sees a clip before the next clip starts
+    for row in _manifest_rows(corpus):  # clip-major: every model sees a clip before the next
         path = corpus / f"{row['id']}.wav"
         if not path.is_file():
             raise SystemExit(f"clip missing for manifest id {row['id']!r}")
+        with tempfile.TemporaryDirectory(prefix="rpg-stt-check-") as temp:
+            try:
+                prepare_audio(path.read_bytes(), "audio/wav", Path(temp))
+            except Exception as exc:  # noqa: BLE001  # silent-ok: re-raised as a refusal
+                raise SystemExit(f"clip {row['id']!r} invalid: {type(exc).__name__}") from None
         names = tuple(row.get("names") or ())
         plan += [Case(row["id"], path, row["reference"], names, m) for m in models]
     return plan
@@ -103,7 +137,7 @@ def _record(case: Case, reading, event, duration: Decimal, latency_ms: int) -> d
     }
 
 
-def _one_call(case: Case, provider: SpeechProvider, out_dir: Path) -> dict:
+def _one_call(case: Case, provider: SpeechProvider) -> tuple[dict, str | None]:
     with tempfile.TemporaryDirectory(prefix="rpg-stt-measure-") as temp:
         audio, duration = prepare_audio(case.path.read_bytes(), "audio/wav", Path(temp))
         started = time.perf_counter()
@@ -115,37 +149,84 @@ def _one_call(case: Case, provider: SpeechProvider, out_dir: Path) -> dict:
         uuid4(), 0, c.provider, c.model, "success" if ok else "error", reading.usage,
         duration=duration if ok and time_billed(c.provider, c.model) else None,
     )  # fmt: skip
-    if ok and isinstance(reading.text, str):
-        name = re.sub(r"[^A-Za-z0-9._-]", "_", f"{c.model}__{case.clip_id}.txt")
-        (out_dir / name).write_text(reading.text, encoding="utf-8")
     record = _record(case, reading, event, duration, latency_ms)
     record["_cost"] = event.cost_usd
-    return record
+    return record, (reading.text if ok and isinstance(reading.text, str) else None)
+
+
+def _write_transcript(out_dir: Path, case: Case, text: str) -> None:
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", f"{case.candidate.model}__{case.clip_id}.txt")
+    (out_dir / name).write_text(text, encoding="utf-8")
+
+
+class _Report:
+    """Round state. ``save`` runs right after every paid call, before transcript or summary,
+    so no later failure (or a dead process) can lose a paid call (INVARIANT A, as SPEC-425)."""
+
+    def __init__(self, max_usd: Decimal, target: Path | None, corpus_sha256: str | None) -> None:
+        self.max_usd, self.target, self.corpus_sha256 = max_usd, target, corpus_sha256
+        self.calls: list[dict] = []
+        self.spent, self.inflight = Decimal("0"), Decimal("0")
+        self.previous = Decimal("0")  # spent by earlier rounds, counted against the ceiling
+        self.stopped: str | None = None
+
+    @property
+    def total(self) -> Decimal:
+        return self.previous + self.spent
+
+    def save(self) -> None:
+        if self.target is None:
+            return
+        data = {
+            "spent_usd": str(self.total),
+            "spent_upper_bound_usd": str(self.total + self.inflight),
+            "max_usd": str(self.max_usd),
+            "stopped": self.stopped,
+            "corpus_sha256": self.corpus_sha256,
+            "calls": self.calls,
+            "summary": _summary(self.calls),
+        }
+        try:
+            _atomic_write_json(self.target, data)
+        except Exception:  # silent-ok: last resort below, then it propagates
+            if self.calls:
+                print("UNSAVED PAID CALL: " + json.dumps(self.calls[-1]), file=sys.stderr)
+            raise
 
 
 def _measure(
-    plan: list[Case], provider: SpeechProvider, *, max_usd: Decimal, out_dir: Path
+    plan: list[Case],
+    provider: SpeechProvider,
+    *,
+    max_usd: Decimal,
+    out_dir: Path,
+    report: _Report | None = None,
 ) -> tuple[list[dict], Decimal, str | None]:
     """Run the plan; stop on budget, missing card, provider error or a non-exact OpenAI cost."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    calls: list[dict] = []
-    spent = Decimal("0")
+    rep = report or _Report(max_usd, None, None)
     for case in plan:
         c = case.candidate
         bound = speech_bound(c.provider, c.model)
-        if bound is None:
-            return calls, spent, "unpriced"
-        if spent + bound > max_usd:
-            return calls, spent, "budget"
+        if bound is None or rep.total + bound > max_usd:
+            rep.stopped = "unpriced" if bound is None else "budget"
+            break
+        rep.inflight = bound  # a crash/interrupt mid-call may have been charged
         try:
-            record = _one_call(case, provider, out_dir)
-        except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as the stop reason, class only
-            return calls, spent + bound, f"provider_error: {type(exc).__name__}"
-        spent += record.pop("_cost")
-        calls.append(record)
+            record, text = _one_call(case, provider)
+        except Exception as exc:  # noqa: BLE001  # silent-ok: recorded as the stop reason
+            rep.spent, rep.inflight = rep.spent + bound, Decimal("0")
+            rep.stopped = f"provider_error: {type(exc).__name__}"
+            break
+        rep.spent, rep.inflight = rep.spent + record.pop("_cost"), Decimal("0")
+        rep.calls.append(record)
+        rep.save()
+        if text is not None:
+            _write_transcript(out_dir, case, text)
         if c.provider == "openai" and record["cost_basis"] != "rate_card":
-            return calls, spent, "non_exact_openai_cost"
-    return calls, spent, None
+            rep.stopped = "non_exact_openai_cost"
+            break
+    return rep.calls, rep.spent, rep.stopped
 
 
 def measure(
@@ -193,13 +274,6 @@ def _summary(calls: list[dict]) -> dict:
     return out
 
 
-def _write_report(target: Path, data: dict) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    os.replace(tmp, target)
-
-
 def _build_provider() -> SpeechProvider:
     return HttpSpeechProvider()
 
@@ -213,13 +287,50 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _previous_spend(target: Path) -> Decimal:
+    """Spend so far across rounds (D4 caps the total). Each report stores the cumulative
+    ``spent_usd`` (previous rounds included), so the largest one is the running total."""
+    total = Decimal("0")
+    for path in [target, *target.parent.glob(f"{target.stem}.*.json")]:
+        if path.is_file() and not path.name.endswith(".orphan.json"):
+            try:
+                total = max(
+                    total, Decimal(json.loads(path.read_text(encoding="utf-8"))["spent_usd"])
+                )
+            except (OSError, ValueError, KeyError, ArithmeticError):
+                raise SystemExit(
+                    f"cannot read the spend of {path.name}; refusing the round"
+                ) from None
+    return total
+
+
+def _paid_round(args: argparse.Namespace, plan: list[Case]) -> int:
+    target = _PROJECT_OUT
+    stamp = _utc_stamp()
+    previous = _previous_spend(target)  # before the archive moves the file
+    _archive_orphans(target, stamp)
+    _archive_existing(target, stamp)
+    report = _Report(args.max_usd, target, _corpus_sha256(args.corpus))
+    report.previous = previous
+    try:
+        _measure(plan, _build_provider(), max_usd=args.max_usd, out_dir=args.out_dir, report=report)
+    except BaseException as exc:  # silent-ok: the record is saved, then the error propagates
+        report.stopped = f"interrupted: {type(exc).__name__}"
+        report.save()
+        raise
+    report.save()
+    print(f"spent {report.total} USD of {args.max_usd}; stopped={report.stopped}")
+    return EXIT_STOPPED if report.stopped else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     if not Decimal(0) < args.max_usd <= MAX_USD_CEILING:
         parser.error(f"--max-usd must be in (0, {MAX_USD_CEILING}]")
-    if args.out_dir.resolve().is_relative_to(ROOT):
-        parser.error("--out-dir must be outside the repository (transcripts stay out)")
+    for flag, path in (("--out-dir", args.out_dir), ("--corpus", args.corpus)):
+        if path.resolve().is_relative_to(ROOT):
+            parser.error(f"{flag} must be outside the repository (audio and transcripts stay out)")
     plan = build_plan(args.corpus, MODELS)
     if not args.confirm_spend:
         print(f"plan: {len(plan)} calls, max {args.max_usd} USD (add --confirm-spend to run)")
@@ -229,22 +340,12 @@ def main(argv: list[str] | None = None) -> int:
     missing = sorted({_KEYS[m.provider] for m in MODELS if not os.getenv(_KEYS[m.provider])})
     if missing:
         parser.error("missing environment variables: " + ", ".join(missing))
-    calls, spent, stopped = _measure(
-        plan, _build_provider(), max_usd=args.max_usd, out_dir=args.out_dir
-    )
-    _write_report(
-        _PROJECT_OUT,
-        {
-            "spent_usd": str(spent),
-            "max_usd": str(args.max_usd),
-            "stopped": stopped,
-            "corpus_sha256": _corpus_sha256(args.corpus),
-            "calls": calls,
-            "summary": _summary(calls),
-        },
-    )
-    print(f"spent {spent} USD of {args.max_usd}; stopped={stopped}")
-    return EXIT_STOPPED if stopped else 0
+    locks = (args.out_dir / "measure.lock", _PROJECT_OUT.with_name(_PROJECT_OUT.name + ".lock"))
+    try:  # one round at a time per --out-dir and per report: before anything is spent
+        with _locked(*locks):
+            return _paid_round(args, plan)
+    except (LockError, ArchiveError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

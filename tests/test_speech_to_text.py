@@ -912,3 +912,36 @@ def test_gpt_transcribe_manda_languages_e_nao_language(monkeypatch):
 def test_modelos_antigos_seguem_com_language(monkeypatch, candidate):
     body = _post(monkeypatch, candidate)
     assert b'name="language"' in body and b"languages" not in body
+
+
+# --- SPEC-433 review round 1 (P3-1, P3-3) ----------------------------------------- #
+def _field_names(body: bytes) -> list[str]:
+    import re
+
+    return re.findall(rb'(?<!file)name="([^"]+)"', body)
+
+
+@pytest.mark.parametrize("candidate", [OPENAI, GROQ], ids=["openai-mini", "groq"])
+def test_multipart_antigo_mantem_a_ordem_dos_campos(monkeypatch, candidate):
+    # order of the form fields on `main` before SPEC-433 (file part last)
+    names = _field_names(_post(monkeypatch, candidate))
+    assert names == [b"model", b"language", b"temperature", b"response_format", b"file"]
+
+
+def test_gpt_transcribe_manda_o_valor_pt_em_languages(monkeypatch):
+    assert b'name="languages[]"\r\n\r\npt\r\n' in _post(monkeypatch, NEXT)
+
+
+def test_groq_sem_card_e_openai_com_switch_desligado_nao_deixa_candidato(monkeypatch):
+    from services import kill_switches as ks
+
+    store = ks.MemorySwitchStore({ks.STT_FALLBACK: False})
+    ks.set_switches(ks.KillSwitches(store))
+    try:
+        monkeypatch.setenv("GROQ_API_KEY", "fake-g")
+        monkeypatch.setenv("OPENAI_API_KEY", "fake-o")
+        monkeypatch.setenv("RPG_SPEECH_GROQ_MODEL", "modelo-sem-card")
+        monkeypatch.delenv("RPG_SPEECH_OPENAI_MODEL", raising=False)
+        assert configured_candidates() == []  # OpenAI never becomes the primary
+    finally:
+        ks.set_switches(None)
