@@ -77,10 +77,11 @@ def test_new_game_timing_logged_on_failure(monkeypatch, caplog):
 # ---------------------------------------------------------------------------------------------
 # Etapa B2 (R12-R18): `POST /game/new/stream`. A rota e lida pelo `body_iterator` da resposta
 # (o TestClient so devolve o corpo no fim) com coordenador falso (padrao do perfil com banco).
-# Toda espera tem teto de 5 s: regressao falha, nao pendura.
+# Toda espera tem teto (WAIT_S): regressao falha, nao pendura. 20 s e nao 5 s: a 1a execucao a frio
+# do grafo (imports, RAG) ja passou de 5 s sem evento sob carga e derrubou um teste certo.
 # ---------------------------------------------------------------------------------------------
 
-WAIT_S = 5
+WAIT_S = 20
 BODY = {
     "name": "Kaelen",
     "race": "Humano",
@@ -251,7 +252,7 @@ def _start(req) -> Reader:
 
 
 def _run(coro_fn):
-    return asyncio.run(asyncio.wait_for(coro_fn(), 30))
+    return asyncio.run(asyncio.wait_for(coro_fn(), 90))
 
 
 def _names(events) -> list[str]:
@@ -754,8 +755,22 @@ def test_options_announces_opening_stream(monkeypatch, value, profile, announced
     assert TestClient(api.app).get("/data/options").json().get("opening_stream") == announced
 
 
-def test_opening_stream_closed_after_accepted_fails_the_claim(world):
-    """O gerador fechou antes de o worker iniciar: o claim nao pode ficar preso ate o lease vencer."""
+def test_opening_stream_closed_after_accepted_fails_the_claim(world, monkeypatch):
+    """O gerador fechou antes de o worker iniciar: o claim nao pode ficar preso ate o lease vencer.
+
+    O teste fecha o gerador sincrono explicitamente. Em producao quem o fecha e a finalizacao do
+    Python depois da desconexao; esperar por ela aqui deixava o teste dependente do agendador
+    (a finalizacao pode rodar em outra thread, depois da assercao: falhou no CI Linux)."""
+    import routes.opening as opening
+
+    made: list = []
+    real_events = opening._opening_events
+
+    def recording_events(*args, **kwargs):
+        made.append(real_events(*args, **kwargs))
+        return made[-1]
+
+    monkeypatch.setattr(opening, "_opening_events", recording_events)
     action = str(uuid.uuid4())
 
     async def main():
@@ -764,6 +779,7 @@ def test_opening_stream_closed_after_accepted_fails_the_claim(world):
         await reader.close()
 
     _run(main)
+    made[0].close()  # idempotente se a finalizacao ja rodou
     assert world.commits == [] and len(world.fails) == 1
     assert _post(_open_req(action)).game_id  # o POST de fallback nao toma 409
 
