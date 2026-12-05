@@ -458,6 +458,16 @@ Opcional, se o coordenador já for publicar a `main` no staging: login, 2 turnos
   cobertura na web, porque o instalador é no-op fora do Capacitor (`native/lifecycle.ts:12`). A
   prova é o oráculo de move (§3.5). Teste em aparelho fica com o dono, fora desta spec.
 - Executor: preencher aqui o que não rodar (ex.: `preview` sem `ffmpeg`, como na 383 §10).
+- Executor (05/12), Etapa 2: **[H] da Etapa 2 não se confirmou** ("o lint do `App` não deve mudar").
+  Linha de base: App 965 linhas, `npm test` 339, lint 0 erros/1 warning (`App.tsx:112`), `test:e2e:list` 554
+  (555 após a Etapa 1), bundle `dist/assets` 872.432 bytes, I6 = 6 em `App.tsx`. Só de trocar
+  `refreshBalance`/`syncAccountBalance` por `useAccountBalance(core)` (hook em `useAuthSession.ts`, alias `Ref`),
+  o compilador passa a analisar o `App` e o lint dá 4 erros (`refs` em `nativeCtx.current = …`, no `renderedOwner`
+  e no `imageQuote.session === session.current`; `immutability` "`resumeSession` accessed before it is declared")
+  e +1 warning (`exhaustive-deps` do bootstrap, `refreshBalance` agora vem de hook). São os mesmos 4 pontos que a §1
+  previa só para a Etapa 3. Etapa 2 parada e sem commit (trabalho em `git stash` do worktree); a decisão é fundir
+  Etapas 2+3 num commit (R6.1/R6.2/R2.3 entram juntos) ou manter a ordem trazendo as diretivas e a subida de
+  `resumeSession` para a Etapa 2.
 
 ## 7. Riscos & compatibilidade
 
