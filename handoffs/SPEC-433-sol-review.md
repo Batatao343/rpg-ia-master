@@ -286,3 +286,141 @@ ruff check (arquivos tocados) → All checks passed
 O que falta para aprovar: P1-3 e P1-4, com os testes indicados. O resto da Etapa 0 está aprovado.
 
 > **Veredito:** CHANGES_REQUIRED
+
+---
+
+# Rodada 3
+
+> **Revisor:** Opus 5.5 / Sol · **Data:** 2026-12-05 · **Commit revisado:** `ad68bdd4` (`git diff 3c09a8a5..ad68bdd4`)
+
+## Escopo (rodada 3)
+
+Resposta ao P1-3, ao P1-4 e ao P3-5. **(e)** O diff toca só `scripts/speech/measure_stt_model.py`,
+`tests/test_stt_model_measure.py`, `docs/spec433/README.md` e a spec (follow-up P3-6 em §7). Nada fora disso.
+
+## Estado dos achados
+
+| ID | Estado | Verificação |
+|---|---|---|
+| P1-3 | Resolvido | Write-ahead: `rep.save()` antes de `_one_call` (`:223`). `_file_spend` usa o maior de `spent_usd`/`spent_upper_bound_usd`. `_previous_spend` lê relatório, arquivados, `.orphan.json` e `medicao.json.*tmp`. |
+| P1-4 | Resolvido | Registro externo `_SPEND_LEDGER`, gravado **antes** do relatório em todo `save` e no início da rodada. Se um registro existe e o outro não, ou se divergem, a rodada é recusada sem chamada. |
+| P3-5 | Resolvido | Lista, não-string, `{}` e valor negativo recusam com mensagem (teste parametrizado). |
+| P3-6 | Follow-up | Registrado na spec, §7. |
+
+### Pontos do coordenador
+
+- **(a) `break_cap` de novo** (`scratchpad/break_cap3.py`). Registro externo redirecionado a um diretório temporário;
+  fake que "cobra" US$ 0,0045 por chamada; `--max-usd 0.009`:
+
+  | Cenário | Cobrado | Resultado |
+  |---|---|---|
+  | Interrupção com chamada em voo, depois rodada 2 | 0,0090 | ok: a rodada 2 para em `budget` |
+  | Processo morto no meio da chamada (disco restaurado do snapshot tirado durante a chamada 2) | 0,0090 | ok |
+  | Morte entre o `.tmp` e o `os.replace` do relatório | 0,0090 | ok: o `.tmp` conta |
+  | `medicao.json` apagado à mão | 0,0090 | ok: recusa (`SystemExit`) |
+  | **Novo:** morte entre a gravação do registro externo e a do relatório (registro maior) | 0,0090 | ok: recusa por divergência, nunca segue com o menor |
+  | **Novo:** `.tmp` órfão do registro externo (morte no write-ahead, antes do despacho) | 0,0090 | ok. O `.tmp` não é lido, mas a chamada correspondente não saiu. Depois de uma chamada paga, o valor gravado é ≤ ao do write-ahead que já está no disco |
+  | **Novo:** primeira rodada de todas (nenhum registro existe) | 0,0090 | ok: roda, e o registro externo é criado |
+  | Arquivado corrompido / JSON lista | 0 | ok: recusa com mensagem |
+
+  Nenhum cenário passa do teto. O home real não foi tocado (`~/.rpg-ia` não existe depois de todos os testes e scripts).
+- **(b) Os testes novos provam algo: mutação local, desfeita depois** (`git status` limpo, conferido):
+  - Sem a linha do write-ahead (`:223` → `pass`): **vermelho** `test_processo_morto_no_meio_da_chamada_deixa_o_voo_no_disco`.
+  - `_file_spend` lendo só `spent_usd` (sem o `max`): **vermelhos** `test_interrupcao_com_chamada_em_voo_e_rodada_2_para_no_teto`,
+    `test_processo_morto_…`, `test_registros_divergentes_recusam_sem_chamada`, `test_gasto_anterior_conta_no_teto`,
+    `test_segunda_rodada_falhando_preserva_a_primeira` e `test_tres_rodadas_nao_contam_o_gasto_em_dobro`.
+  - Sem a leitura dos `*.tmp`: **vermelho** `test_morte_entre_o_tmp_e_o_replace_conta_o_tmp[medicao.json.999.tmp]`.
+- **(c) Nenhum teste toca o home real.** Nos testes, `Path.home`/`expanduser`/`~` não aparecem. O fixture
+  `safety_net` (autouse) redireciona `_SPEND_LEDGER` para `tmp_path_factory` em **todo** teste do arquivo, e esse é o
+  único arquivo que importa o script. `save` e `_paid_round` leem a global no momento da chamada, não como default
+  de argumento. `DEFAULT_SPEND_LEDGER` só resolve `Path.home()` no import, sem escrever nada.
+- **(d) A recusa não é beco sem saída.** "cannot read the spend recorded in <caminho>; inspect it by hand" e
+  "spend records disagree (reports: X, ledger <caminho>: Y). Check which is right, make both files carry the larger
+  total, or remove both only if nothing was ever paid": a mensagem diz os dois valores e os dois caminhos e manda
+  ficar com o **maior**. Apagar só aparece condicionado a "nada foi pago".
+
+## Achados (rodada 3)
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P3-7 | P3 | `docs/spec433/README.md` (seção do teto) | O relatório fica no checkout (`ROOT/docs/spec433`) e o registro externo no home. Rodar a Etapa 1 de outro checkout (worktree × `main` depois do pouso) cai em "um existe e o outro não" e recusa. É falha fechada, só atrito. | Na Etapa 1, dizer no README de qual checkout rodar (o mesmo em todas as rodadas), ou copiar o `medicao.json` junto. |
+| P3-6 | P3 | `scripts/speech/measure_stt_model.py:25-33` | O script importa helpers privados do script de imagem (de antes; está na spec §7). | Follow-up registrado. |
+
+## Evidência verificada
+
+Rodada 3: `bash scripts/dev/red_green.sh 433` em `ad68bdd4`. Tabela completa. As linhas de `tests/test_stt_model_measure.py`
+ficam vermelhas na `main` por import, porque o módulo não existe lá. A mutação do ponto (b) mostra que os testes
+do teto acumulado falham contra a lógica antiga.
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_pricing_card_files.py::test_no_speech_card_lists_the_retired_model_after_shutdown | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_pricing_card_files.py::test_per_minute_max_cost_matches_sixty_seconds | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_pricing_card_files.py::test_retired_stt_rule_flags_a_late_card | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_adapter_repassa_duracao_a_modelo_cobrado_por_tempo | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_candidato_sem_card_nao_recebe_ticket | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_default_openai_stt_model_e_coerente_e_precificado | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_gpt_transcribe_manda_languages_e_nao_language | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_gpt_transcribe_manda_o_valor_pt_em_languages | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_groq_custo_igual_com_per_minute | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_groq_sem_card_e_openai_com_switch_desligado_nao_deixa_candidato | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_modelo_tokens_continua_sem_duracao | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_modelos_antigos_seguem_com_language | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_multipart_antigo_mantem_a_ordem_dos_campos | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_per_minute_arredonda_ao_incremento_e_respeita_o_minimo | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_cobra_pela_duracao_local | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_ignora_seconds_e_tokens_do_provider | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_per_minute_sem_duracao_fica_estimado | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_speech_to_text.py::test_so_candidato_sem_card_da_503_speech_unavailable | vermelho | verde | OK |
+| tests/test_speech_to_text.py::test_time_billed_segue_o_modo_do_card | vermelho | verde | OK |
+| tests/test_stt_model_measure.py::test_chave_ausente_recusa_sem_chamar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_clipe_invalido_nao_faz_nenhuma_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_elegibilidade_segue_o_r11 | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_falha_ao_gravar_transcript_nao_perde_a_chamada_paga | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_falha_do_provider_grava_json_parcial_sem_vazar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_gasto_anterior_conta_no_teto | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_interrupcao_com_chamada_em_voo_e_rodada_2_para_no_teto | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_interrupcao_na_2a_chamada_preserva_a_1a | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_json_sem_transcript_nem_audio | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_lock_ocupado_recusa_sem_nenhuma_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_manifest_com_tipo_errado_recusa_antes_de_gastar | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_medicao_apagada_a_mao_recusa_sem_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_modelo_sem_card_para_antes_da_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_morte_entre_o_tmp_e_o_replace_conta_o_tmp | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_names_hit_ignora_acento_e_caixa | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_ordem_dos_modelos_e_groq_candidato_mini | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_para_antes_de_passar_do_teto | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_para_na_primeira_chamada_openai_sem_rate_card | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_processo_morto_no_meio_da_chamada_deixa_o_voo_no_disco | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_recusa_corpus_dentro_do_repo | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_recusa_out_dir_dentro_do_repo | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_registro_externo_apagado_recusa_sem_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_registro_externo_padrao_fica_fora_do_repo | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_registros_divergentes_recusam_sem_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_relatorio_ilegivel_ou_de_tipo_errado_recusa | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_segunda_rodada_falhando_preserva_a_primeira | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_sem_confirm_spend_nao_cria_o_registro_externo | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_sem_confirm_spend_nenhuma_chamada | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_teto_acima_de_um_dolar_recusado | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_tres_rodadas_nao_contam_o_gasto_em_dobro | vermelho (import) | verde | OK |
+| tests/test_stt_model_measure.py::test_wer_conta_palavras | vermelho (import) | verde | OK |
+red_green: 41/50 OK
+
+Os 9 verde/verde são os mesmos oráculos de invariante das rodadas 1 e 2 (`test_pricing_card_files` e
+`test_speech_to_text`).
+
+## Comandos rodados (rodada 3)
+
+```text
+git diff 3c09a8a5..ad68bdd4 --stat → 4 arquivos (script, testes do script, README, spec), +175/−17
+bash scripts/dev/py.sh scratchpad/break_cap3.py → 9 cenários, nenhum passa do teto; ~/.rpg-ia não criado
+mutantes A/B/C em measure_stt_model.py (revertidos; git status limpo) → cada um derruba os testes certos (ver (b))
+bash scripts/dev/red_green.sh 433 → 41/50 OK (9 verde/verde = oráculos de invariante)
+bash scripts/dev/pt.sh (os 9 arquivos da spec + tests/test_image_model_measure.py) -n 2 → 326 passed
+ruff check scripts/speech tests/test_stt_model_measure.py → All checks passed
+```
+
+Pendências: P3-6 (spec própria ou próxima que tocar os dois scripts) e P3-7 (README na Etapa 1). Nenhuma bloqueia o
+pouso da Etapa 0.
+
+> **Veredito:** APPROVED_WITH_FOLLOWUPS
