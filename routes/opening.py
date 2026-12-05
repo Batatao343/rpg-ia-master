@@ -24,7 +24,7 @@ from api_core import (
     _prologue_owner,
 )
 from api_models import CreateCharacterRequest
-from routes.turn import _sse  # mesmo framing SSE do turno (a B1 o move para `sse_core`)
+from routes.sse_core import sse as _sse  # mesmo framing SSE do turno (SPEC-423 B1)
 from services import prologue_stream as ps
 
 router = APIRouter()

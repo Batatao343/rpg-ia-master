@@ -401,13 +401,11 @@
   },
   "routes/turn.py": {
    "B904": 2,
-   "BLE001": 21,
-   "C901": 2,
+   "BLE001": 15,
    "F841": 1,
    "I001": 1,
    "RET502": 1,
-   "RET503": 1,
-   "SIM105": 1
+   "RET503": 1
   },
   "scripts/admin_orphan_games.py": {
    "I001": 1
