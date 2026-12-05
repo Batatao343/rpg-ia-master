@@ -56,7 +56,7 @@ def text_chars(input: object, schema: type | None = None) -> int:
             total = _item_chars(messages)
         if schema is not None:
             total += len(json.dumps(schema.model_json_schema(), ensure_ascii=False))  # type: ignore[attr-defined]
-    except (AttributeError, TypeError, ValueError):  # best effort: never break the stream
+    except Exception:  # noqa: BLE001  # silent-ok: runs in the stream's except; keep fallback
         pass
     return max(total, 0)
 

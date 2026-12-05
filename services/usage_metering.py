@@ -170,13 +170,13 @@ def reserve_next_attempt(provider: str, model: str) -> Decimal | None:
 
 
 def _llm_counts(
-    reading: Mapping[str, Any], category: str, outcome: str
+    reading: Mapping[str, Any], category: str, outcome: str, card: object = None
 ) -> tuple[int | None, int | None, int | None]:
-    """Input/output/cached units; a guessed count is only read for a stream cut (SPEC-429 R4)."""
+    """Input/output/cached units; a guessed count is only read for a stream cut on the card (SPEC-429 R4, P1-1)."""
     if (
         category == "llm"
         and reading.get("units_estimated") == 1
-        and outcome != "stream_interrupted"
+        and (outcome != "stream_interrupted" or card is None)
     ):
         return None, None, None
     return (
@@ -244,12 +244,12 @@ def normalize_attempts(
         provider = str(attempt.get("provider") or "unknown")[:100]
         model = str(attempt.get("model") or "unknown")[:150]
         outcome = str(attempt.get("outcome") or "unknown")[:40]
-        inputs, outputs, cached = _llm_counts(reading, category, outcome)
+        card = _MODELS.get(f"{provider}:{model}")
+        inputs, outputs, cached = _llm_counts(reading, category, outcome, card)
         audio = _nonnegative_int(reading.get("audio_units"))
         image = _nonnegative_int(reading.get("image_units"))
         if inputs is not None and cached is not None and cached > inputs:
             cached = None
-        card = _MODELS.get(f"{provider}:{model}")
         reported = _money(reading.get("provider_cost_usd"))
         no_usage = reported is None and all(
             value is None for value in (inputs, outputs, audio, image)

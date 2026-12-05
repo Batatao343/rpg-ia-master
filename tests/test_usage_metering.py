@@ -325,6 +325,19 @@ def test_hedge_lost_without_counts_uses_reserve_bound() -> None:
     assert off_card.pricing_version == "unknown-conservative-v1"
 
 
+def test_off_card_cut_with_large_estimate_stays_at_the_floor() -> None:
+    """P1-1: the guessed counts must not lift the US$ 1 floor of a model off the card."""
+    from infrastructure.usage_events import _event_digest
+
+    big = {"input_tokens": 20000, "output_tokens": 4000, "units_estimated": 1}
+    event = _one("groq", "mystery-model", "stream_interrupted", big)
+    blank = _one("groq", "mystery-model", "stream_interrupted", None)
+    assert event.cost_usd == Decimal("1.000000000")
+    assert event.pricing_version == "unknown-conservative-v1"
+    assert (event.input_units, event.output_units) == (None, None)
+    assert _event_digest(event) == _event_digest(blank)
+
+
 def test_stream_interrupted_off_card_keeps_floor() -> None:
     for usage in (None, {"input_tokens": 4000, "output_tokens": 2400, "units_estimated": 1}):
         event = _one("groq", "mystery-model", "stream_interrupted", usage)

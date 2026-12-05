@@ -331,6 +331,11 @@ no hedge (`llm_setup.py:1633-1700`), cada `_stream_attempt` roda na própria thr
 - `normalize_attempts` caiu para ≤ 100 linhas: entrada removida de `tests/size_budget.json`.
 - R7: `docs/operacao/EVENTOS_DE_LOG.md` é gerado; a nota do valor `estimated` mora em `scripts/gen_event_catalog.py`.
 
+### Follow-ups registrados (revisão Sol, P3-2)
+
+- O `bound` do DeepSeek no card é US$ 0,7608 (`max_input_units` de 1 milhão): um corte sem contagem ou um
+  `hedge_lost` do DeepSeek grava cerca de R$ 3,80, e dois no dia estouram o teto de R$ 5. Rever junto da D-5 (dono).
+
 ## 5. Critérios de aceite
 
 - [x] As três medições da §1.2 trocadas pelos valores e D-1 a D-6 registradas antes de `approved`

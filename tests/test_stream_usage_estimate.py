@@ -85,3 +85,14 @@ def test_cost_basis_of_marks_the_estimate() -> None:
     assert cost_basis_of(None) == "none"
     assert cost_basis_of({"input_tokens": 1}) == "usage"
     assert cost_basis_of({"input_tokens": 1, "units_estimated": 1}) == "estimated"
+
+
+def test_cut_usage_never_raises_even_on_a_hostile_input() -> None:
+    """P3-1: it runs inside the except of the stream; a failure must not kill the fallback."""
+
+    class Hostile:
+        def to_messages(self):
+            raise RuntimeError("boom")
+
+    assert text_chars(Hostile()) == 0
+    assert cut_usage(None, Hostile(), None, 3, 10) == {"output_tokens": 10, "units_estimated": 1}

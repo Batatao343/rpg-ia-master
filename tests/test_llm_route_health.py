@@ -58,3 +58,19 @@ def test_boot_policy_logs_the_thin_tiers_and_does_not_raise(logged, monkeypatch)
     monkeypatch.setattr(runtime.RuntimeConfig, "from_env", classmethod(lambda cls, env: None))
     runtime.assert_boot_policy({"RPG_RUNTIME_PROFILE": "local", "GROQ_API_KEY": "k"})
     assert [e["event"] for e in logged] == ["llm.route_thin"] * 3
+
+
+def test_malformed_routes_never_break_the_boot(logged, monkeypatch) -> None:
+    """P2-1: a bad RPG_ROUTES entry may only produce a warning, never an exception."""
+    from infrastructure import runtime
+
+    monkeypatch.setattr(runtime.RuntimeConfig, "from_env", classmethod(lambda cls, env: None))
+    monkeypatch.setattr(
+        runtime,
+        "_log_event",
+        lambda area, name, **kw: logged.append({"event": f"{area}.{name}", **kw}),
+    )
+    monkeypatch.setenv("RPG_ROUTES", '{"fast": [["groq", "openai/gpt-oss-120b", "extra"]]}')
+    runtime.assert_boot_policy({"RPG_RUNTIME_PROFILE": "local", "GROQ_API_KEY": "k"})
+    assert [e["event"] for e in logged] == ["llm.route_health_failed"]
+    assert "k" not in str(logged[0].get("error_type", ""))
