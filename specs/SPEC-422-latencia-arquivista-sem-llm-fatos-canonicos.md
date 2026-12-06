@@ -488,5 +488,13 @@ Ficam para o dono:
   da citação literal já gravada na memória do NPC. O dono quer que se escreva essa spec depois da
   medição de R9?
 - **D3 — Prazo do flag** (`expires: 2027-02-28`): aceitar ou ajustar.
+- **D4 — NPC apresentado em descanso (aberta em 04/12; decidida em 06/12: opção (b)).** O diagnóstico de 04/12
+  mostrou 8 de 9 descansos barrados por `introduced_npcs`. Opções: (a) instruir o narrador a não apresentar NPC
+  novo em descanso sem gancho; (b) gravar o NPC apresentado sem a IA do resumo. Em 06/12 o dono delegou
+  ("pode tomar todas as decisões com base no que já temos concluido") e o coordenador escolheu a **(b)**: o registro do NPC já chega estruturado
+  do narrador, gravar sem IA segue a regra "mecânica é Python", e a (a) tiraria do narrador a liberdade de
+  povoar a cena, contra o mundo vivo que o dono pediu em 20/10. A (b) vira spec própria (a reservar quando for
+  escrita) e **não basta para ligar `on`**: a promoção continua pedindo a suíte de eval do R12(b), que só
+  publica com a aprovação do dono no environment `eval-governance`, o A/B da §6 e a leitura de 5 pares.
 
 - **13/11–22/11, coordenador (delegação do dono; a spec e a execução foram aprovadas em 13/11, "pode. e execute elas"):** D1 = gate recomendado (suíte nova de eval + leitura de 5 pares) para promover a `on`; o pouso é com `off`. D2 = fica como pergunta ao dono, fora desta spec. D3 = `expires: 2027-02-28` aceito. Veto do dono continua possível.
