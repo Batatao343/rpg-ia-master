@@ -5,7 +5,7 @@
 > **Depende de:** SPEC-316 (`done`, narração antecipada no SSE + R5 "não salvo"), SPEC-319 (`done`, `stream_structured`, `StreamGuard`, `NarrativeExtractor`), SPEC-320 (`done`, typewriter/selo/retry no cliente), SPEC-351 e SPEC-366 (`done`, prólogo ligado às tramas + guard de vazamento do prólogo), SPEC-247 (`done`, worker SSE conclui após desconexão)
 > **Desbloqueia:** follow-up C8 (bundle/bootstrap) mede a abertura com esta spec já ligada
 > **Risco:** `alto` (API pública nova, criação de partida, persistência, concorrência do worker SSE) → `spec-reviewer` (Opus) obrigatório, por fase
-> **Requer:** staging (§6, flags `RPG_PROLOGUE_STREAM` e `RPG_OPENING_STREAM`); dono: decisões D1–D6 (§8; a D6 está pendente)
+> **Requer:** staging (§6, flags `RPG_PROLOGUE_STREAM` e `RPG_OPENING_STREAM`); dono: decisões D1–D6 (§8; a D6 foi decidida em 06/12 por delegação)
 > **Domínios de revisão:** concorrência, api, persistência, llm-structured
 > **Evidência:** `test_prologue_stream_first_chunk_before_llm_returns` e `test_opening_stream_narrative_before_commit` (falham no HEAD: rota inexistente → 404); oráculo de equivalência da Etapa B1 (`test_create_game_equivalence_post`, `test_turn_sse_golden_sequence`); smoke §6 com tempo até o 1º texto medido no staging
 
@@ -642,13 +642,19 @@ O script novo `scripts/staging/opening_measure.py` reaproveita o fluxo de
   pelo servidor (não é texto do jogador). Fora desta spec.
 - **D5 — Degradação com B `off`.** **Recomendado: nada** (a tela de espera atual da SPEC-320 fica).
   Alternativa (d): repetir o prólogo na tela de jogo durante a criação.
-- **D6 — Ligar a abertura ao vivo com o 1º texto em ~6,5 s (pendente, aberta em 05/12).** A medição da §6
+- **D6 — Ligar a abertura ao vivo com o 1º texto em ~6,5 s (aberta em 05/12; decidida em 06/12: sim).** A medição da §6
   atendeu a todos os critérios de promoção da Fase B menos um: o 1º texto chega em p50 6,45 s (4,7 a 7,2 s) e o
   critério pede 6 s. Hoje, sem a flag, o jogador espera ~17,7 s sem texto nenhum. **Recomendado: aceitar e ligar
   `on` no staging** (trocar `RPG_OPENING_STREAM` para `on` em `scripts/staging/staging_flags.json` e fazer o
   deploy), ajustando o critério para "p50 ≤ 7 s". Alternativa: manter `shadow` até uma spec nova tirar o planner
   da campanha (~3,3 s) do caminho do 1º texto. O coordenador não ligou por conta própria porque o critério é
   do dono.
+  **Decisão (06/12):** o dono delegou ("pode tomar todas as decisões com base no que já temos concluido") e o
+  coordenador seguiu a recomendação: `RPG_OPENING_STREAM` `on` no preset do staging e critério de 1º texto em
+  "p50 ≤ 7 s". Motivo: sem a flag o jogador espera ~17,7 s sem texto; com ela o texto começa em ~6,5 s e os
+  critérios de segurança (duplicidade, save parcial, `token_replace`) fecharam em 22 aberturas. Tirar o planner
+  do caminho do 1º texto segue possível como spec nova, sem prazo. Default da `main` continua `off`; veto do
+  dono continua possível (voltar o preset para `shadow` e redeployar).
 
 ---
 
