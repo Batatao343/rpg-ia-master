@@ -1,6 +1,6 @@
 # SPEC-436 — fila de uma ação ligada por padrão
 
-> **Status:** `in-progress` (06/12: pousada; revisão Sonnet `APPROVED`, suíte Python e e2e completos rodados; falta só o smoke §6 no staging, do coordenador) · antes `in-progress` (06/12: implementado na branch spec-436; faltavam suíte Python completa, e2e completo, revisão Sonnet e smoke §6) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; D1 a D4 ficam como o autor recomendou, risco `médio` com revisor Sonnet; veto do dono continua possível) · antes `draft`
+> **Status:** `done` (06/12: pousada em `eb5fbdac`; revisão Sonnet `APPROVED`; smoke §6 verde no staging, deploy `051b298d`) · antes `in-progress` (06/12: pousada; faltava só o smoke §6 no staging) · antes `in-progress` (06/12: implementado na branch spec-436; faltavam suíte Python completa, e2e completo, revisão Sonnet e smoke §6) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; D1 a D4 ficam como o autor recomendou, risco `médio` com revisor Sonnet; veto do dono continua possível) · antes `draft`
 > **Criada:** 2026-12-06 · **Atualizada:** 2026-12-06
 > **Depende de:** SPEC-427 `done` (fila de uma ação, flag `RPG_ACTION_QUEUE`; §8 D6 decidida em 06/12: a fila vai para todos).
 > **Desbloqueia:** a aposentadoria da flag `RPG_ACTION_QUEUE` (spec curta de seguimento, a reservar; tem de pousar antes de `expires: 2027-02-28`, senão `tests/test_flag_registry.py` reprova a suíte: `docs/guias/TESTES.md:134-136`).
@@ -125,7 +125,14 @@ N/A — sem thread/async/cancelamento. Nenhum código de cliente, de turno ou da
 - [x] e2e do escopo e `npm test` verdes sem edição de asserção; suíte completa e e2e completo no pouso. (Escopo: 117 e2e e 356 `npm test`. Pouso, 06/12: `FULL_N=2 full.sh` no worktree depois do `wt.sh sync`: 12538 passed, 332 skipped, 1 xfailed. `npm run test:e2e` completo: 541 passed, 21 skipped e 1 falha, `a11y-label-in-name.spec.ts:78` (celular, menu ⋯), por estouro do limite de 30 s na varredura do axe com a máquina carregada (37 s); o arquivo repetido sozinho deu 5 passed, esse teste em 2,9 s. O diff não toca `web/src`.)
 - [x] Guard de FallbackLLM: não se aplica (sem `with_structured_output`).
 - [x] Saves antigos continuam carregando: não há mudança de save nem de `localStorage`.
-- [ ] Smoke §6 registrado.
+- [x] Smoke §6 registrado. (06/12, deploy `051b298d`, evidência em
+  `docs/auditorias/latencia-staging-2026-12-06/s436_fila_default.json`. **Item 1:** `vercel_env.py --dry-run` lista
+  `RPG_ACTION_QUEUE` em "a remover:" e não em "production:"; a remoção em si saiu por `vercel env rm` com a CLI logada,
+  porque o push do script usa o `VERCEL_TOKEN` vencido; `env ls` depois: 0 ocorrência. **Item 2:** `/auth/config`
+  traz `"action_queue":true` sem a variável. **Item 3:** Chromium real, conta sintética: "registrando…" aos 4,9 s,
+  chip "Na fila: olho o céu", 1 só `POST /game/action/stream` enquanto o chip estava visível, o 2º começou em 6,56 s,
+  depois do fim do 1º (6,55 s), com `input_text` = "olho o céu"; 1 eco; chip some. **Item 4** (`off` no staging) não
+  rodou, como a §6 previa. Smokes padrão do deploy: `post_deploy_smoke`, `vercel_smoke` e `e2e_session` verdes.)
 
 ## 6. Smoke test real
 
@@ -166,3 +173,6 @@ Registrar os itens 1–3 (linha do push, saída do `curl`, print do Network) no 
 - **D3 — fixture e2e continua `actionQueue = false` (R8).** Recomendado. `false` passa a significar "servidor com `off` explícito", que é uma resposta válida do servidor enquanto a flag existir, e é o que `turn-wait`/`effects` afirmam. Trocar para `true` mudaria asserções de specs que não são desta spec (pelo menos `turn-wait.spec.ts:130-137`) e é trabalho da aposentadoria, quando o ramo `off` deixar de existir. A sonda da Etapa 0 dá o número para essa spec.
 - **D4 — risco `médio`.** Proposto. O diff é uma função de 3–5 linhas no servidor, uma tabela e um preset de staging. Não muda cliente, turno, trava, SSE, idempotência nem persistência, e todo o código que pode gastar turno foi revisado com risco `alto` na SPEC-427 (3 rodadas, `handoffs/SPEC-427-sol-review.md`). O risco novo é de leitura de flag e do interruptor de emergência, que os testes parametrizados de R2 cobrem. Argumento para `alto`: `/auth/config` é API pública e o comportamento chega a todos os jogadores. Mas a forma da resposta não muda (I8), e a produção ainda não existe (só o staging). O coordenador pode subir para `alto` (`spec-reviewer`) se preferir.
 - **D5 — aposentadoria da flag fica para depois.** Decidido pelo coordenador (brief de 06/12). Gatilho: esta spec `done` + um período sem acionar o interruptor. Prazo duro: 2027-02-28 (`config/flags.yaml:58`).
+- 2026-12-06, coordenador (fechamento): pousada em `eb5fbdac` (`validate`, `audit-local` e `eval-gates` verdes), `RPG_ACTION_QUEUE`
+  removida do staging, deploy `051b298d`, smoke §6 verde. `done`. A spec de aposentadoria da flag fica para antes de
+  `expires: 2027-02-28`.
