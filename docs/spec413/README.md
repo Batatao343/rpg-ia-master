@@ -38,6 +38,20 @@ Rollback: `docs/spec413/rollback.sql` (recria as 3 com os mesmos grants). Invari
   e o script não tem token de captcha (`docs/spec413/evidence/smoke_ab.json`). Nenhum usuário sintético ficou no
   Auth. pgTAP contra o staging também não rodou (sem `supabase test db` nesta máquina).
 
+## Evidência do critério do JWT (staging, 2026-12-06)
+
+- `docs/spec413/evidence/jwt_rpc_probe.py` cria um usuário sintético pela Admin API (`generate_link` tipo
+  `signup`, o mesmo caminho do `scripts/staging/s192.py::Admin`), troca o `token_hash` por uma sessão em
+  `/auth/v1/verify` (caminho de confirmação de e-mail, sem captcha por desenho) e chama as 3 RPCs no Data API com
+  o JWT dele e sem JWT. Nenhum captcha é resolvido nem forjado; o `smoke_ab.py` continua sem logar por senha.
+- Resultado (`docs/spec413/evidence/jwt_rpc_2026-12-06.json`): JWT de A confirmado em `/auth/v1/user` (papel
+  `authenticated`); **6 de 6 chamadas `404 PGRST202`** (`rpg_wallet_balance`, `rpg_wallet_history`,
+  `rpg_current_session_active`, para A e para `anon`); usuário apagado (`200`). Sem escrita de carteira.
+- **Não rodou no staging:** a parte A×B do `check_wallet` do `smoke_ab.py` (ela grava uma compra sintética
+  imutável na carteira). O isolamento pelo backend está provado no Postgres do CI por
+  `test_client_roles_have_no_rpcs_or_writes_and_wallet_isolated` (saldo do dono 311, do outro 0, pelo
+  `PostgresWallet`), run `47677278780`.
+
 ## Pré-checagens da revisão Sol (antes e depois de aplicar)
 
 - PC-1 (antes): funções de `public` são só as 3; nenhuma função de outro schema cita os nomes no corpo (`prosrc`); `pg_policies`/`pg_views` sem menção.

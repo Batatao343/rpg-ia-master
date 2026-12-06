@@ -1,0 +1,35 @@
+{
+ "at": "2026-12-06T17:30:26.503745+00:00",
+ "checks": {
+  "a_rpg_wallet_balance": {
+   "status": 404,
+   "pgrst": "PGRST202"
+  },
+  "a_rpg_wallet_history": {
+   "status": 404,
+   "pgrst": "PGRST202"
+  },
+  "a_rpg_current_session_active": {
+   "status": 404,
+   "pgrst": "PGRST202"
+  },
+  "anon_rpg_wallet_balance": {
+   "status": 404,
+   "pgrst": "PGRST202"
+  },
+  "anon_rpg_wallet_history": {
+   "status": 404,
+   "pgrst": "PGRST202"
+  },
+  "anon_rpg_current_session_active": {
+   "status": 404,
+   "pgrst": "PGRST202"
+  }
+ },
+ "verify_status": 200,
+ "jwt_obtained": true,
+ "jwt_is_user_a": true,
+ "jwt_role": "authenticated",
+ "user_delete_status": 200,
+ "ok": true
+}
