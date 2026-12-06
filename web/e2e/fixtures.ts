@@ -116,7 +116,7 @@ export class DeterministicBackend {
   newGameBusy = 0;
   operations = new Map<string, { signature: string; response: GameResponse; gameId: string; ownerId: string }>();
   failNextTurn = false;
-  /** SPEC-427: `/auth/config` anuncia `action_queue: true` (RPG_ACTION_QUEUE=on no servidor); outro valor simula resposta fora do contrato. */
+  /** SPEC-427: `/auth/config` anuncia `action_queue: true` (servidor com a fila ligada); outro valor simula resposta fora do contrato. `false` simula servidor com `RPG_ACTION_QUEUE=off` explícito; o default do servidor real é `on` desde a SPEC-436. */
   actionQueue: boolean | string | number = false;
   /** SPEC-205: ações estruturadas de combate ferem o alvo (-4 Vitalidade) em vez de encerrar o combate. */
   combatHits = false;

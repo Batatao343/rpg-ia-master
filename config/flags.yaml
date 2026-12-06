@@ -53,10 +53,10 @@ RPG_ARCHIVE_POLICY_SHADOW:
   note: "modo sombra da política do arquivista (medição)"
 RPG_ACTION_QUEUE:
   kind: release
-  default: "off"
+  default: "on"
   spec: SPEC-427
   expires: 2027-02-28
-  note: "fila de uma ação no cliente (Enter em 'registrando…' envia depois do state): off|on"
+  note: "fila de uma ação no cliente (Enter em 'registrando…' envia depois do state): default on desde a SPEC-436; off explícito desliga (emergência); qualquer valor presente diferente de on desliga"
 RPG_ARCHIVE_RECORD:
   kind: release
   default: "off"

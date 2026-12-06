@@ -1,6 +1,6 @@
 # SPEC-436 — fila de uma ação ligada por padrão
 
-> **Status:** `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; D1 a D4 ficam como o autor recomendou, risco `médio` com revisor Sonnet; veto do dono continua possível) · antes `draft`
+> **Status:** `in-progress` (06/12: implementado na branch spec-436; falta suíte Python completa, e2e completo, revisão Sonnet e smoke §6, do coordenador) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; D1 a D4 ficam como o autor recomendou, risco `médio` com revisor Sonnet; veto do dono continua possível) · antes `draft`
 > **Criada:** 2026-12-06 · **Atualizada:** 2026-12-06
 > **Depende de:** SPEC-427 `done` (fila de uma ação, flag `RPG_ACTION_QUEUE`; §8 D6 decidida em 06/12: a fila vai para todos).
 > **Desbloqueia:** a aposentadoria da flag `RPG_ACTION_QUEUE` (spec curta de seguimento, a reservar; tem de pousar antes de `expires: 2027-02-28`, senão `tests/test_flag_registry.py` reprova a suíte: `docs/guias/TESTES.md:134-136`).

@@ -377,15 +377,17 @@ def test_archive_record_is_sent_from_the_preset_in_shadow():
     assert preset["flags"][name] == "shadow"
 
 
-def test_action_queue_is_sent_from_the_staging_preset_only():
-    """SPEC-427: RPG_ACTION_QUEUE=on so no preset do staging; ausente = off (a variavel e apagada)."""
+def test_action_queue_default_comes_from_the_code_not_the_preset():
+    """SPEC-436: ausente = on no codigo; o preset nao carrega a flag (a variavel e apagada)."""
     name = "RPG_ACTION_QUEUE"
     assert name in ve.OPTIONAL_FLAGS and name in ve.WORLD_FLAGS
-    assert ve.build_env(FILES, world_flags={name: "on"})[0][name] == "on"
-    with pytest.raises(ValueError):
-        ve.build_env(FILES, world_flags={name: "yes"})
+    for value in ("off", "on"):
+        assert ve.build_env(FILES, world_flags={name: value})[0][name] == value
+    for bad in ("shadow", "yes"):
+        with pytest.raises(ValueError):
+            ve.build_env(FILES, world_flags={name: bad})
     assert name in ve.stale_names(ve.build_env(FILES)[0])
-    assert json.loads(ve.STAGING_PRESET_PATH.read_text(encoding="utf-8"))["flags"][name] == "on"
+    assert name not in json.loads(ve.STAGING_PRESET_PATH.read_text(encoding="utf-8"))["flags"]
 
 
 def test_staging_marker_sent_to_staging_and_never_to_preview():

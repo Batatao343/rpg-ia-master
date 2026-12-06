@@ -52,9 +52,16 @@ def test_enabled_flag_in_auth_config(enabled):
     assert enabled.get("/auth/config").json()["client_latency_report"] is True
 
 
-def test_auth_config_action_queue_absent_by_default(monkeypatch):
-    """SPEC-427 R2: sem a flag a chave nao aparece."""
+def test_auth_config_action_queue_on_by_default(monkeypatch):
+    """SPEC-436 R1: sem a variavel a fila vem ligada."""
     monkeypatch.delenv("RPG_ACTION_QUEUE", raising=False)
+    assert TestClient(api.app).get("/auth/config").json()["action_queue"] is True
+
+
+@pytest.mark.parametrize("value", ["off", " OFF ", "Off\n"])
+def test_auth_config_action_queue_explicit_off(monkeypatch, value):
+    """SPEC-436 R2/I8: `off` explicito desliga; a chave some (nunca `false`)."""
+    monkeypatch.setenv("RPG_ACTION_QUEUE", value)
     assert "action_queue" not in TestClient(api.app).get("/auth/config").json()
 
 
@@ -64,7 +71,7 @@ def test_auth_config_action_queue_on(monkeypatch, value):
     assert TestClient(api.app).get("/auth/config").json()["action_queue"] is True
 
 
-@pytest.mark.parametrize("value", ["1", "true", "yes", ""])
+@pytest.mark.parametrize("value", ["1", "true", "yes", "", "  ", "0", "false", "no", "shadow"])
 def test_auth_config_action_queue_near_valid_values_stay_off(monkeypatch, value):
     monkeypatch.setenv("RPG_ACTION_QUEUE", value)
     assert "action_queue" not in TestClient(api.app).get("/auth/config").json()

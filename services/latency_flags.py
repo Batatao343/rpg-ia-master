@@ -4,9 +4,9 @@
   RPG_ARCHIVE_POLICY=legacy|lean  gate do arquivista (default legacy)
   RPG_ARCHIVE_POLICY_SHADOW=0|1   mede o que `lean` pularia sem mudar nada (default 0)
   RPG_ARCHIVE_RECORD=off|shadow|on  registro deterministico do arquivista (SPEC-422, default off)
-  RPG_ACTION_QUEUE=off|on         fila de uma acao no cliente (SPEC-427, default off)
+  RPG_ACTION_QUEUE=off|on         fila de uma acao no cliente (SPEC-427, default on desde a SPEC-436)
 
-Valor invalido cai no default do codigo.
+Valor invalido cai no default do codigo, exceto RPG_ACTION_QUEUE: valor presente diferente de `on` desliga.
 """
 
 from __future__ import annotations
@@ -47,5 +47,6 @@ def archive_record_marks_wanted() -> bool:
 
 
 def action_queue_on() -> bool:
-    """SPEC-427: so `on` (strip + lower) liga; qualquer outro valor fica `off`."""
-    return _choice("RPG_ACTION_QUEUE", ("off", "on"), "off") == "on"
+    """SPEC-436: ausente = `on`; presente, so `on` (strip + lower) liga (nao usa env_choice)."""
+    value = os.getenv("RPG_ACTION_QUEUE")
+    return True if value is None else value.strip().lower() == "on"
