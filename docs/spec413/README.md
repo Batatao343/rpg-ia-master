@@ -12,7 +12,7 @@ Rollback: `docs/spec413/rollback.sql` (recria as 3 com os mesmos grants). Invari
 
 ## D2 (default privileges): NÃO aplicado
 
-`alter default privileges in schema public revoke execute ... from anon, authenticated, public` não resolve: ACL de default por schema é *somada* ao default global (PUBLIC tem EXECUTE implícito em função nova) e só consegue remover o que ela mesma concedeu. Remover de verdade exige `alter default privileges revoke execute on functions from public` global para o papel dono (afeta todos os schemas, p.ex. funções usadas por policies sob `rpg_api`), sem como validar aqui. Também quebraria `supabase/tests/rls_effective_storage_test.sql` (helper `public.spec224_rows` chamado como `authenticated`/`rpg_api`). Em dúvida, não fiz. A salvaguarda contra função futura exposta é o pgTAP novo (rodado à mão: nenhum workflow roda pgTAP hoje, follow-up F-2), que falha se surgir função própria em `public`.
+`alter default privileges in schema public revoke execute ... from anon, authenticated, public` não resolve: ACL de default por schema é *somada* ao default global (PUBLIC tem EXECUTE implícito em função nova) e só consegue remover o que ela mesma concedeu. Remover de verdade exige `alter default privileges revoke execute on functions from public` global para o papel dono (afeta todos os schemas, p.ex. funções usadas por policies sob `rpg_api`), sem como validar aqui. Também quebraria `supabase/tests/rls_effective_storage_test.sql` (helper `public.spec224_rows` chamado como `authenticated`/`rpg_api`). Em dúvida, não fiz. A salvaguarda contra função futura exposta é o pgTAP novo (roda no `audit-local` do CI desde a SPEC-416, passo `dev_stack.py test-db`; o follow-up F-2 está feito), que falha se surgir função própria em `public`.
 
 ## Runbook de aplicação no staging (coordenador)
 
@@ -41,9 +41,10 @@ Rollback: `docs/spec413/rollback.sql` (recria as 3 com os mesmos grants). Invari
 ## Evidência do critério do JWT (staging, 2026-12-06)
 
 - `docs/spec413/evidence/jwt_rpc_probe.py` cria um usuário sintético pela Admin API (`generate_link` tipo
-  `signup`, o mesmo caminho do `scripts/staging/s192.py::Admin`), troca o `token_hash` por uma sessão em
-  `/auth/v1/verify` (caminho de confirmação de e-mail, sem captcha por desenho) e chama as 3 RPCs no Data API com
-  o JWT dele e sem JWT. Nenhum captcha é resolvido nem forjado; o `smoke_ab.py` continua sem logar por senha.
+  `signup`, como o `scripts/staging/s192.py::Admin`) e troca o `token_hash` por uma sessão direto em
+  `/auth/v1/verify` do GoTrue. O `s192` faz a mesma troca pelo `/auth/verify` do app; por baixo é o mesmo verify,
+  sem captcha por desenho. Depois chama as 3 RPCs no Data API com o JWT dele e sem JWT. Nenhum captcha é
+  resolvido nem forjado; o `smoke_ab.py` continua sem logar por senha (seguimento: `setup_users` usar o `s192.Admin`).
 - Resultado (`docs/spec413/evidence/jwt_rpc_2026-12-06.json`): JWT de A confirmado em `/auth/v1/user` (papel
   `authenticated`); **6 de 6 chamadas `404 PGRST202`** (`rpg_wallet_balance`, `rpg_wallet_history`,
   `rpg_current_session_active`, para A e para `anon`); usuário apagado (`200`). Sem escrita de carteira.
@@ -52,10 +53,27 @@ Rollback: `docs/spec413/rollback.sql` (recria as 3 com os mesmos grants). Invari
   `test_client_roles_have_no_rpcs_or_writes_and_wallet_isolated` (saldo do dono 311, do outro 0, pelo
   `PostgresWallet`), run `47677278780`.
 
+## Evidência da rodada 2 da revisão (2026-12-06)
+
+- **Carteira pelo app sem as RPCs (§6 item 3):** a mesma sonda entra pelo app com outro usuário sintético e lê
+  `GET /account/balance` duas vezes e `GET /account/usage`: 200, 200 e 200; saldo `available_milli` "0" e
+  `reserved_milli` "0" nas duas leituras, igual ao banco (usuário novo, sem linha em `app.wallet_accounts`, e o
+  leitor devolve "0" nesse caso). É um saldo zero: prova que a leitura do app não depende das RPCs, não prova
+  valor de saldo. Usuário apagado (`200`). Saída em `docs/spec413/evidence/jwt_rpc_2026-12-06.json`.
+- **`tests/test_account_lifecycle_local.py` em Postgres (R2-P1-1):** entrou em `INFRA_TEST_FILES`. Run
+  `47685251993` do `audit-local` no commit `06dd489b`: 84 testes, 0 falha, 0 erro; os 7 testes do arquivo
+  executados e verdes, inclusive `test_stale_jwt_denied_in_backend_direct_wallet_and_storage`, o reescrito pela R4.
+  Foi a primeira vez que o arquivo rodou num Postgres desde `ea65f0c1`. A asserção vácua `balance(c.a) == 0` saiu
+  (P3-1 da rodada 1).
+- **pgTAP "falha antes / passa depois" (R2-P2-1):** `tests/test_spec413_rollback_local.py` executa os três
+  `select ok(...)` de `supabase/tests/public_sem_funcoes_do_app_test.sql` na mesma transação: com a migração
+  aplicada os três saem `ok`; com o `rollback.sql` aplicado (as funções de volta) os três saem `not ok`.
+  Executado e verde no mesmo run (`test_rollback_sql_restores_the_three_rpcs_with_original_grants`, 0,081 s).
+
 ## Pré-checagens da revisão Sol (antes e depois de aplicar)
 
 - PC-1 (antes): funções de `public` são só as 3; nenhuma função de outro schema cita os nomes no corpo (`prosrc`); `pg_policies`/`pg_views` sem menção.
 - PC-2 (antes): logs da API do Supabase sem `POST /rest/v1/rpc/rpg_*` que não seja do `smoke_ab`.
 - PC-3: aplicar com a versão `20261111130000`; sem `cascade`.
 - PC-4 (depois): `to_regprocedure` nulo para as 3; pgTAP novo rodado contra o staging (é `begin … rollback`); smoke com 6× 404; carteira do app 200; advisor sem o lint.
-- O pgTAP NÃO roda em CI hoje (nenhum workflow roda `supabase test db`): a guarda contra função nova exposta é manual até o follow-up F-2.
+- O pgTAP roda no CI: o `audit-local` chama `dev_stack.py test-db` desde a SPEC-416 (`21ecbfc4`, 12/11), e o run `47677278780` mostra `public_sem_funcoes_do_app_test.sql .. ok`. O follow-up F-2 está feito. (Corrigido em 06/12, revisão R2-P2-2: esta linha dizia que nenhum workflow rodava pgTAP.)

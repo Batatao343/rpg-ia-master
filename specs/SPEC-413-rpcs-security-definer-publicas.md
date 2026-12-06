@@ -71,18 +71,23 @@ Aplicar no staging, rodar `smoke_ab.py` atualizado e `get_advisors` (R6). Revis�
 ## 5. Critérios de aceite
 
 - [x] R0 registrado: nenhum chamador de produto, nenhum dependente em `pg_depend`/`pg_policies`.
-- [ ] `npx supabase test db`: o pgTAP novo falha antes e passa depois; os pgTAP existentes continuam verdes.
+- [x] `npx supabase test db`: o pgTAP novo falha antes e passa depois; os pgTAP existentes continuam verdes.
+      (Passa depois e existentes verdes: o pgTAP roda no `audit-local` desde a SPEC-416; run `47677278780`,
+      `Files=5, Tests=63, Result: PASS`. Falha antes: `tests/test_spec413_rollback_local.py` roda os três
+      `select ok(...)` do arquivo com a migração aplicada (`ok`) e com o `rollback.sql` aplicado (`not ok`);
+      executado e verde no run `47685251993`.)
 - [x] Migração nova aplicada sem editar nenhuma antiga; `to_regprocedure` das 3 nulo no local e no staging. (staging 22/11; "local" = Postgres do `audit-local`)
-- [x] Testes locais reescritos verdes; `test_spec191_migrations.py` verde sem mudança. (06/12: `tests/test_wallet_local.py` entrou no gate do `audit-local` e rodou pela 1ª vez no CI, 14 de 14 executados, 0 falha, run `47677278780` no commit `0c6254f7`; `test_spec191_migrations.py` roda na suíte de todo push.)
-- [ ] `smoke_ab.py` atualizado: RPC antiga responde ≥ 400 para A e anon; A×B da carteira provado pelo backend.
-      (06/12: o script está atualizado. **RPC para A e anon, provado no staging:** `docs/spec413/evidence/jwt_rpc_probe.py`
-      pega o JWT de um usuário sintético pelo caminho de confirmação de e-mail (o mesmo do `s192.Admin`, sem captcha
-      por desenho) e as 3 RPCs respondem `404 PGRST202` para A (papel `authenticated`) e para `anon`, 6 de 6
-      (`docs/spec413/evidence/jwt_rpc_2026-12-06.json`). O login por senha do `smoke_ab.py` segue barrado pelo
-      Turnstile real e o script não contorna o captcha. **A×B pelo backend:** provado no Postgres do CI por
-      `test_client_roles_have_no_rpcs_or_writes_and_wallet_isolated` (saldo do dono 311 e do outro 0 pelo
-      `PostgresWallet`, run `47677278780`); não rodou no staging porque o `check_wallet` grava uma compra sintética
-      imutável na carteira. O critério fica aberto até o revisor dizer se a prova do CI vale para a parte A×B.)
+- [x] Testes locais reescritos verdes; `test_spec191_migrations.py` verde sem mudança. (06/12, run `47685251993` do
+      `audit-local` no commit `06dd489b`, 84 testes e 0 falha: `tests/test_wallet_local.py` 14 de 14 e
+      `tests/test_account_lifecycle_local.py` 7 de 7, os dois executados em Postgres. O segundo nunca tinha rodado
+      desde `ea65f0c1` e entrou no gate pela revisão R2-P1-1. `test_spec191_migrations.py` roda na suíte de todo push.)
+- [x] `smoke_ab.py` atualizado: RPC antiga responde ≥ 400 para A e anon; A×B da carteira provado pelo backend.
+      (06/12: a prova é sonda + CI, não uma rodada do `smoke_ab.py`, que segue sem logar por senha com o Turnstile
+      real. **RPC para A e anon, no staging:** `docs/spec413/evidence/jwt_rpc_probe.py`, 6 de 6 `404 PGRST202`
+      com JWT de papel `authenticated` e com `anon`. **A×B pelo backend:** Postgres do CI,
+      `test_client_roles_have_no_rpcs_or_writes_and_wallet_isolated` (saldo do dono 311, do outro 0). A revisão
+      R2 aceitou a prova do CI para a parte A×B: a spec não toca tabela, policy nem grant da carteira, e o
+      `check_wallet` no staging deixaria uma compra sintética imutável.)
 - [x] `get_advisors(security)` no staging sem `authenticated_security_definer_function_executable` (evidência em `docs/spec413/README.md`).
 - [x] `docs/spec413/rollback.sql` testado no local. (06/12, "local" = Postgres do `audit-local`: `tests/test_spec413_rollback_local.py` aplica o arquivo numa transação, confere as 3 funções, `EXECUTE` só para `authenticated`, `SECURITY DEFINER` e `search_path`, e desfaz; executado e verde no run `47677278780`.)
 - [ ] `uv run pytest` verde (suíte completa, 1× no pouso); revisão `spec-reviewer` APPROVED.
@@ -90,6 +95,8 @@ Aplicar no staging, rodar `smoke_ab.py` atualizado e `get_advisors` (R6). Revis�
 ## 6. Smoke test com LLM real
 
 Sem LLM. Smoke de infra no staging (coordenador): (1) aplicar a migração; (2) `scripts/staging/smoke_ab.py` atualizado: `rpc/rpg_wallet_balance` com JWT de A e com anon não devolve 200; (3) fluxo real de carteira pelo app (login, `GET /account/…` de saldo/uso) segue 200 com o mesmo saldo (prova que o backend não dependia das RPCs); (4) `get_advisors` security: lint ausente. Sem estes 4, a spec não vira `done`.
+
+**Registro (06/12):** (1) migração aplicada no staging em 22/11; (2) RPCs com JWT de A e com `anon`: 6 de 6 `404 PGRST202` pela sonda `docs/spec413/evidence/jwt_rpc_probe.py` (o `smoke_ab.py` não loga por senha com o Turnstile real); (3) carteira pelo app: `GET /account/balance` 200 duas vezes com o mesmo saldo e `GET /account/usage` 200, com usuário sintético novo (saldo zero, igual ao banco); (4) advisor sem o lint (22/11). Evidência em `docs/spec413/README.md`.
 
 ## 7. Riscos & compatibilidade
 
