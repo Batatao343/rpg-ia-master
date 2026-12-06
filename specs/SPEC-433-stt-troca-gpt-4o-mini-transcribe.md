@@ -1,6 +1,6 @@
 # SPEC-433 — stt-troca-gpt-4o-mini-transcribe
 
-> **Status:** `approved` (05/12, dono: seguir as recomendações do autor; D1 = opção A, confirmada pelas fontes de 05/12 em `docs/spec433/fontes.md`. Só a Etapa 0 roda agora; a Etapa 1 espera a chave, o gasto de até US$ 1,00 e o corpus de voz gravado pelo dono)
+> **Status:** `in-progress` (Etapa 0 pousada em 05/12 com revisão Opus `APPROVED_WITH_FOLLOWUPS` em 3 rodadas; aprovada em 05/12, dono: seguir as recomendações do autor; D1 = opção A, confirmada pelas fontes de 05/12 em `docs/spec433/fontes.md`. Só a Etapa 0 roda agora; a Etapa 1 espera a chave, o gasto de até US$ 1,00 e o corpus de voz gravado pelo dono)
 > **Criada:** 2026-12-04 · **Atualizada:** 2026-12-05
 > **Depende de:** SPEC-186, SPEC-196, SPEC-197 e SPEC-409 (`done`). SPEC-431 (`approved` na branch `spec-431`, `bcfa52a6`): o card de STT de 04/12 dela é a base, e esta spec não gera card fora do ciclo mensal.
 > **Desbloqueia:** STT com fallback pago depois de 26/02/2027, quando `gpt-4o-mini-transcribe` desliga. Também a renovação de março, que não pode mais listar esse modelo (R5).
@@ -54,7 +54,7 @@ O efeito na margem é pequeno. O débito do jogador é o custo exato convertido 
 
 **Adapter**
 
-- **R8** — A requisição ao `gpt-transcribe` usa os campos de hoje (`model`, `language=pt`, `temperature=0`, `response_format=json`, `speech_to_text.py:71-76`). Se `fontes.md` disser que um deles não é aceito, o executor para e corrige a spec, sem chutar. O saneamento do `usage` continua igual (`:99-109`). Nada de transcript nem de corpo do provider vai para log.
+- **R8** — A requisição ao `gpt-transcribe` usa `model`, `temperature=0`, `response_format=json` e, **no lugar de `language=pt`, `languages` (lista ISO-639-1) com `pt`; os dois juntos não vão** (`fontes.md` §2; implementado em `_form_fields`). A página não diz como a lista vai em multipart: o adapter usa `languages[]` (estilo de array do SDK) e a Etapa 1 confirma; se vier 4xx por esse campo, corrige-se a chave. Groq e `gpt-4o-mini-transcribe` seguem com `language=pt`. O saneamento do `usage` continua igual (`:99-109`). Nada de transcript nem de corpo do provider vai para log.
 
 **Medição (Etapa 1, chamada real)**
 
@@ -121,7 +121,9 @@ Nada muda em runtime enquanto o card instalado não tiver entrada `per_minute`. 
    - `tests/test_pricing_card_files.py`: `test_retired_stt_rule_flags_a_late_card` (regra pura, como em `:164-169`) e `test_no_speech_card_lists_the_retired_model_after_shutdown` (R5). `test_per_minute_max_cost_matches_sixty_seconds` vale para qualquer entrada `per_minute` presente; hoje não há nenhuma, então o teste roda com um card sintético e também sobre os arquivos.
    - `tests/test_speech_to_text.py` (junto do gate de flags de `tests/test_flag_registry.py`): `test_default_openai_stt_model_e_coerente_e_precificado` (R6).
    - `tests/test_stt_model_measure.py`: provider fake **que falha se for chamado** nos testes de CLI (`docs/guias/CASOS_QUE_O_REVISOR_PEDE.md` § api; molde `tests/test_image_model_measure.py:149`). Casos: sem `--confirm-spend`, nenhuma chamada; `--max-usd > 1` recusado; para antes de passar do teto; para com `cost_basis != rate_card` num modelo OpenAI; o JSON não tem transcript nem áudio; `wer("a b c", "a x c") == 1/3`.
-2. **Implementação:** R1–R6, R8 (sem mudança, se as fontes confirmarem) e R9–R10.
+2. **Implementação:** R1–R6, R8 e R9–R10.
+
+> **Executada em 05/12/2026 (registro em `docs/spec433/README.md`).** Desvios: (1) R4 vale para todo candidato, Groq incluso; o teste antigo `test_configurable_models_and_local_circuit` passou a esperar `[]` para um Groq `future-id` sem card (antes o `begin` falhava com `PricingUnavailable`; agora vira 503 `speech_unavailable`). (2) `unpriced` entrou em `_PROVIDER_OUTCOMES` de `observability/telemetry.py`, senão o log sairia como `transport_error`. (3) `_form_fields` e `_billable_duration` são helpers novos em `speech_to_text.py`, o segundo para manter `transcribe_audio` abaixo do baseline (111 -> 109). (4) R0 (b), (c), (d) "não medido": sem acesso ao staging.
 3. **Verificação:** `bash scripts/dev/pt.sh tests/test_speech_to_text.py tests/test_speech_api.py tests/test_pricing_card_files.py tests/test_provider_logging.py tests/test_stt_model_measure.py tests/test_shard_pricing.py tests/test_bug_finops_wallet_jobs.py tests/test_flag_registry.py tests/test_size_budget.py` (`-n 2`). `ruff check`.
 
 ### Etapa 1 — Card de janeiro e medição real (meta: até 20/01/2027)
@@ -167,6 +169,10 @@ Nada muda em runtime enquanto o card instalado não tiver entrada `per_minute`. 
 
 ## Não rodou e por quê
 
+- **Pouso da Etapa 0 (05/12):** suíte completa 1× na branch (`FULL_N=2`): 12449 passed, 331 skipped, 1 xfailed, 0 falha.
+  O `test_speech_finance_local.py` (`infra_local`) não rodou: exige Postgres local. Nenhuma chamada real a provider
+  foi feita; a codificação `languages[]` e a variante de `usage` do `gpt-transcribe` só se confirmam na Etapa 1.
+
 - Ainda nada: a spec está em `draft`. Previsto: a Etapa 1 e o §6 dependem da chave e do gasto do dono, do corpus gravado e da escrita no staging. Os testes `*_local.py` (`tests/test_speech_finance_local.py`) precisam de Postgres, que não existe nesta máquina (D-36); o executor diz no hand-back se o CI os cobre.
 - O autor desta spec não rodou pytest nem consultou o staging (só leitura de código, RAM baixa). Os números de custo vêm só de `docs/spec431/fontes.md` (`bcfa52a6`); tudo o que depende da página de `gpt-transcribe` está em `Requer: web`.
 
@@ -178,6 +184,7 @@ Nada muda em runtime enquanto o card instalado não tiver entrada `per_minute`. 
 - **Deriva sem snapshot datada:** se a página não listar snapshot de `gpt-transcribe`, o id pode mudar de comportamento. Com snapshot, pina-se (D9).
 - **Modelo desligado ainda configurado:** depois de 26/02, o provider responde 4xx, que vira zero definitivo (`speech_pricing.py:52-55`), e o circuito abre (`speech_to_text.py:127-143`). Sem dano financeiro. O R6 deixa o problema visível no CI.
 - **Saves:** não mudam. O ledger de uso é append-only; eventos antigos mantêm o modelo antigo.
+- **Follow-up (P3-6, sem código agora):** `scripts/speech/measure_stt_model.py` importa helpers privados de `scripts/art/measure_image_model.py` (`_locked`, `_archive_existing`, `_archive_orphans`, `_atomic_write_json`, `_utc_stamp`, `LockError`, `ArchiveError`). Devem ir para um módulo público comum (ex.: `scripts/paid_round.py`), em spec própria ou na próxima que tocar os dois scripts.
 - **MockLLM/FallbackLLM:** não se aplicam. Os testes usam provider fake e `httpx.MockTransport`.
 
 ## 8. Decisões do dono

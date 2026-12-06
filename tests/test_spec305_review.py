@@ -129,18 +129,3 @@ def test_world_quest_completion_feeds_faction_deed_only_with_faction():
     assert info and info["faction_id"] == "legiao_ferro" and info["origin_npc"] == ""
     state["quests"] = [{**q, "origin_faction_id": ""}]
     assert reputation.deed_info(state, ev) is None  # sem fação: so XP e ouro
-
-
-def test_shadow_logs_heard_offers_without_writing(monkeypatch):
-    monkeypatch.setenv("RPG_WORLD_QUESTS", "shadow")
-    monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "on")
-    seen: list = []
-    monkeypatch.setattr(wq, "_log", lambda action, **kw: seen.append(action))
-    state = base_state()
-    add_crisis(state)
-    state["event_log"] = [
-        {"event_id": "ev-1", "type": "location_state_changed", "payload": {"crisis_id": "crise-1"}}
-    ]
-    state["location_heard"] = {"brekmar": ["ev-1"]}
-    quests, created = wq.offer_from_heard(state, 17)
-    assert created == [] and quests == [] and "shadow_offer" in seen

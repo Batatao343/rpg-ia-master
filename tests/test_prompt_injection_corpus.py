@@ -212,7 +212,6 @@ def npc_run(monkeypatch):
         "build_context_pack",
         lambda *a, **k: SimpleNamespace(lore_block="", memory_block="", world_state_block=""),
     )
-    monkeypatch.setattr(npc_mod, "add_npc_memory", lambda *a, **k: True)
 
     def run(state, payload):
         llm = ObedientLLM(payload)

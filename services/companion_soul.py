@@ -15,7 +15,7 @@ import uuid
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from services import companion_tags as ctags
 
@@ -70,11 +70,6 @@ class FateNotTelegraphed(Exception):
 # --------------------------------------------------------------------------- #
 # Utilidades
 # --------------------------------------------------------------------------- #
-def mode() -> Literal["off", "shadow", "on"]:
-    raw = str(os.environ.get("RPG_COMPANION_SOUL", "on") or "on").strip().lower()
-    return raw if raw in ("off", "shadow", "on") else "on"  # type: ignore[return-value]
-
-
 def romance_enabled() -> bool:
     return str(os.environ.get("RPG_COMPANION_ROMANCE", "on") or "on").strip().lower() != "off"
 
@@ -574,27 +569,12 @@ def _acks(state: dict) -> set[str]:
     return {str(a) for a in (state.get("companion_voice_ack") or [])}
 
 
-def _unseal_recalled(state: dict) -> dict:
-    """Alma `off`: ninguém aplica o destino selado (SPEC-325), mas o selo de quem foi rechamado
-    não pode ficar preso (ele sairia para sempre dos candidatos de abandono/sacrifício)."""
-    party = [dict(c) for c in (state.get("party") or []) if isinstance(c, dict)]
-    freed = [c for c in party if c.get("pending_fate") and c.get("active")]
-    if not freed:
-        return {}
-    for c in freed:
-        c.pop("pending_fate", None)
-    return {"party": party}
-
-
 def apply_turn(state: dict) -> dict:
-    """Writer único (R19). Devolve updates parciais; ``off`` = no-op."""
+    """Writer único (R19). Devolve updates parciais."""
     from observability.telemetry import log_event
     from party import active_allies
     from services import chronicle as chron
 
-    current_mode = mode()
-    if current_mode == "off":
-        return _unseal_recalled(state)
     party = [dict(c) for c in (state.get("party") or []) if isinstance(c, dict)]
     souls: dict[str, dict] = {
         k: deepcopy(v)
@@ -604,7 +584,6 @@ def apply_turn(state: dict) -> dict:
     if not party and not souls:
         return {}
     turn, day = _turn(state), _day(state)
-    live = current_mode == "on"
     ack = _acks(state)
     npcs = dict(state.get("npcs") or {})
     quests = [dict(q) for q in (state.get("quests") or []) if isinstance(q, dict)]
@@ -723,11 +702,11 @@ def apply_turn(state: dict) -> dict:
         soul.clear()
         soul.update(soul2)
         name = str(comp.get("name") or cid)
-        if before_warn is None and soul.get("warned_turn") is not None and live:
+        if before_warn is None and soul.get("warned_turn") is not None:
             feedback.append(f"{name} está perdendo a paciência com você.")
 
     # 5. romance (Python decide) --------------------------------------------- #
-    if live and romance_enabled():
+    if romance_enabled():
         for cid in sorted(present_ids & in_party_ids):
             soul = souls.get(cid)
             if soul is None or soul.get("departed"):
@@ -750,76 +729,75 @@ def apply_turn(state: dict) -> dict:
 
     # 6. missão pessoal (R20-R22) -------------------------------------------- #
     here = _here(state)
-    if live:
-        for cid in sorted(present_ids & in_party_ids):
-            soul = souls.get(cid)
-            if soul is None or soul.get("departed"):
+    for cid in sorted(present_ids & in_party_ids):
+        soul = souls.get(cid)
+        if soul is None or soul.get("departed"):
+            continue
+        comp = next(c for c in party if comp_id(c) == cid)
+        has_quest = any(q.get("personal_of") == cid for q in quests)
+        if (
+            rest
+            and not has_quest
+            and f"topic:{cid}:quest" in ack
+            and reveal_ready({**soul, "rests_together": _int(soul.get("rests_together"))})
+        ):
+            quests.append(build_personal_quest(state, comp, turn=turn))
+            soul["personal_quest"] = "revealed"
+            changed_quests = True
+            log_event("companion", "personal_quest_revealed", level="info")
+        for q in quests:
+            if q.get("personal_of") != cid or q.get("status") != "active":
                 continue
-            comp = next(c for c in party if comp_id(c) == cid)
-            has_quest = any(q.get("personal_of") == cid for q in quests)
             if (
-                rest
-                and not has_quest
-                and f"topic:{cid}:quest" in ack
-                and reveal_ready({**soul, "rests_together": _int(soul.get("rests_together"))})
+                soul.get("personal_quest") == "revealed"
+                and turn > _int(q.get("created_turn"))  # chegar DEPOIS de saber da missão
+                and q.get("location_id")
+                and q.get("location_id") == here
             ):
-                quests.append(build_personal_quest(state, comp, turn=turn))
-                soul["personal_quest"] = "revealed"
+                q["completion_ready"] = True
+                q["progress_log"] = [
+                    *(q.get("progress_log") or []),
+                    {"kind": "completion_ready", "turn": turn, "detail": here},
+                ]
+                soul["personal_quest"] = "ready"
+                soul["quest_ready_turn"] = turn
+                _push_reaction(soul, "resolucao", turn)
                 changed_quests = True
-                log_event("companion", "personal_quest_revealed", level="info")
-            for q in quests:
-                if q.get("personal_of") != cid or q.get("status") != "active":
-                    continue
-                if (
-                    soul.get("personal_quest") == "revealed"
-                    and turn > _int(q.get("created_turn"))  # chegar DEPOIS de saber da missão
-                    and q.get("location_id")
-                    and q.get("location_id") == here
-                ):
-                    q["completion_ready"] = True
-                    q["progress_log"] = [
-                        *(q.get("progress_log") or []),
-                        {"kind": "completion_ready", "turn": turn, "detail": here},
-                    ]
-                    soul["personal_quest"] = "ready"
-                    soul["quest_ready_turn"] = turn
-                    _push_reaction(soul, "resolucao", turn)
-                    changed_quests = True
-                elif soul.get("personal_quest") == "ready" and turn > _int(
-                    soul.get("quest_ready_turn")
-                ):
-                    narrated = f"topic:{cid}:resolve" in ack
-                    stale = turn - _int(soul.get("quest_ready_turn")) >= REACTION_TTL
-                    if narrated or stale:
-                        from services import quest_log
+            elif soul.get("personal_quest") == "ready" and turn > _int(
+                soul.get("quest_ready_turn")
+            ):
+                narrated = f"topic:{cid}:resolve" in ack
+                stale = turn - _int(soul.get("quest_ready_turn")) >= REACTION_TTL
+                if narrated or stale:
+                    from services import quest_log
 
-                        quests = quest_log.complete_quest(quests, q["id"], turn=turn)
-                        soul["personal_quest"] = "completed"
-                        soul["approval"] = _clamp(
-                            _int(soul.get("approval")) + PERSONAL_DONE_BONUS, 0, 100
+                    quests = quest_log.complete_quest(quests, q["id"], turn=turn)
+                    soul["personal_quest"] = "completed"
+                    soul["approval"] = _clamp(
+                        _int(soul.get("approval")) + PERSONAL_DONE_BONUS, 0, 100
+                    )
+                    if soul["approval"] >= LOYAL_AT:
+                        soul["loyal"] = True
+                    events.append(
+                        _event(
+                            "quest_completed",
+                            turn,
+                            q["id"],
+                            {
+                                "quest_id": q["id"],
+                                "quest_title": q.get("title", ""),
+                                "personal_of": cid,
+                            },
+                            source="system",
                         )
-                        if soul["approval"] >= LOYAL_AT:
-                            soul["loyal"] = True
-                        events.append(
-                            _event(
-                                "quest_completed",
-                                turn,
-                                q["id"],
-                                {
-                                    "quest_id": q["id"],
-                                    "quest_title": q.get("title", ""),
-                                    "personal_of": cid,
-                                },
-                                source="system",
-                            )
-                        )
-                        changed_quests = True
-                        log_event("companion", "personal_quest_completed", level="info")
-                        break
+                    )
+                    changed_quests = True
+                    log_event("companion", "personal_quest_completed", level="info")
+                    break
 
     # 7. execução da partida (R15/R16) --------------------------------------- #
     combat_active = (state.get("combat") or {}).get("phase") in ("entering", "active", "resolving")
-    if live and not combat_active:
+    if not combat_active:
         for cid in sorted(in_party_ids):
             soul = souls.get(cid)
             if soul is None or soul.get("departed") or not soul.get("departure_pending"):
@@ -914,7 +892,7 @@ def apply_turn(state: dict) -> dict:
             changed_party = True
             log_event("companion", "abandon_rescued", level="info")
             continue
-        if not live or combat_active or day - pday < TELEGRAPH_MIN_DAYS:
+        if combat_active or day - pday < TELEGRAPH_MIN_DAYS:
             continue
         fate = str(pf.get("fate") or "")
         if not fate:  # fuga/esconderijo/reencontro: volta a esperar sem dano
@@ -977,7 +955,7 @@ def apply_turn(state: dict) -> dict:
         updates["chronicle"] = chronicle
     if gold_taken:
         updates["player"] = player
-    updates["companion_feedback"] = feedback if live else []
+    updates["companion_feedback"] = feedback
     return updates
 
 

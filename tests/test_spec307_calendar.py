@@ -16,7 +16,6 @@ _SRC = pathlib.Path(wc.__file__)
 @pytest.fixture(autouse=True)
 def _mode_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
 
 
 def test_year_is_7_months_of_20_days_week_of_5():

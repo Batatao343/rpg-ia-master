@@ -14,7 +14,6 @@ from services import world_calendar as wc
 @pytest.fixture(autouse=True)
 def _mode_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
 
 
 def _freq(location_id: str, season: str | None, n: int = 2000) -> dict[str, int]:
@@ -53,7 +52,7 @@ def test_default_profile_for_regions_without_table():
 def test_weather_neutral_when_season_none_or_mode_off(monkeypatch):
     base = _freq("skallgard", None, 500)
     assert _freq("skallgard", None, 500) == base
-    monkeypatch.setenv("RPG_CALENDAR", "off")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "off")  # SPEC-384: o calendario segue o motor
     assert _freq("skallgard", "inverno", 500) == base
 
 

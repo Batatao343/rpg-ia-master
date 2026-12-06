@@ -81,18 +81,6 @@ def test_existing_plan_skips_campaign_manager_in_front_of_router(tmp_path, monke
     assert nodes.index("dm_router") < nodes.index("enrich") < nodes.index("archivist")
 
 
-def test_flag_off_keeps_legacy_topology(tmp_path, monkeypatch):
-    monkeypatch.setattr(persistence, "SAVES_DIR", str(tmp_path))
-    monkeypatch.setenv("RPG_REPLAN_AFTER", "off")
-    from main import app
-    from playtest.runner import _build_initial_state
-
-    random.seed(2)
-    st = _build_initial_state("explorador", 2)
-    nodes = _stream_nodes(app, st)
-    assert nodes.index("campaign_manager") < nodes.index("dm_router")
-
-
 def test_interval_replan_runs_in_enrich(monkeypatch):
     calls = []
 
@@ -158,12 +146,6 @@ def test_no_replan_during_combat_or_when_not_due(monkeypatch):
     assert enrich.enrich_node(_state(campaign_plan=_plan(last_planned_turn=18))) == {}
     due = _state(campaign_plan=_plan(last_planned_turn=1), combat={"active": True})
     assert enrich.enrich_node(due) == {}
-
-
-def test_flag_off_disables_enrich_replan(monkeypatch):
-    monkeypatch.setenv("RPG_REPLAN_AFTER", "off")
-    monkeypatch.setattr(cm, "_build_plan", lambda *a, **k: pytest.fail("não devia replanejar"))
-    assert enrich.enrich_node(_state(campaign_plan=_plan(last_planned_turn=1))) == {}
 
 
 def test_english_beat_retry_is_fast_tier(monkeypatch):

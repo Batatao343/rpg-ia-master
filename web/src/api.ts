@@ -94,7 +94,7 @@ export const deleteAccount = () => req<{ status: "deleted" | "deleting" }>("/acc
 });
 
 /** `/data/options` + o campo aditivo da SPEC-423: ausente = stream do prólogo desligado. */
-export type ServerOptions = CreateOptions & { prologue_stream?: "shadow" | "on" };
+export type ServerOptions = CreateOptions & { prologue_stream?: "shadow" | "on"; opening_stream?: "shadow" | "on" };
 export const getOptions = () => req<ServerOptions>("/data/options");
 
 export const getCombatSimulatorOptions = () =>
@@ -122,10 +122,11 @@ export const getMap = (gameId?: string) =>
 export const getGameMap = (gameId: string) =>
   req<MapView>("/game/map?game_id=" + encodeURIComponent(gameId));
 
-export const newGame = (payload: CreatePayload) =>
+/** SPEC-423 R16: o `action_id` nasce UMA vez por clique (no chamador) e vale para stream, POST e retry. */
+export const newGame = (payload: CreatePayload, actionId: string) =>
   req<GameResponse>("/game/new", {
     method: "POST",
-    body: JSON.stringify({ ...payload, action_id: crypto.randomUUID() }),
+    body: JSON.stringify({ ...payload, action_id: actionId }),
   });
 
 export const sendAction = (input_text: string, game_id: string | null, options: ActionOptions = {}) =>
@@ -199,6 +200,27 @@ function sseError(payload: SsePayload): HttpError {
   return fail(new HttpError(Number(payload.code || 500), errorCode, messageFor(errorCode, payload.detail), undefined, rid));
 }
 
+/** Despacho dos eventos SSE do turno (`phase`, `route`, `narrative`, `visual`, `state`, `error`);
+ *  a abertura (`/game/new/stream`) usa o MESMO vocabulário e o mesmo despacho. */
+function turnEventHandler(handlers: StreamHandlers, onState: (state: GameResponse) => void) {
+  return (name: string, data: string) => {
+    const payload = JSON.parse(data);
+    handlers.onEvent?.(name, payload);
+    if (name === "error") throw sseError(payload);
+    if (name === "phase") handlers.onPhase?.(payload.node);
+    else if (name === "route") handlers.onRoute?.(payload.route);
+    else if (name === "narrative") {
+      // SPEC-316: `replace` = texto final difere do antecipado; nunca é anexado como chunk.
+      // SPEC-319: `reset` = o servidor trocou de provider no meio do stream; descarta o parcial.
+      if (payload.reset) handlers.onReset?.();
+      else if (payload.replace) handlers.onReplace?.(payload.chunk);
+      else handlers.onChunk?.(payload.chunk, payload.done, payload.live === true);
+    }
+    else if (name === "visual") handlers.onVisual?.(payload as VisualResponse);
+    else if (name === "state") onState(payload as GameResponse);
+  };
+}
+
 export async function sendActionStream(
   input_text: string,
   game_id: string | null,
@@ -213,23 +235,7 @@ export async function sendActionStream(
   if (!res.ok || !res.body) throw new Error("stream indisponível: " + res.status);
 
   let finalState: GameResponse | null = null;
-
-  const handleEvent = (name: string, data: string) => {
-    const payload = JSON.parse(data);
-    handlers.onEvent?.(name, payload);
-    if (name === "error") throw sseError(payload);
-    if (name === "phase") handlers.onPhase?.(payload.node);
-    else if (name === "route") handlers.onRoute?.(payload.route);
-    else if (name === "narrative") {
-      // SPEC-316: `replace` = texto final difere do antecipado; nunca é anexado como chunk.
-      // SPEC-319: `reset` = o servidor trocou de provider no meio do stream; descarta o parcial.
-      if (payload.reset) handlers.onReset?.();
-      else if (payload.replace) handlers.onReplace?.(payload.chunk);
-      else handlers.onChunk?.(payload.chunk, payload.done, payload.live === true);
-    }
-    else if (name === "visual") handlers.onVisual?.(payload as VisualResponse);
-    else if (name === "state") finalState = payload as GameResponse;
-  };
+  const handleEvent = turnEventHandler(handlers, (state) => { finalState = state; });
 
   await readSse(res, handleEvent, { route: "/game/action/stream", onAck: handlers.onAck });
   if (!finalState) {
@@ -244,7 +250,8 @@ export async function sendActionStream(
  *  antes do 1º byte): o chamador cai no POST. `accepted=true` = já houve `accepted`; NUNCA refazer
  *  (seria um 2º SMART cobrado). */
 export class StreamFailure extends Error {
-  constructor(public cause: unknown, public accepted: boolean) {
+  /** `reported` = o servidor MANDOU um evento `error` (falha definitiva, não queda de conexão). */
+  constructor(public cause: unknown, public accepted: boolean, public reported = false) {
     super(cause instanceof Error ? cause.message : "stream do prólogo falhou");
     this.name = "StreamFailure";
   }
@@ -313,6 +320,103 @@ export async function requestPrologue(
     handlers.onFallback?.();
   }
   return postPrologue(payload);
+}
+
+/** SPEC-423 R16/R17: `/data/options` anuncia a abertura ao vivo; ausente = `off` (o cliente nem tenta). */
+export const openingStreamEnabled = (mode?: string | null) => mode === "on" || mode === "shadow";
+
+/** O 404 `stream_disabled` vale pela sessão (rede; o normal é `/data/options` já ter dito `off`). */
+let openingStreamOff = false;
+
+/** Abertura ao vivo: mesmo corpo do `/game/new` e o MESMO `action_id`. Sem `accepted` a rota nem
+ *  começou (404/5xx/rede): quem chama cai no POST. Com `accepted` e sem `error` do servidor, foi queda. */
+export async function newGameStream(
+  payload: CreatePayload,
+  actionId: string,
+  handlers: StreamHandlers & { onAccepted?: () => void } = {},
+): Promise<GameResponse> {
+  if (openingStreamOff) throw new StreamFailure(new Error("stream desligado"), false);
+  let accepted = false, reported = false;
+  let finalState: GameResponse | null = null;
+  try {
+    const res = await http("/game/new/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, action_id: actionId }),
+    });
+    const dispatch = turnEventHandler(handlers, (state) => { finalState = state; });
+    await readSse(res, (name, data) => {
+      if (name === "accepted") { accepted = true; handlers.onAccepted?.(); }
+      if (name === "error") reported = true;
+      dispatch(name, data);
+    }, { route: "/game/new/stream", onAck: handlers.onAck });
+    if (!finalState) throw new Error("stream terminou sem estado final");
+    return finalState;
+  } catch (error) {
+    if (!accepted && error instanceof HttpError && error.status === 404) openingStreamOff = true;
+    throw new StreamFailure(error, accepted, reported);
+  }
+}
+
+/** Esperas do POST de fallback quando o servidor ainda executa a criação (409): ~60 s no total. */
+export const NEW_GAME_REPLAY_WAITS_MS = [2000, 4000, 8000, 16000, 30000];
+/** 429 `rate_limited` (6 chamadas `llm_aux` por dono por minuto, cada requisição gasta 1): espera o que o
+ *  servidor mandou (teto 65 s) ou a janela inteira (60 s), no máximo 2 vezes, sem martelar. */
+export const NEW_GAME_RATE_WAIT_DEFAULT_MS = 60000;
+export const NEW_GAME_RATE_WAIT_CAP_MS = 65000;
+const NEW_GAME_RATE_WAITS_MAX = 2;
+
+/** POST com o mesmo `action_id` depois do stream: 409 `operation_in_progress` = o worker ainda
+ *  roda; 429 = limite por minuto (o stream e cada tentativa gastam slot). Em ambos espera e repete
+ *  (1 tentativa por espera) até o recibo (replay) ou o teto (SPEC-423 R16). `firstWaitMs`: queda
+ *  depois de `accepted` = o worker quase nunca terminou em t0, então o 1º POST espera. */
+export async function postNewGameReplay(
+  payload: CreatePayload,
+  actionId: string,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  firstWaitMs = 0,
+): Promise<GameResponse> {
+  if (firstWaitMs > 0) await sleep(firstWaitMs);
+  let busyWaits = 0, rateWaits = 0;
+  for (;;) {
+    try {
+      return await newGame(payload, actionId);
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      let wait: number | undefined;
+      if (error.status === 409 && error.code === "operation_in_progress") wait = NEW_GAME_REPLAY_WAITS_MS[busyWaits++];
+      else if (error.status === 429 && error.code === "rate_limited" && rateWaits++ < NEW_GAME_RATE_WAITS_MAX) {
+        const asked = error.retryAfterSeconds ? error.retryAfterSeconds * 1000 : NEW_GAME_RATE_WAIT_DEFAULT_MS;
+        wait = Math.min(asked, NEW_GAME_RATE_WAIT_CAP_MS);
+      }
+      if (wait === undefined) throw error;
+      await sleep(wait);
+    }
+  }
+}
+
+/** Criação do jogo. Com o stream desligado é o POST de hoje (1 chamada, sem espera nova). Ligado:
+ *  stream; sem `accepted` (404/5xx/409/rede) ou queda depois dele cai no POST com o MESMO `action_id`
+ *  (idempotente: 1 partida). Evento `error` do servidor e 4xx definitivos sobem como estão. */
+export async function requestNewGame(
+  payload: CreatePayload,
+  actionId: string,
+  mode: string | null | undefined,
+  handlers: StreamHandlers & { onAccepted?: () => void; onFallback?: () => void } = {},
+): Promise<GameResponse> {
+  if (!openingStreamEnabled(mode)) return newGame(payload, actionId);
+  let afterAccepted = false;
+  try {
+    return await newGameStream(payload, actionId, handlers);
+  } catch (e) {
+    if (!(e instanceof StreamFailure)) throw e;
+    const status = e.cause instanceof HttpError ? e.cause.status : 0;
+    const dropped = e.accepted ? !e.reported : status === 0 || status === 404 || status === 409 || status >= 500;
+    if (!dropped) throw e.cause;
+    afterAccepted = e.accepted;
+  }
+  handlers.onFallback?.();
+  return postNewGameReplay(payload, actionId, undefined, afterAccepted ? 2000 : 0);
 }
 
 export const getState = (game_id: string) =>

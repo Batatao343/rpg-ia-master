@@ -13,7 +13,7 @@ import pytest
 
 from services import economy
 
-_ENG = {"RPG_WORLD_ENGINE": "on", "RPG_CALENDAR": "on"}
+_ENG = {"RPG_WORLD_ENGINE": "on"}
 
 
 @pytest.fixture(autouse=True)

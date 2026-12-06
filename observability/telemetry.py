@@ -150,6 +150,7 @@ _PROVIDER_OUTCOMES = {
     "refused",
     "circuit_open",
     "kill_switch",
+    "unpriced",  # SPEC-433 R4: candidate without a rate-card entry
 }
 _COST_BASES = {"exact", "estimated", "unknown"}
 

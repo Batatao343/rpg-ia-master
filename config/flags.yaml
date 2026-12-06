@@ -128,12 +128,6 @@ RPG_BROWSER_EXECUTABLE:
   default: null
   spec: SPEC-201
   note: "só teste/CI/desenvolvimento (browser executable)"
-RPG_CALENDAR:
-  kind: release
-  default: "on"
-  spec: SPEC-303
-  expires: 2027-01-25
-  note: "calendário de mundo vivo"
 RPG_CARD_DECK:
   kind: release
   default: "off"
@@ -214,12 +208,6 @@ RPG_COMPANION_ROMANCE:
   default: "on"
   spec: SPEC-300
   note: "desligamento de conteúdo/classificação etária (romance de companheiro); SPEC-384 D1"
-RPG_COMPANION_SOUL:
-  kind: release
-  default: "on"
-  spec: SPEC-300
-  expires: 2027-01-25
-  note: "alma de companheiro"
 RPG_CONTEXT_GLOBAL_CONCURRENCY:
   kind: ops
   default: null
@@ -649,12 +637,6 @@ RPG_LOG_PROPAGATE:
   default: "0"
   spec: SPEC-239
   note: "ajuste operacional (log propagate)"
-RPG_LORE_QUESTS:
-  kind: release
-  default: "on"
-  spec: SPEC-313
-  expires: 2027-01-25
-  note: "quests de lore"
 RPG_MEDIATED_STREAM:
   kind: release
   default: "off"
@@ -698,12 +680,6 @@ RPG_NPC_SELF:
   default: "on"
   spec: SPEC-310
   note: "desligamento de emergência do NPC com vida própria; SPEC-384 D1"
-RPG_NPC_TWO_PHASE:
-  kind: release
-  default: "on"
-  spec: SPEC-318
-  expires: 2027-01-25
-  note: "ficha de NPC em duas fases"
 RPG_NPC_WORLD:
   kind: release
   default: "off"
@@ -827,6 +803,12 @@ RPG_PROMPT_STATIC_FIRST:
   spec: SPEC-317
   expires: 2027-01-25
   note: "prompt com parte estática primeiro"
+RPG_OPENING_STREAM:
+  kind: release
+  default: "off"
+  spec: SPEC-423
+  expires: 2027-02-22
+  note: "abertura ao vivo em /game/new/stream (off|shadow|on); só no perfil com banco; off = 404 sem claim, cota ou LLM; a leitura ignora caixa e espaços nas pontas; qualquer outro valor é off"
 RPG_PROLOGUE_STREAM:
   kind: release
   default: "off"
@@ -858,12 +840,6 @@ RPG_RATE_LIMIT_STORE:
   default: null
   spec: SPEC-105
   note: "configuração de ambiente (nunca o valor) (rate limit store)"
-RPG_REPLAN_AFTER:
-  kind: release
-  default: "on"
-  spec: SPEC-318
-  expires: 2027-01-25
-  note: "gate de replanejamento da campanha"
 RPG_REQUEST_RLS:
   kind: config
   default: null
@@ -897,12 +873,6 @@ RPG_ROUTES:
   default: null
   spec: SPEC-032
   note: "configuração de ambiente (nunca o valor) (routes)"
-RPG_RUMORS:
-  kind: release
-  default: "on"
-  spec: SPEC-312
-  expires: 2027-01-25
-  note: "rumores"
 RPG_RUMORS_ADOPTED:
   kind: release
   default: "shadow"
@@ -1197,12 +1167,6 @@ RPG_WORLD_ENGINE:
   spec: SPEC-301
   expires: 2027-01-25
   note: "motor de mundo vivo"
-RPG_WORLD_QUESTS:
-  kind: release
-  default: "on"
-  spec: SPEC-305
-  expires: 2027-01-25
-  note: "quests de mundo"
 RPG_WT_PUSH:
   kind: dev
   default: null

@@ -16,7 +16,6 @@ from tests.spec303_helpers import cal_for, cal_state, step, v1_cal, zero_cal
 @pytest.fixture(autouse=True)
 def _mode_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
 
@@ -26,7 +25,7 @@ def _world(day: int = 5, period: str = "Manhã", **extra) -> dict:
 
 @pytest.mark.parametrize("env", ["off", "shadow"])
 def test_clock_label_legacy_byte_identical_off_shadow_none(monkeypatch, env):
-    monkeypatch.setenv("RPG_CALENDAR", env)
+    monkeypatch.setenv("RPG_WORLD_ENGINE", env)  # SPEC-384: o calendario segue o modo do motor
     w = _world(date=wc.date_view(zero_cal(), 5))
     assert wu.clock_label(w, zero_cal()) == "Dia 5 · Manhã"
     assert wu.clock_label(w) == "Dia 5 · Manhã"
@@ -60,16 +59,16 @@ def test_world_date_written_by_hook_and_init_only_on(monkeypatch):
     assert st["world"]["date"]["day"] == 2
     assert st["world"]["date"]["label"] == wc.date_label(st["world_sim"]["calendar"], 2)
     for env in ("shadow", "off"):
-        monkeypatch.setenv("RPG_CALENDAR", env)
+        monkeypatch.setenv("RPG_WORLD_ENGINE", env)
         s2 = cal_state(cal_for("primavera", 1))
         s2["world_sim"].pop("calendar")
         step(s2, 2)
         assert "date" not in s2["world"] and "season" not in s2["world"]
-    monkeypatch.setenv("RPG_CALENDAR", "on")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
     new = {"game_id": "g-new", "factions": [], "world": wu.starting_world("Nova Arcádia", 1)}
     wc.init_new_game(new)
     assert new["world"]["date"]["day"] == 1 and new["world"]["date"]["label"]
-    monkeypatch.setenv("RPG_CALENDAR", "off")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "off")
     other = {"game_id": "g-off", "factions": [], "world": wu.starting_world("Nova Arcádia", 1)}
     wc.init_new_game(other)
     assert "date" not in other["world"]
@@ -100,7 +99,7 @@ def test_api_world_block_date_and_news_date_label():
 def test_api_date_none_when_not_on(monkeypatch):
     import api
 
-    monkeypatch.setenv("RPG_CALENDAR", "shadow")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "shadow")
     w = {"current_location_id": "nova_arcadia", "world_clock": {"day": 3, "period": "Manhã"}}
     assert api._world_block(w, {}, [], {}, _sim(zero_cal()))["date"] is None
 
@@ -189,7 +188,7 @@ def test_storyteller_prompt_has_date_and_no_invent_rule(monkeypatch):
     prompt = _Recorder.prompts[-1]
     assert "Momento: 5º dia de Morrakh, Sino Mudo — Ano 112 da Era 7 · Manhã." in prompt
     assert "não invente datas nem meses de outro mundo" in prompt
-    monkeypatch.setenv("RPG_CALENDAR", "off")
+    monkeypatch.setattr(wc, "mode", lambda: "off")  # SPEC-384: so o calendario `off`
     storyteller.storyteller_node(_story_state(zero_cal()))
     off = _Recorder.prompts[-1]
     assert "Momento: Dia 5 · Manhã." in off and "não invente datas" not in off
@@ -202,7 +201,7 @@ def test_no_extra_llm_call_on_day_turn(monkeypatch):
     from tests.test_fase2 import _state_for_graph
 
     def run(on: bool) -> int:
-        monkeypatch.setenv("RPG_CALENDAR", "on" if on else "off")
+        monkeypatch.setattr(wc, "mode", (lambda: "on") if on else (lambda: "off"))
         calls = {"n": 0}
 
         class _C:

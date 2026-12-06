@@ -23,8 +23,6 @@ from typing import Any
 
 from services.env import env_choice
 
-MODES = ("off", "shadow", "on")
-DEFAULT_MODE = "on"  # D3: local e suite; o staging fixa `shadow` por env
 RESOLUTIONS = ("confirmado", "desmentido", "inconclusivo")
 NEVER_AGAIN = 1 << 30  # marcador em `rumor_seed_last_born`: semente ja percebida/resolvida
 _DATA = Path(__file__).resolve().parent.parent / "data" / "world"
@@ -34,13 +32,10 @@ _DATA = Path(__file__).resolve().parent.parent / "data" / "world"
 
 
 def mode() -> str:
-    """`RPG_RUMORS`; so vale com `RPG_WORLD_ENGINE=on` (senao se comporta como `off`)."""
-    m = env_choice("RPG_RUMORS", MODES, DEFAULT_MODE)
-    if m == "off":
-        return "off"
+    """`on` so com `RPG_WORLD_ENGINE=on`, senao `off` (SPEC-384: sem env propria)."""
     from services import world_engine
 
-    return m if world_engine.mode() == "on" else "off"
+    return "on" if world_engine.mode() == "on" else "off"
 
 
 def proposed_mode() -> str:
@@ -383,9 +378,8 @@ def day_hook(ctx: Any):
     from services import world_engine
     from services import world_pressures as wp
 
-    m = mode()
     result = world_engine.DayHookResult()
-    if m == "off":
+    if mode() == "off":
         return result
     sim, day = ctx.sim, int(ctx.day)
     here = wp.region_of(str(((ctx.world or {}).get("current_location_id")) or ""))
@@ -411,13 +405,8 @@ def day_hook(ctx: Any):
         seed = _pick(cands, pick)
         inst = _make_instance(ctx.game_id, seed, region, day, turn)
         last = dict(sim.get("rumor_seed_last_born") or {})
-        last[_k(inst["seed_id"])] = day  # shadow tambem registra o cooldown (mesma taxa do `on`)
+        last[_k(inst["seed_id"])] = day
         sim["rumor_seed_last_born"] = last
-        if m == "shadow":
-            log_event(
-                "rumor", "shadow_born", level="info", family=inst["family"], truth=inst["truth"]
-            )
-            continue
         sim["rumors"] = [*(sim.get("rumors") or []), inst]
         sim["rumor_born_total"] = int(sim.get("rumor_born_total", 0)) + 1  # R31 cumulativo
         result.digest.append(

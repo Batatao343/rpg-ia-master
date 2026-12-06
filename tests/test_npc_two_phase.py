@@ -69,16 +69,6 @@ def test_stub_only_carries_what_the_narration_showed(monkeypatch):
     assert stub["memory"] == [] and stub["revealed_traits"] == []
 
 
-def test_two_phase_off_keeps_inline_generation(monkeypatch):
-    monkeypatch.setenv("RPG_NPC_TWO_PHASE", "off")
-    calls = []
-    monkeypatch.setattr(
-        storyteller, "generate_new_npc", lambda *a, **k: calls.append(a) or _full_sheet()
-    )
-    _state, out = _narrate(monkeypatch)
-    assert len(calls) == 1 and "sheet_status" not in out["npcs"][NAME]
-
-
 def test_enrich_completes_sheet_same_turn(monkeypatch):
     monkeypatch.setattr(storyteller, "generate_new_npc", lambda *a, **k: _full_sheet())
     state, out = _narrate(monkeypatch)
@@ -202,7 +192,10 @@ def test_npc_memory_pending_not_embedded_in_node(monkeypatch):
     def boom(*_a, **_k):
         raise AssertionError("embedding dentro do nó")
 
-    monkeypatch.setattr(npc_mod, "add_npc_memory", boom)
+    # O nó não importa mais a escrita (SPEC-384 D1); as duas trocas pegam um import de volta no
+    # topo do módulo e um import tardio dentro do nó.
+    monkeypatch.setattr(npc_mod, "add_npc_memory", boom, raising=False)
+    monkeypatch.setattr("rag.add_npc_memory", boom)
     monkeypatch.setattr(npc_mod, "get_llm", lambda *_a, **_k: _DialogueLLM())
     monkeypatch.setattr(
         npc_mod,
@@ -290,14 +283,6 @@ def test_failed_memory_waits_for_retry_window_and_is_idempotent(monkeypatch):
     monkeypatch.setattr(archivist, "add_npc_memory", lambda *_a, **_k: True)
     done = archivist.archive_node({**st, **first, **second, "world": {"turn_count": 6}})
     assert done["pending_npc_memory"] == []
-
-
-@pytest.mark.parametrize("value", ["", "maybe"])
-def test_invalid_flag_value_falls_back_to_default(monkeypatch, value):
-    from services import latency_flags
-
-    monkeypatch.setenv("RPG_NPC_TWO_PHASE", value)
-    assert latency_flags.two_phase_on() is True
 
 
 def _chat(monkeypatch):

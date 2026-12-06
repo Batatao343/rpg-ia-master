@@ -26,6 +26,33 @@ def speech_bound(provider: str, model: str) -> Decimal | None:
     return Decimal(card["max_cost_usd"]) if card else None
 
 
+def time_billed(provider: str, model: str) -> bool:
+    """SPEC-433 R3: the card bills this model by audio time (the local duration is its input)."""
+    card = _MODELS.get(f"{provider}:{model}")
+    return bool(card) and card["mode"] in ("duration", "per_minute")
+
+
+def _per_minute_cost(card: dict, duration: Decimal) -> Decimal:
+    """SPEC-433 R1: billed = max(duration, minimum) rounded up to the increment; 1 nanoUSD ROUND_UP."""
+    step = Decimal(card["billing_increment_seconds"])
+    billed = max(duration, Decimal(card["minimum_seconds"]))
+    billed = (billed / step).to_integral_value(rounding=ROUND_UP) * step
+    return (billed * Decimal(card["usd_per_minute"]) / 60).quantize(_QUANTUM, rounding=ROUND_UP)
+
+
+def _time_cost(card: dict | None, duration: Decimal | None) -> Decimal | None:
+    """Exact cost of a time-billed card from the locally measured duration, else ``None``."""
+    if card is None or duration is None or not Decimal("0") < duration <= 60:
+        return None
+    if card["mode"] == "per_minute":
+        return _per_minute_cost(card, duration)
+    if card["mode"] == "duration":
+        return (
+            max(duration, Decimal(card["minimum_seconds"])) * Decimal(card["usd_per_hour"]) / 3600
+        ).quantize(_QUANTUM, rounding=ROUND_UP)
+    return None
+
+
 def require_speech_prices(at: datetime) -> None:
     observed = datetime.fromisoformat(_CARD["observed_at"]).replace(tzinfo=UTC)
     age = at.astimezone(UTC) - observed
@@ -102,15 +129,8 @@ def speech_event(
     cost, exact, basis = bound, False, "estimated"
     if reported is not None and reported <= bound:
         cost, exact, basis = reported, True, "provider_reported"
-    elif (
-        card
-        and card["mode"] == "duration"
-        and duration is not None
-        and Decimal("0") < duration <= 60
-    ):
-        cost = (
-            max(duration, Decimal(card["minimum_seconds"])) * Decimal(card["usd_per_hour"]) / 3600
-        ).quantize(_QUANTUM, rounding=ROUND_UP)
+    elif (timed := _time_cost(card, duration)) is not None:
+        cost = timed
         audio = int((duration * 1000).to_integral_value(rounding=ROUND_UP))
         exact, basis = True, "rate_card"
     elif (

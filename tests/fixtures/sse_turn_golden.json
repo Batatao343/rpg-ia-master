@@ -1,0 +1,1073 @@
+{
+ "cena": [
+  [
+   "accepted",
+   {
+    "game_id": "<uuid>"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "dm_router",
+    "status": "done"
+   }
+  ],
+  [
+   "route",
+   {
+    "route": "storyteller"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "Desta vez, o gesto ganha outro peso. O vento carrega cinzas frias por entre as",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ruínas. Você",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " olho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ao",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " redor.",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " Sombras se mexem onde",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " não",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " deveria",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " haver",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ninguém, e",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " um",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " cheiro",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " de",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ferro velho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "storyteller",
+    "status": "done"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "",
+    "done": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "enrich",
+    "status": "done"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "archivist",
+    "status": "done"
+   }
+  ],
+  [
+   "visual",
+   {
+    "cue": null,
+    "scene": {
+     "asset": {
+      "alt": "Arte de Nova Arcádia",
+      "asset_id": "VAL-ANCHOR-LOC-NOVA_ARCADIA-001",
+      "placeholder_color": "#241d1a",
+      "subject_id": "nova_arcadia",
+      "subject_type": "location",
+      "title": "Nova Arcádia",
+      "variants": {
+       "display": {
+        "bytes": 356704,
+        "height": 720,
+        "sha256": "29f5e4da09675bea55d2665944368bdcd4609f2216e6d20e656b1d9e5f255896",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.webp",
+        "width": 1280
+       },
+       "thumbnail": {
+        "bytes": 80850,
+        "height": 360,
+        "sha256": "4abc3963e7633f0a17cc421ab979e262d71302d4295ec8e0b3b53000084804d9",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.thumb.webp",
+        "width": 640
+       }
+      }
+     },
+     "location_id": "nova_arcadia",
+     "location_name": "Nova Arcádia",
+     "scope": "exact"
+    }
+   }
+  ],
+  [
+   "state",
+   {
+    "message": "Desta vez, o gesto ganha outro peso. O vento carrega cinzas frias por entre as ruínas. Você olho ao redor. Sombras se mexem onde não deveria haver ninguém, e um cheiro de ferro velho paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "sha256": "a481e16236e90c5e60b34ecd06d474d28486010c3b7c920bb05f0835d3fcbfd5"
+   }
+  ]
+ ],
+ "combate": [
+  [
+   "accepted",
+   {
+    "game_id": "<uuid>"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "dm_router",
+    "status": "done"
+   }
+  ],
+  [
+   "route",
+   {
+    "route": "storyteller"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "Por outro ângulo, a situação persiste. O vento carrega cinzas frias por entre as",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ruínas. Você",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " olho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ao",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " redor.",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " Sombras se mexem onde",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " não",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " deveria",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " haver",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ninguém, e",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " um",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " cheiro",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " de",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ferro velho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "storyteller",
+    "status": "done"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "combat_agent",
+    "status": "done"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "O combate rebenta.",
+    "done": true,
+    "replace": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "enrich",
+    "status": "done"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "archivist",
+    "status": "done"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "Por outro ângulo, a situação persiste. O vento carrega cinzas frias por entre as ruínas. Você olho ao redor. Sombras se mexem onde não deveria haver ninguém, e um cheiro de ferro velho paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "done": true,
+    "replace": true
+   }
+  ],
+  [
+   "visual",
+   {
+    "cue": null,
+    "scene": {
+     "asset": {
+      "alt": "Arte de Nova Arcádia",
+      "asset_id": "VAL-ANCHOR-LOC-NOVA_ARCADIA-001",
+      "placeholder_color": "#241d1a",
+      "subject_id": "nova_arcadia",
+      "subject_type": "location",
+      "title": "Nova Arcádia",
+      "variants": {
+       "display": {
+        "bytes": 356704,
+        "height": 720,
+        "sha256": "29f5e4da09675bea55d2665944368bdcd4609f2216e6d20e656b1d9e5f255896",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.webp",
+        "width": 1280
+       },
+       "thumbnail": {
+        "bytes": 80850,
+        "height": 360,
+        "sha256": "4abc3963e7633f0a17cc421ab979e262d71302d4295ec8e0b3b53000084804d9",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.thumb.webp",
+        "width": 640
+       }
+      }
+     },
+     "location_id": "nova_arcadia",
+     "location_name": "Nova Arcádia",
+     "scope": "exact"
+    }
+   }
+  ],
+  [
+   "state",
+   {
+    "message": "Por outro ângulo, a situação persiste. O vento carrega cinzas frias por entre as ruínas. Você olho ao redor. Sombras se mexem onde não deveria haver ninguém, e um cheiro de ferro velho paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "sha256": "65679ff67048a1103bdddb584a769430648c2327f92be694ba6f6cc67084b660"
+   }
+  ]
+ ],
+ "falha_apos_narracao": [
+  [
+   "accepted",
+   {
+    "game_id": "<uuid>"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "dm_router",
+    "status": "done"
+   }
+  ],
+  [
+   "route",
+   {
+    "route": "storyteller"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "Desta vez, o gesto ganha outro peso. O vento carrega cinzas frias por entre as",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ruínas. Você",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " olho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ao",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " redor.",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " Sombras se mexem onde",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " não",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " deveria",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " haver",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ninguém, e",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " um",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " cheiro",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " de",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ferro velho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "storyteller",
+    "status": "done"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "",
+    "done": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "enrich",
+    "status": "done"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "archivist",
+    "status": "done"
+   }
+  ],
+  [
+   "error",
+   {
+    "code": 500,
+    "detail": "Erro interno ao processar o turno.",
+    "error_code": "internal_turn_error",
+    "narrative_shown": true,
+    "request_id": "<rid>"
+   }
+  ]
+ ],
+ "npc": [
+  [
+   "accepted",
+   {
+    "game_id": "<uuid>"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "dm_router",
+    "status": "done"
+   }
+  ],
+  [
+   "route",
+   {
+    "route": "storyteller"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "A paisagem permanece, mas o instante muda. O vento carrega cinzas frias por entre as",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ruínas. Você",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " olho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ao",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " redor.",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " Sombras se mexem onde",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " não",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " deveria",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " haver",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ninguém, e",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " um",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " cheiro",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " de",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ferro velho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "storyteller",
+    "status": "done"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "npc_actor",
+    "status": "done"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "O taverneiro responde baixo.",
+    "done": true,
+    "replace": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "enrich",
+    "status": "done"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "archivist",
+    "status": "done"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "A paisagem permanece, mas o instante muda. O vento carrega cinzas frias por entre as ruínas. Você olho ao redor. Sombras se mexem onde não deveria haver ninguém, e um cheiro de ferro velho paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "done": true,
+    "replace": true
+   }
+  ],
+  [
+   "visual",
+   {
+    "cue": null,
+    "scene": {
+     "asset": {
+      "alt": "Arte de Nova Arcádia",
+      "asset_id": "VAL-ANCHOR-LOC-NOVA_ARCADIA-001",
+      "placeholder_color": "#241d1a",
+      "subject_id": "nova_arcadia",
+      "subject_type": "location",
+      "title": "Nova Arcádia",
+      "variants": {
+       "display": {
+        "bytes": 356704,
+        "height": 720,
+        "sha256": "29f5e4da09675bea55d2665944368bdcd4609f2216e6d20e656b1d9e5f255896",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.webp",
+        "width": 1280
+       },
+       "thumbnail": {
+        "bytes": 80850,
+        "height": 360,
+        "sha256": "4abc3963e7633f0a17cc421ab979e262d71302d4295ec8e0b3b53000084804d9",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.thumb.webp",
+        "width": 640
+       }
+      }
+     },
+     "location_id": "nova_arcadia",
+     "location_name": "Nova Arcádia",
+     "scope": "exact"
+    }
+   }
+  ],
+  [
+   "state",
+   {
+    "message": "A paisagem permanece, mas o instante muda. O vento carrega cinzas frias por entre as ruínas. Você olho ao redor. Sombras se mexem onde não deveria haver ninguém, e um cheiro de ferro velho paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "sha256": "6908901318d6cc355903b60c418f5d2963acba5ec1651d2438e85224b71c6cb7"
+   }
+  ]
+ ],
+ "reset": [
+  [
+   "accepted",
+   {
+    "game_id": "<uuid>"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "dm_router",
+    "status": "done"
+   }
+  ],
+  [
+   "route",
+   {
+    "route": "storyteller"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "parcial que sera descartado. ",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "",
+    "done": false,
+    "reset": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "O momento avança sob nova tensão. O vento carrega cinzas frias por entre as",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ruínas. Você",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " olho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ao",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " redor.",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " Sombras se mexem onde",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " não",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " deveria",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " haver",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ninguém, e",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " um",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " cheiro",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " de",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " ferro velho",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": " paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "done": false,
+    "live": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "storyteller",
+    "status": "done"
+   }
+  ],
+  [
+   "narrative",
+   {
+    "chunk": "",
+    "done": true
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "enrich",
+    "status": "done"
+   }
+  ],
+  [
+   "phase",
+   {
+    "node": "archivist",
+    "status": "done"
+   }
+  ],
+  [
+   "visual",
+   {
+    "cue": null,
+    "scene": {
+     "asset": {
+      "alt": "Arte de Nova Arcádia",
+      "asset_id": "VAL-ANCHOR-LOC-NOVA_ARCADIA-001",
+      "placeholder_color": "#241d1a",
+      "subject_id": "nova_arcadia",
+      "subject_type": "location",
+      "title": "Nova Arcádia",
+      "variants": {
+       "display": {
+        "bytes": 356704,
+        "height": 720,
+        "sha256": "29f5e4da09675bea55d2665944368bdcd4609f2216e6d20e656b1d9e5f255896",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.webp",
+        "width": 1280
+       },
+       "thumbnail": {
+        "bytes": 80850,
+        "height": 360,
+        "sha256": "4abc3963e7633f0a17cc421ab979e262d71302d4295ec8e0b3b53000084804d9",
+        "url": "/art/v1/location/nova-arcadia.2384513e2ad5.thumb.webp",
+        "width": 640
+       }
+      }
+     },
+     "location_id": "nova_arcadia",
+     "location_name": "Nova Arcádia",
+     "scope": "exact"
+    }
+   }
+  ],
+  [
+   "state",
+   {
+    "message": "O momento avança sob nova tensão. O vento carrega cinzas frias por entre as ruínas. Você olho ao redor. Sombras se mexem onde não deveria haver ninguém, e um cheiro de ferro velho paira no ar. Ao longe, um sino rachado bate uma única vez.\n\nO que você faz?",
+    "sha256": "2fb988b280dcc36d28c66e5128c6741b0c3dbd272b4d6213351ec3ae90810721"
+   }
+  ]
+ ]
+}

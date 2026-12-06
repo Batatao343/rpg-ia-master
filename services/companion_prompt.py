@@ -323,9 +323,7 @@ def _npc_block(state: dict, target: str) -> tuple[str, list[str]]:
 def companion_prompt_block(
     state: dict, purpose: Literal["story", "npc"], *, target: str = ""
 ) -> tuple[str, list[str]]:
-    """``(bloco, ids para companion_voice_ack)``. Vazio sem companheiro presente / flag != on."""
-    if cs.mode() != "on":
-        return "", []
+    """``(bloco, ids para companion_voice_ack)``. Vazio sem companheiro presente."""
     if purpose == "npc":
         return _npc_block(state, target)
     return _story_block(state)

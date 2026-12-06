@@ -20,6 +20,7 @@ Regras:
 - Duplo cancelamento e exceção do thread durante a espera: um teste cada (SPEC-412 rodada 2 P3)
 - Exceção do thread engolida no cancelamento: `logger.warning`, nunca silêncio (SPEC-412 rodada 2 P3)
 - Envio automático do cliente (efeito React) contra envio manual no mesmo commit: o guarda `busy` do closure não basta; e2e com `MutationObserver` + `requestSubmit` no commit do `state` e trava síncrona (ref) no `handleAction` (SPEC-427 P1-1, `web/src/App.tsx:473`)
+- Chave de idempotência que o cliente guarda entre cliques (`action_id` reusado no mesmo corpo): amarrar ao dono e zerar em logout/expiração; reusada por outra conta, o servidor não acha recibo, o claim colide e vira 409 eterno (SPEC-423 B2-R2-P2-1, `web/src/hooks/useSaves.ts:58`)
 - Trava com liberação em vários ramos (retry `completed` × `unknown`): um teste por ramo com o fluxo antigo pendurado; fixture que responde `missing` só exercita um deles e a mutação do outro sobrevive (SPEC-427 R2-P1-1, `web/src/App.tsx:641`)
 
 ## sql-rls
@@ -39,6 +40,9 @@ Regras:
 - Teste de CLI com `--confirm-spend` (provider pago) sempre troca o gerador por um fake que falha se chamado e redireciona a saída: guard que regride não pode virar chamada real com a chave do ambiente (SPEC-425 delta P2-3, `tests/test_image_model_measure.py:149`)
 - CLI que chama provider pago: toda entrada que pode estar malformada (baseline, config, tipos de cada linha) é validada **antes** da 1ª chamada, e o relatório é gravado em disco depois de **cada** chamada paga, não só no fim (exceção de disco/perfil/decisão não pode apagar o que já foi pago), e uma rodada nova nunca sobrescreve o relatório de uma rodada paga anterior, nem em sequência (teste: 2 rodadas, a 2ª falhando) nem em paralelo (lock exclusivo por alvo antes de gastar; o teto por processo não limita dois processos) (SPEC-425 Etapa 1 P1-1/P1-4/P1-5/P1-6, `scripts/art/measure_image_model.py:291`)
 - Verificador/canário que decide go/no-go: zero chamadas medidas (teto, erro do provider) é "não avaliado" com exit ≠ 0, e qualquer `stopped` de segurança na rodada medida (`cost_basis` fora do card, custo acima do teto) é divergência; nunca "0 divergências" (SPEC-425 Etapa 1 P1-2/P1-3, `scripts/art/measure_image_model.py:354`)
+- Script novo de medição paga copia o esqueleto do `measure_image_model.py` (persistir a cada chamada, arquivar, lock), e o teto autorizado pelo dono é **total**: `--max-usd` soma o gasto das rodadas anteriores, não vale só por processo. A chamada em voo é gravada **antes** do despacho (write-ahead). A rodada seguinte soma o limite superior (não só o gasto confirmado), incluindo `.tmp`/órfãos. E um relatório sumido com rastro em outro registro recusa a rodada. Teste: tentar furar o teto com interrupção, kill, `.tmp` e arquivo apagado (SPEC-433 Etapa 0 P1-1..P1-4, `scripts/speech/measure_stt_model.py:290`)
+- Log movido para trás de um logger injetado (`log(...)`, `self.log(...)`): o catálogo de eventos é varrido por nome de chamada (`scripts/gen_event_catalog.py` `WRAPPERS`); rode `tests/test_log_event_registry.py` e confirme o catálogo regerado sem diff (SPEC-423 B1-P1-1, `routes/sse_core.py:185`)
+- Laço de retry/replay do cliente (409 com espera) passa pelo limite por minuto da classe da rota: some todas as chamadas do fluxo na janela (prólogo + stream + cada POST) contra o teto por dono e trate 429 com `retry_after` dentro do laço; senão a recuperação vira erro, a criação conclui sozinha e o jogador cria outra (SPEC-423 B2-P1-1, `web/src/api.ts:376`)
 
 ## persistência
 

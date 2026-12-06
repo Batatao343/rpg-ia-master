@@ -5,8 +5,6 @@ from __future__ import annotations
 import ast
 import pathlib
 
-import pytest
-
 from services import quest_log as ql
 from services import world_quests as wq
 from tests.api_sources import API_FILES
@@ -166,19 +164,7 @@ def test_only_world_quests_module_builds_world_kind():
 
 
 def test_modes(monkeypatch):
-    monkeypatch.setenv("RPG_WORLD_QUESTS", "on")
     monkeypatch.setenv("RPG_WORLD_ENGINE", "shadow")
     assert wq.mode() == "off"  # test_requires_world_engine_on
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    assert wq.mode() == "on"
-    monkeypatch.setenv("RPG_WORLD_QUESTS", "shadow")
-    state = base_state()
-    add_crisis(state)
-    quests, created = wq.offer_from_perceived(state, [crisis_item()], 17)
-    assert quests == [] and created == []  # test_shadow_writes_nothing
-
-
-@pytest.mark.parametrize("bad", ["", "xx"])
-def test_invalid_mode_falls_back_to_default(monkeypatch, bad):
-    monkeypatch.setenv("RPG_WORLD_QUESTS", bad)
     assert wq.mode() == "on"

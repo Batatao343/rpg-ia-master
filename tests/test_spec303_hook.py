@@ -17,7 +17,6 @@ from tests.spec303_helpers import cal_for, cal_state, run, step
 @pytest.fixture(autouse=True)
 def _mode_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
 
 
 def test_hook_registered_pre_order_10():
@@ -92,11 +91,11 @@ def test_calendar_never_requests_crisis_slot(monkeypatch):
 
 
 def test_shadow_writes_only_shadow_key(monkeypatch):
-    monkeypatch.setenv("RPG_CALENDAR", "shadow")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "shadow")  # SPEC-384: o calendario repassa o motor
     st = cal_state(cal_for("primavera", 1))
     st["world_sim"].pop("calendar")
     res = step(st, 2)
-    sim = st["world_sim"]
+    sim = st["world_sim_shadow"]  # SPEC-384: o motor em shadow grava na sim sombra
     assert "calendar" not in sim and sim["calendar_shadow"]["anchor_day"] == 1
     assert "season" not in st["world"] and not res.pending_events
     assert not [i for i in res.digest if i["kind"] in ("estacao", "passo", "festa")]
@@ -104,14 +103,13 @@ def test_shadow_writes_only_shadow_key(monkeypatch):
 
 
 def test_off_writes_nothing(monkeypatch):
-    monkeypatch.setenv("RPG_CALENDAR", "off")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "off")
     st = cal_state(cal_for("primavera", 1))
     st["world_sim"].pop("calendar")
     step(st, 2)
     assert "calendar" not in st["world_sim"] and "calendar_shadow" not in st["world_sim"]
     assert "season" not in st["world"]
     assert wc.mode() == "off"
-    monkeypatch.setenv("RPG_CALENDAR", "on")
     monkeypatch.setenv("RPG_WORLD_ENGINE", "shadow")
     assert wc.mode() == "shadow"
     monkeypatch.setenv("RPG_WORLD_ENGINE", "off")

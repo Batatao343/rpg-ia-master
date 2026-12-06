@@ -8,13 +8,12 @@ import pytest
 
 from services import graph_resolver as gr
 from services import rumors
-from tests.spec312_helpers import base_state, make_rumor, run_hook, walk
+from tests.spec312_helpers import base_state, make_rumor, walk
 
 
 @pytest.fixture(autouse=True)
 def _on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_RUMORS", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
 
@@ -59,7 +58,6 @@ def test_secret_seeds_are_blocked_until_revealed_and_never_quest_eligible(monkey
         assert sid in got, sid
         monkeypatch.undo()
         monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-        monkeypatch.setenv("RPG_RUMORS", "on")
     # e nunca investigavel enquanto bloqueado
     sim: dict = {}
     make_rumor(sim, "rumor_a_vibora_e_uma_crianca", perceived=5)
@@ -120,16 +118,6 @@ def test_never_again_only_lore_and_bounded():
     s, _ = walk(365)
     never = [v for v in s["rumor_seed_last_born"].values() if v == rumors.NEVER_AGAIN]
     assert len(never) <= len(_lore())
-
-
-def test_shadow_applies_cooldown_like_on(monkeypatch):
-    monkeypatch.setenv("RPG_RUMORS", "shadow")
-    sim: dict = {}
-    for d in range(1, 60):
-        run_hook(sim, d)
-    keys_shadow = set(sim["rumor_seed_last_born"])
-    assert keys_shadow  # cooldown gravado
-    assert not sim.get("rumors") and not sim.get("rumor_born_total")
 
 
 def test_born_total_is_cumulative_even_after_ledger_pruning():

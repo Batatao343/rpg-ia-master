@@ -1,6 +1,6 @@
 # SPEC-428 — latencia-narracao-tamanho-alvo
 
-> **Status:** `in-progress` (aprovada em 22/11 pelo coordenador, por delegação do dono; código pousado em 23/11 com a flag `off`; revisão Sol APPROVED_WITH_FOLLOWUPS; faltam o pacote de 10 pares com chave real, o `evals compare` off × on, a medição no staging e a leitura do dono antes de ligar)
+> **Status:** `done` — **decisão `NO_GO` por medição** (06/12, coordenador, por delegação do dono; veto possível). Depois da única recalibração de palavras que a Etapa 6.2 permite, o pacote de pares de 06/12 reprovou no critério do §6 passo 1: com `on` o bloco de opções some em cena e descanso (0 de 18 amostras, contra 7 de 18 com `off`) e só 4 dos 8 casos encurtados ficam na faixa de caracteres (descanso em 753 contra a faixa 800–1.100). A flag fica `off` no código e sai do preset do staging; nada foi ligado. Continuar pede spec nova, com a cláusula de tamanho reescrita para manter as opções. · antes `in-progress` (aprovada em 22/11 pelo coordenador, por delegação do dono; código pousado em 23/11 com a flag `off`; revisão Sol APPROVED_WITH_FOLLOWUPS; faltam o pacote de 10 pares com chave real, o `evals compare` off × on, a medição no staging e a leitura do dono antes de ligar)
 > **Criada:** 2026-11-22 · **Atualizada:** 2026-11-22
 > **Depende de:** nenhuma spec pendente. Contratos que esta spec preserva: SPEC-043 R3 (`done`: fecho com 2 a 3 opções), SPEC-317 R9 (`done`: ordem estático/dinâmico do prompt, `services/prompt_layout.py`), SPEC-202 R11 (`done`: guard de segredo da mediação)
 > **Desbloqueia:** — (follow-ups em "Fora de escopo")
@@ -356,14 +356,15 @@ Antes do 1º teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md` § l
 - [x] `off`/ausente: golden da Etapa 1 verde nas duas ordens de prompt. O revisor rodou o golden contra a `main` (12 passed): ele veio do código antigo (`91c3e11e`).
 - [x] `agents/storyteller.py` com saldo ≤ 0 linhas; `tests/test_size_budget.py` verde. 3016 → 3012 linhas.
 - [x] Nenhum diff em `llm_setup.py`, `agents/npc.py`, `routes/turn.py`, `StoryUpdate*`, `evals/`.
-- [ ] `evals compare` off × on sai 0 (R11).
+- [ ] `evals compare` off × on sai 0 (R11). (Não rodou e deixou de ser necessário com o `NO_GO`: nenhum adapter de `evals/` chama o narrador.)
 - [x] Guard de FallbackLLM coberto com `on` (I4); nenhum `with_structured_output` novo.
-- [ ] Pacote de 10 pares gerado com chave real e commitado em `docs/spec428/`.
+- [x] Pacote de 10 pares gerado com chave real e commitado em `docs/spec428/`. (Dois pacotes de 60 chamadas no DeepSeek: `pares-2026-11-23-n3` e `pares-2026-12-06-n3`; o segundo reprova, ver "Não rodou e por quê".)
 - [x] Testes do escopo verdes (subagente); `uv run pytest` completo verde no pouso (coordenador). Pouso em 23/11 no commit `9b4ed007`: suíte completa `FULL_N=2 full.sh` com 11997 passed, 330 skipped, 1 xfailed, rc 0; CI pré-pouso `audit-local` `45239542171` verde no mesmo commit (branch `spec-428`); escopo + gates 289 passed.
 - [x] Saves antigos continuam carregando (nada persistido muda: a classe não vai para o estado).
 - [x] Revisão `spec-reviewer` (Opus) APPROVED. Veredito final `APPROVED_WITH_FOLLOWUPS` em `928e04e7`, depois de duas rodadas com `CHANGES_REQUIRED` no script de pares (entradas diferentes entre os braços; `get_llm` falso vazando para outros testes). Os P3-4 e P3-5 foram aplicados depois.
 - [ ] `done` só depois do §6 passo 3 (promoção no staging) e da leitura do dono (§8 D2); até lá, `in-progress`
-      com a flag `off` no código e `on` só no preset do staging.
+      com a flag `off` no código e `on` só no preset do staging. (Substituído em 06/12 pelo fechamento `NO_GO`: o §6
+      passo 1 reprovou e os passos 2 e 3 não rodam.)
 
 ## 6. Smoke test com LLM real
 
@@ -399,6 +400,17 @@ O MockLLM devolve texto fixo e não encurta por instrução: só estes passos pr
 
 ## Não rodou e por quê
 
+- **Pacote de pares depois da recalibração (06/12, coordenador): reprovou.** Etapa 6.2 aplicada uma vez, só nas
+  palavras: cena 90–140 → 120–165 e descanso 100–150 → 135–180 (fala mediada igual). 60 chamadas, todas
+  `deepseek/deepseek-v4-flash`, os 10 pares comparáveis, ≈ US$ 0,18 (`docs/spec428/pares-2026-12-06-n3.md` e `.json`;
+  o cabeçalho traz o sha `70781078`, que é a base: os dois números novos estavam só no worktree e **não pousaram**).
+  Mediana `off` → `on`: cena 1227,5 → 782,5 (na faixa em 58 %); fala mediada 1305,5 → 790 (100 %); descanso
+  1085,5 → 753 (17 %, abaixo da faixa mesmo pedindo 135–180 palavras). Controles a −8 % (dentro de ±20 %). **Opções:**
+  com `on`, 0 de 12 amostras de cena e 0 de 6 de descanso trazem linha de opção (com `off`: 5 de 12 e 2 de 6); fala
+  mediada 3 de 6 contra 4 de 6. Pelo critério do §6 passo 1 (≥ 5 casos encurtados na faixa; as `on` com ≥ 2 linhas de
+  opção), reprova nos dois: 4 de 8 casos na faixa e opções ausentes. Os passos 2 e 3 do §6 (medição no staging) não
+  rodaram. Causa provável, não testada: a cláusula pede "N palavras antes das opções" e, com o orçamento curto, o
+  modelo deixa de escrever o bloco.
 - **Pacote de pares com chave real (23/11, coordenador):** `docs/spec428/pares-2026-11-23-n3.md` e `.json`: 10 casos × 2 braços × 3 amostras = 60 chamadas, todas `deepseek/deepseek-v4-flash`, `success`, índice 0; todos os pares comparáveis. Mediana de caracteres `off` → `on`: cena 1196,5 → 706,5; fala mediada 1450 → 770; descanso 1141 → 753,5; controles local novo 1440 → 1591 e revelação 1598 → 1363 (n=3 cada, dentro do ruído). Na faixa-alvo com `on`: cena 25 %, fala mediada 83 %, descanso 33 %: cena e descanso saem abaixo da faixa e pedem a recalibração da Etapa 6.2 antes de ligar. Bloco de opções presente nas classes encurtadas: 8/24 com `off` e 5/24 com `on` (já é raro com o prompt de hoje). Um primeiro pacote com 1 amostra foi descartado: não registrava qual LLM escreveu e o ruído era alto. O dono ainda não leu.
 - **Follow-up do script de pares, pousado em 23/11 (`71fe43bb`):** registra o LLM por amostra, exige uma tentativa `success` de primeira por amostra (senão `comparavel: false`, rc 3 e fora do resumo), `--samples`, `--max-calls`, `summary`. Revisão Sol em três rodadas, final `APPROVED`. Suíte completa 12011 passed, rc 0; CI pré-pouso `audit-local` `45253259496` verde no mesmo commit.
 
@@ -439,7 +451,11 @@ Atualizado após a execução e a revisão sol (`handoffs/SPEC-428-sol-review.md
   ("2 parágrafos curtos para cena, pensando em TikTok; o tamanho é escolha sua"), que o dono ouviu e não
   respondeu item a item. **O dono tem veto e ajuste** sobre qualquer linha da tabela; ajuste muda só os números
   de `TARGETS` (e o golden de `on`), sem nova spec.
-- **D2 — Ligar para todos (dono).** A flag entra `off` no código e só o staging liga (`shadow` → `on`). Ligar fora
+- **D2 — Ligar para todos (decidida em 06/12: não).** Em 06/12 o dono delegou ("pode tomar todas as decisões com base
+  no que já temos concluido") e o coordenador decidiu **não ligar**, nem no staging: o pacote de 06/12 reprovou (opções
+  somem, descanso fora da faixa), a spec só permite uma recalibração e ela foi gasta, e a única posição explícita do dono
+  sobre narração menor foi não aprovar (13/11), com "qualidade acima de velocidade". O pacote para ele ler, se quiser
+  rever: `docs/spec428/pares-2026-12-06-n3.md`. Texto original: A flag entra `off` no código e só o staging liga (`shadow` → `on`). Ligar fora
   do staging depende de o dono ler o pacote de 10 pares e as narrações reais do staging; sem essa leitura, fica
   no staging. A prosa é o produto: qualidade acima de velocidade.
 - **D3 — Sem teto de tokens** (R7) e **sem deduplicação prompt × schema** nesta spec (follow-up): decisões

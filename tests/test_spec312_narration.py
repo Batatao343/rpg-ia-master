@@ -14,7 +14,6 @@ from tests.spec312_helpers import base_state, make_rumor
 @pytest.fixture(autouse=True)
 def _on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_RUMORS", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
 

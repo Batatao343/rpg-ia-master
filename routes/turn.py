@@ -4,7 +4,6 @@ import hashlib
 import json
 import logging
 import os
-import queue
 import threading
 import time
 import uuid
@@ -15,31 +14,25 @@ from typing import Any
 from collections.abc import Iterator
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 from observability.telemetry import log_event as _log_event
 import persistence as persistence_module
-import progression
-from character_creator import create_player_character
-from gamedata import seed_factions
 from llm_setup import is_simulated
 from main import app as game_graph
 from persistence import save_path
-from services.chronicle import default_chapter_title
-from services.prologue import scenario_to_state_seed
-from services.prompt_guard import origin_fragment
+from services.new_game_state import build_new_game
+from routes.sse_core import bind_stream_sinks, execute_with_sinks, stream_worker_events
+from routes.sse_core import sse_log as _sse_log
 from services.usage_metering import normalize_attempts, operation_cost
 from services.visual_catalog import resolve_turn_visual_state
-from world_utils import starting_world
 import api_core
 from api_core import (
-    QuotaExceeded,
     _NOT_A_FAILURE,
     _begin_state_mutation,
     _bind_corr,
     _captured_usage,
     _commit_state_mutation,
-    _current_request_id,
     _embedding_attempt_events,
     _embedding_telemetry_hook,
     _enforce_owner_budget,
@@ -51,7 +44,6 @@ from api_core import (
     _llm_turn_events,
     _op_rejected,
     _op_replayed,
-    _prologue_owner,
     _reject_archived,
     _reject_memorial,
     _release_failed,
@@ -104,190 +96,16 @@ def new_game(req: CreateCharacterRequest):
         _embedding_attempt_events.reset(embedding_token)
 
 
-def _reputation_ids(final_char: dict) -> tuple[str, str]:
-    from services.reputation import resolve_race_id, resolve_region_id
-
-    return resolve_race_id(final_char.get("race")), resolve_region_id(final_char.get("region"))
-
-
-def _create_game(req: CreateCharacterRequest, claim):
+def _create_game(req: CreateCharacterRequest, claim, *, progress=None, timeline=None):
     _log_event("api", "character_create", level="info")
 
-    char_input = {
-        "name": req.name,
-        "class_name": req.class_name,
-        "race": req.race,
-        "region": req.region,
-        "backstory": req.backstory or "",
-        "level": req.level,
-        "appearance": req.appearance,
-        "visual_exclusions": req.visual_exclusions,
-    }
-    final_char = create_player_character(char_input)
-    import gamedata
-
-    gamedata.sync_vitality(final_char)
-
-    # Gera ID único
-    new_game_id = str(uuid.uuid4())
-
-    # 2. Monta Estado Inicial (COMPATÍVEL COM HYBRID MEMORY)
-    initial_state = {
-        # --- Campos Novos ---
-        "game_id": new_game_id,
-        "processed_action_ids": [],
-        "visual_seen_entity_ids": [],
-        "visual_cue_ledger": [],
-        "narrative_summary": f"A jornada de {req.name} começa em {final_char['region']}. {origin_fragment(req.backstory)}".rstrip(),  # SPEC-223 R5
-        "archivist_last_run": 0,
-        # Fase 3.1: capítulo 1 existe desde o turno 0 (determinístico, sem LLM)
-        "chronicle": [
-            {
-                "title": default_chapter_title(final_char["region"]),
-                "started_turn": 0,
-                "location": final_char["region"],
-                "entries": [],
-            }
-        ],
-        "combat_target": None,
-        "loot_source": None,
-        # --- Dados do Player ---
-        "player": {
-            "name": final_char["name"],
-            "class_name": final_char["class_name"],
-            "race": final_char["race"],
-            # SPEC-298 R5: ids estáveis (o nome exibível não serve de chave)
-            "race_id": _reputation_ids(final_char)[0],
-            "origin_region_id": _reputation_ids(final_char)[1],
-            "level": final_char["level"],
-            "xp": final_char.get("xp", 0),
-            "hp": final_char["hp"],
-            "max_hp": final_char["max_hp"],
-            # spec refatoracao-sistema-classes: Entropia é o pool das 5 classes.
-            "entropy": final_char.get("entropy", 0),
-            "max_entropy": final_char.get("max_entropy", 0),
-            "abyss_charge": final_char.get("abyss_charge", 0),
-            "gold": 50 * req.level,
-            "alignment": "Neutro",
-            # spec conflito-01: 5 Virtudes + Vitalidade/Ferimentos (mana/stamina/attributes saíram)
-            "virtudes": final_char["virtudes"],
-            "vitalidade": final_char.get(
-                "vitalidade", final_char.get("max_vitalidade", final_char["max_hp"])
-            ),
-            "max_vitalidade": final_char.get("max_vitalidade", final_char["max_hp"]),
-            "vitalidade_max_penalty": final_char.get("vitalidade_max_penalty", 0),
-            "ferimento_espacos": final_char.get("ferimento_espacos", {}),
-            "ferimentos": final_char.get("ferimentos", {"leve": [], "grave": [], "critico": []}),
-            "inventory": final_char["inventory"],
-            # Fase 4.3: slots do creator (auto-equip) — sem isto o HUD nasce sem arma
-            "equipment": final_char.get(
-                "equipment", {"weapon": None, "armor": None, "accessory": None}
-            ),
-            "known_cards": final_char.get("known_cards", []),
-            "prepared_cards": final_char.get("prepared_cards", []),
-            "card_usage": final_char.get("card_usage", {}),
-            "virtue_cards": final_char.get("virtue_cards", []),
-            "evolved_cards": final_char.get("evolved_cards", {}),
-            "pending_choices": final_char.get("pending_choices", []),
-            # SPEC-227 R9: nível > 1 sobe pelo pipeline de XP — carrega o rastro.
-            **{
-                k: final_char[k]
-                for k in ("subclass", "progression_events", "progression_grants")
-                if k in final_char
-            },
-            "defense": final_char["defense"],
-            "attack_bonus": final_char.get("attack_bonus", 0),
-            "active_conditions": [],
-            # Fase 2.5b: traits raciais calculados no creator
-            "racial_traits": final_char.get("racial_traits", []),
-            "condition_resists": final_char.get("condition_resists", []),
-            "racial_save_bonus": final_char.get("racial_save_bonus", {}),
-            "appearance": req.appearance,
-            "visual_exclusions": req.visual_exclusions,
-        },
-        "world": starting_world(final_char["region"], req.level),
-        "messages": [
-            SystemMessage(content=f"A jornada de {req.name} começa em {final_char['region']}."),
-            HumanMessage(
-                content=f"Descreva o cenário ao meu redor. Sou um {final_char['class_name']} de nível {req.level}."
-            ),
-        ],
-        "party": [],
-        "enemies": [],
-        "factions": seed_factions(),
-        "faction_intel": {},  # não-onisciência: jogador começa sem saber de nenhuma facção
-        "bestiary_knowledge": {},
-        "quests": [],
-        "archive_due": False,
-        "game_over": False,
-        "death_pending": False,
-        "continuity": {
-            "session_action_count": 0,
-            "timeline_epoch": 0,
-            "last_checkpoint_turn": 0,
-            "death_history": [],
-        },
-        "npcs": {},
-        "campaign_plan": {},
-        "needs_replan": False,
-        "next": "storyteller",
-        # --- Fase 2.5: mundo estruturado ---
-        "event_log": [],
-        "world_projection": {},
-        "pending_world_events": [],
-        "event_rejections": [],
-        "art_arc_budgets": {},
-        "art_generation_ledger": [],
-    }
-    initial_state["player"] = progression.normalize_player_progression(initial_state["player"])
-    from services import world_calendar
-
-    world_calendar.init_new_game(initial_state)  # SPEC-303 R5: calendário ancorado no dia 1
-
-    # spec inicio-personalizado (R5): cenário aprovado semeia plano pessoal,
-    # capítulo 1, NPCs da história e a cena de abertura. Sem scenario, o
-    # estado acima fica intocado (R6 — fluxo clássico byte a byte).
-    pool_pending = (
-        None  # SPEC-351 R18: (scenario, semente verificada, region_id) p/ depois de persistir
-    )
-    if req.scenario is not None:
-        from services import opening_threads
-        from services.prologue import revalidate_scenario, verified_seed
-
-        start_loc_id = initial_state["world"].get("current_location_id", "")
-        scenario_in, menu, pool_seed = req.scenario, None, None
-        if opening_threads.mode() == "on" and (
-            scenario_in.thread_refs or scenario_in.plot_npc_id or scenario_in.personal_npc
-        ):
-            region_id = opening_threads.region_of_location(start_loc_id)
-            menu = opening_threads.thread_menu(
-                region_id,
-                backstory=req.backstory or "",
-                start_location_id=start_loc_id,
-                postura=req.class_name,
-                race=req.race,
-            )
-            scenario_in = revalidate_scenario(scenario_in, menu)
-            pool_seed = verified_seed(
-                scenario_in, req.scenario_token, _prologue_owner(), start_loc_id
-            )
-            pool_pending = (scenario_in, pool_seed, region_id)
-        seed = scenario_to_state_seed(
-            scenario_in,
-            {**char_input, "game_id": new_game_id},
-            start_loc_id=start_loc_id,
-            menu=menu,
-            pool_seed=pool_seed,
-        )
-        initial_state["campaign_plan"] = seed["campaign_plan"]
-        initial_state["chronicle"][0]["title"] = seed["chronicle_title"]
-        initial_state["npcs"] = seed["npcs"]
-        initial_state["messages"][-1] = HumanMessage(content=seed["opening_message"])
-        initial_state["narrative_summary"] += seed["summary_extra"]
+    seed = build_new_game(req, owner=api_core._prologue_owner())  # SPEC-423 R9: estado inicial puro
+    initial_state, char_input = seed["state"], seed["char_input"]
+    new_game_id, pool_pending = seed["game_id"], seed["pool_pending"]
 
     # 3. Roda o Grafo
     try:
-        final_state = game_graph.invoke(initial_state)
+        final_state = execute_with_sinks(game_graph, initial_state, progress, timeline)  # R12
         # A abertura posiciona a linha do tempo, mas não é ação do jogador.
         from services.continuity import mark_checkpoint
 
@@ -956,20 +774,6 @@ def _run_turn(
         )
 
 
-def _early_event(early_state: dict, node: str, update: Any) -> dict | None:
-    """SPEC-316: texto antecipado do no narrador `node` (ou None). Nunca derruba o turno."""
-    try:
-        from services.turn_delivery import early_narrative
-
-        text = early_narrative(early_state["acc"], update, node)
-    except Exception as exc:
-        from observability.telemetry import log_fallback
-
-        log_fallback("sse", "early_narrative_failed", exc)
-        return None
-    return {"text": text, "node": node} if text else None
-
-
 def _run_turn_collected(
     state: dict,
     input_text: str,
@@ -1006,49 +810,11 @@ def _run_turn_collected(
     eventos_antes = len(state.get("event_log", []))
     rejections_antes = len(state.get("event_rejections", []) or [])
 
-    from services import turn_delivery as _delivery
-
-    # SPEC-316: so o stream (progress != None) antecipa a narracao; POST nao muda.
-    early_on = progress is not None and _delivery.early_mode() != "off"
-    early_state = {"acc": state}
-
-    def _timeline_progress(chunk):
-        # SPEC-200 R3: atribuicao por intervalo entre updates (criterio da SPEC-116).
-        early_event = None
-        try:
-            mode, data = chunk
-            if mode == "values":
-                early_state["acc"] = data  # estado ANTES da proxima update
-            if mode == "updates":
-                for node, update in (data or {}).items():
-                    timeline.node_done(str(node))
-                    if node == "dm_router" and isinstance(update, dict) and update.get("next"):
-                        timeline.extra["route_next"] = str(update["next"])
-                    if early_on and node in _delivery.NARRATING_NODES:
-                        calc_t0 = time.monotonic()
-                        early_event = _early_event(early_state, str(node), update)
-                        # P2-3: custo do calculo antecipado no caminho critico (medido na §6)
-                        timeline.extra["early_calc_ms"] = int(
-                            timeline.extra.get("early_calc_ms", 0)
-                        ) + int((time.monotonic() - calc_t0) * 1000)
-        except Exception:
-            pass
-        if progress is not None:
-            progress(chunk)
-            if early_event is not None:
-                progress(("early_narrative", early_event))
-
-    # SPEC-319: tokens do narrador so no stream SSE (POST/CLI/playtest seguem no invoke).
-    # `shadow` tambem streama (mede o TTFT), mas o SSE descarta os deltas.
+    # SPEC-423 R11: SPEC-316 (narracao antecipada) e SPEC-319 (tokens) so no stream SSE.
     from services import narrative_sink as _nsink
 
-    sink_token = None
-    if progress is not None and _nsink.token_stream_mode() != "off":
-
-        def _token_sink(kind: str, text: str) -> None:
-            progress(("narrative_delta" if kind == "delta" else "narrative_reset", {"text": text}))
-
-        sink_token = _nsink.bind(_token_sink, lambda: early_state["acc"])
+    early_state = {"acc": state}
+    _timeline_progress, sink_token = bind_stream_sinks(progress, timeline, early_state)
 
     try:
         previous_state = deepcopy(state)
@@ -1485,16 +1251,6 @@ def game_death(req: DeathChoiceRequest):
 
 # --- STREAMING DO TURNO (spec streaming-turno-sse) ---------------------------
 
-_SSE_PING_S = 10.0
-
-
-_NARRATIVE_CHUNK = 80
-
-
-def _sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
-
-
 _STREAM_ROUTE = "/game/action/stream"
 
 
@@ -1537,43 +1293,6 @@ def _stream_turn(
         _publish_timeline(timeline, outcome["value"])
 
 
-def _sse_log(event: str, *, level: str = "info", **fields: Any) -> None:
-    try:
-        from observability.telemetry import log_event
-
-        log_event("sse", event, level=level, **fields)
-    except Exception:  # silent-ok: o log nunca derruba o turno
-        pass
-
-
-def _worker_done(outcome: dict, result: str) -> None:
-    with outcome["_lock"]:
-        outcome["worker"] = result
-        gone = outcome["gone"]
-    if gone:
-        _sse_log("worker_finished_after_disconnect", outcome=result)
-
-
-def _record_early_delivery(
-    outcome: dict, timeline, *, early_on: bool, shadow_text: str | None, final_text: str
-) -> None:
-    """SPEC-316 R7/R8: ganho da entrega antecipada (`state_ms - ttlt_ms`); no `shadow`
-    o ganho e hipotetico (texto calculado, nao emitido) e vai ao log `sse.early_narrative_shadow`."""
-    state_ms = timeline.mark_ms("state")
-    if state_ms is None:
-        return
-    if early_on:
-        ttlt_ms = timeline.mark_ms("ttlt")
-        outcome["early_narrative"] = True
-        outcome["early_gain_ms"] = None if ttlt_ms is None else max(0, state_ms - ttlt_ms)
-    elif shadow_text is not None:
-        shadow_ms = timeline.mark_ms("early_shadow")
-        gain = None if shadow_ms is None else max(0, state_ms - shadow_ms)
-        outcome["early_narrative"] = False
-        outcome["early_gain_ms"] = gain
-        _sse_log("early_narrative_shadow", gain_ms=gain, identical=shadow_text == final_text)
-
-
 def _log_turn_delivery(
     timeline, outcome: str, error_type: str | None = None, early: dict | None = None
 ) -> None:
@@ -1611,266 +1330,25 @@ def _log_turn_delivery(
 def _stream_turn_events(
     req: ActionRequest, accepted_game_id: str, principal, timeline, outcome: dict
 ) -> Iterator[str]:
-    """SSE cujo worker possui lock, execução e persistência do turno.
+    """SSE cujo worker possui lock, execucao e persistencia do turno (laco: `sse_core`, R10).
 
     Se o consumidor desconectar, a thread termina o save e o ``action_id`` torna
-    seguro o fallback POST. O gerador apenas apresenta eventos já produzidos.
+    seguro o fallback POST. O gerador apenas apresenta eventos ja produzidos.
     """
-    from observability.metrics import metrics
 
-    outcome["phase"] = "accepted"
-    yield _sse("accepted", {"game_id": accepted_game_id})
-    timeline.mark("accepted")  # retomada do gerador = proxy de flush
-    try:
-        metrics.observe(
-            "rpg_sse_ack_seconds",
-            {"route": _STREAM_ROUTE},
-            (timeline.mark_ms("accepted") or 0) / 1000,
-        )
-    except Exception:
-        pass
-    q: queue.Queue = queue.Queue()
+    def _run(progress, on_response):
+        return _execute_action(req, progress=progress, timeline=timeline, on_response=on_response)
 
-    def _worker():
-        result = "ok"
-        try:
-            from infrastructure.request_context import principal_scope
-
-            context = principal_scope(principal) if principal is not None else nullcontext()
-            with context:
-                delivered = {"done": False}
-
-                def _deliver(response):
-                    delivered["done"] = True
-                    q.put(("response", response))
-
-                response = _execute_action(
-                    req,
-                    progress=lambda chunk: q.put(("chunk", chunk)),
-                    timeline=timeline,
-                    on_response=_deliver,
-                )
-                if not delivered["done"]:
-                    q.put(("response", response))
-                _drain_creature_gen()  # SPEC-361: fora do lock do jogo, narração já entregue
-        except HTTPException as exc:
-            from services.error_codes import code_for
-
-            payload = {
-                "detail": exc.detail,
-                "code": exc.status_code,  # ``code`` numerico: compat do cliente
-                "error_code": code_for(exc.status_code, exc.detail, getattr(exc, "code", None)),
-                "request_id": _current_request_id(),
-            }
-            if isinstance(exc, QuotaExceeded):  # SPEC-219: cliente mostra "volta em HH:MM"
-                payload.update(scope=exc.scope, retry_after_seconds=exc.retry_after_seconds)
-            result = "error"
-            outcome["error_type"] = type(exc).__name__
-            _sse_log(
-                "error",
-                level="warning",
-                code=payload["error_code"],
-                status=exc.status_code,
-                error_type=type(exc).__name__,
-            )
-            q.put(("http_error", payload))
-        except Exception as exc:
-            result = "error"
-            outcome["error_type"] = type(exc).__name__
-            from observability.telemetry import safe_stack
-
-            _sse_log(
-                "error",
-                level="error",
-                code="internal_turn_error",
-                error_type=type(exc).__name__,
-                stack=safe_stack(exc),
-            )
-            q.put(("exc", exc))
-        finally:
-            _worker_done(outcome, result)
-
-    from observability.telemetry import contextualize
-
-    # SPEC-240 R3: a thread do SSE herda request_id/game_ref/action_ref da requisicao.
-    threading.Thread(target=contextualize(_worker), daemon=True).start()
-
-    def _observe_delivery(mark: str, metric: str) -> None:
-        try:
-            ms = timeline.mark_ms(mark)
-            if ms is not None:
-                metrics.observe(metric, {"route": _STREAM_ROUTE, "source": "server"}, ms / 1000)
-        except Exception:
-            pass
-
-    from services.turn_delivery import early_mode, narrative_chunks
-
-    # SPEC-316: `off` ignora; `shadow` so mede; `on` emite a narracao antes do arquivista.
-    delivery_mode = early_mode()
-    emitted_text: str | None = None  # narracao ja entregue ao cliente (modo `on`)
-    shadow_text: str | None = None
-
-    def _emit_early(text: str) -> Iterator[str]:
-        for piece in narrative_chunks(text, _NARRATIVE_CHUNK):
-            if piece.strip() and timeline.mark_ms("ttfmc") is None:
-                timeline.mark("ttfmc")
-                _observe_delivery("ttfmc", "rpg_turn_first_content_seconds")
-            yield _sse("narrative", {"chunk": piece, "done": False})
-        timeline.mark("ttlt")
-        _observe_delivery("ttlt", "rpg_turn_last_content_seconds")
-        yield _sse("narrative", {"chunk": "", "done": True})
-
-    # SPEC-319: tokens reais do narrador. `on` os repassa; `shadow` so mede o TTFT.
-    from services.narrative_sink import replace_reason as _replace_reason
-    from services.narrative_sink import token_stream_mode
-
-    token_mode = token_stream_mode()
-    tok = {"text": "", "shadow": "", "sent": False}  # texto ja entregue por deltas / medido
-
-    def _finish_tokens(final_text: str) -> Iterator[str]:
-        """Fecha a narracao entregue por deltas: extensao do que o jogador ja leu vira so o
-        sufixo; qualquer divergencia (guard, recibo, regra de ouro) vira `replace` (R3)."""
-        shown = tok["text"]
-        if final_text.startswith(shown):
-            for piece in narrative_chunks(final_text[len(shown) :], _NARRATIVE_CHUNK):
-                yield _sse("narrative", {"chunk": piece, "done": False})
-            timeline.mark("ttlt")
-            _observe_delivery("ttlt", "rpg_turn_last_content_seconds")
-            yield _sse("narrative", {"chunk": "", "done": True})
-        else:
-            timeline.mark("ttlt")
-            _observe_delivery("ttlt", "rpg_turn_last_content_seconds")
-            outcome["token_replace"] = True
-            common = len(os.path.commonprefix([shown, final_text]))
-            # P2-4: motivo do replace (a §6 separa formatacao/abertura de guard de conteudo)
-            _sse_log(
-                "token_replace",
-                reason=_replace_reason(shown, final_text),
-                shown_len=len(shown),
-                final_len=len(final_text),
-                common_prefix_len=common,
-            )
-            yield _sse("narrative", {"chunk": final_text, "done": True, "replace": True})
-        tok["text"] = final_text
-
-    while True:
-        try:
-            kind, payload = q.get(timeout=_SSE_PING_S)
-        except queue.Empty:
-            yield ": ping\n\n"
-            continue
-        if kind == "http_error":
-            outcome["value"] = "error"
-            if emitted_text is not None or tok["text"]:
-                payload = {**payload, "narrative_shown": True}  # SPEC-316 R5
-            yield _sse("error", payload)
-            return
-        if kind == "exc":
-            outcome["value"] = "error"
-            body = {
-                "detail": "Erro interno ao processar o turno.",
-                "code": 500,
-                "error_code": "internal_turn_error",
-                "request_id": _current_request_id(),
-            }
-            if emitted_text is not None or tok["text"]:
-                body["narrative_shown"] = True  # SPEC-316 R5
-            yield _sse("error", body)
-            return
-        if kind == "chunk":
-            mode, data = payload
-            if mode == "narrative_delta":
-                piece = str((data or {}).get("text") or "")
-                if not piece:
-                    continue
-                if token_mode == "on":  # noqa: S105  # nome de modo da flag, nao e segredo
-                    if timeline.mark_ms("first_token") is None:
-                        timeline.mark("first_token")
-                        _observe_delivery("first_token", "rpg_turn_first_token_seconds")
-                    if piece.strip() and timeline.mark_ms("ttfmc") is None:
-                        timeline.mark("ttfmc")
-                        _observe_delivery("ttfmc", "rpg_turn_first_content_seconds")
-                    tok["text"] += piece
-                    outcome["phase"] = "narrative_tokens"
-                    outcome["token_stream"] = True
-                    yield _sse("narrative", {"chunk": piece, "done": False, "live": True})
-                else:  # shadow: mede sem enviar
-                    if timeline.mark_ms("first_token_shadow") is None:
-                        timeline.mark("first_token_shadow")
-                    tok["shadow"] += piece
-                continue
-            if mode == "narrative_reset":
-                if token_mode == "on" and tok["text"]:  # noqa: S105  # nome de modo, nao e segredo
-                    tok["text"] = ""
-                    yield _sse("narrative", {"chunk": "", "done": False, "reset": True})
-                tok["shadow"] = ""
-                continue
-            if mode == "early_narrative":
-                text = str((data or {}).get("text") or "")
-                if delivery_mode == "on" and emitted_text is None and text.strip():
-                    emitted_text = text
-                    outcome["phase"] = "narrative_early"
-                    if tok["text"]:
-                        yield from _finish_tokens(text)
-                    else:
-                        yield from _emit_early(text)
-                elif delivery_mode == "shadow" and shadow_text is None and text.strip():
-                    shadow_text = text
-                    timeline.mark("early_shadow")
-                continue
-            if mode == "updates":
-                for node, upd in (data or {}).items():
-                    if node not in {"action_guard", "turn_prepare", "dispatch", "turn_finalizer"}:
-                        outcome["phase"] = str(node)[:40]
-                        yield _sse("phase", {"node": node, "status": "done"})
-                    if node == "dm_router":
-                        yield _sse("route", {"route": (upd or {}).get("next", "") or ""})
-            continue
-        if kind == "response":
-            resp = payload
-            outcome["phase"] = "narrative"
-            narrative = resp.message or ""
-            if token_mode == "shadow" and tok["shadow"]:  # noqa: S105  # nome de modo, nao e segredo
-                _sse_log(
-                    "token_stream_shadow",
-                    ttft_shadow_ms=timeline.mark_ms("first_token_shadow"),
-                    identical_to_final=tok["shadow"].strip() == narrative.strip(),
-                    # D1 (revisao P2-5): mesma regra do `on` — so conta como replace se o final
-                    # nao ESTENDE o que o jogador ja teria lido.
-                    would_replace=not narrative.startswith(tok["shadow"]),
-                    # follow-up D1: motivo (none|start|tail|shorter) para o staging confirmar
-                    reason=_replace_reason(tok["shadow"], narrative),
-                )
-            if emitted_text is None and tok["text"]:
-                # tokens entregues e sem entrega antecipada (316 off/shadow): fecha aqui
-                yield from _finish_tokens(narrative)
-                yield _sse("visual", resp.visual.model_dump(mode="json"))
-            elif emitted_text is None:
-                yield _sse("visual", resp.visual.model_dump(mode="json"))
-                for i in range(0, len(narrative), _NARRATIVE_CHUNK):
-                    piece = narrative[i : i + _NARRATIVE_CHUNK]
-                    if piece.strip() and timeline.mark_ms("ttfmc") is None:
-                        timeline.mark("ttfmc")  # primeiro conteudo significativo (SPEC-200)
-                        _observe_delivery("ttfmc", "rpg_turn_first_content_seconds")
-                    yield _sse("narrative", {"chunk": piece, "done": False})
-                timeline.mark("ttlt")
-                _observe_delivery("ttlt", "rpg_turn_last_content_seconds")
-                yield _sse("narrative", {"chunk": "", "done": True})
-            else:
-                if narrative != emitted_text:  # R2: o guard/recibo mudou a prosa
-                    yield _sse("narrative", {"chunk": narrative, "done": True, "replace": True})
-                yield _sse("visual", resp.visual.model_dump(mode="json"))
-            timeline.mark("state")
-            _record_early_delivery(
-                outcome,
-                timeline,
-                early_on=emitted_text is not None,
-                shadow_text=shadow_text,
-                final_text=narrative,
-            )
-            outcome["value"] = "ok"
-            yield _sse("state", json.loads(resp.model_dump_json()))
-            return
+    return stream_worker_events(
+        _run,
+        accepted={"game_id": accepted_game_id},
+        timeline=timeline,
+        outcome=outcome,
+        route=_STREAM_ROUTE,
+        after=_drain_creature_gen,
+        principal=principal,
+        sse_log=_sse_log,  # resolvido a cada chamada: testes espionam `routes.turn._sse_log`
+    )
 
 
 @router.post("/game/action/stream")

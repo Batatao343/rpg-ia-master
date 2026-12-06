@@ -1,0 +1,286 @@
+{
+  "base": "https://rpg-ia-master-staging.vercel.app",
+  "at": "2026-12-05T21:51:34.309951+00:00",
+  "max_turns": 14,
+  "plan": "world",
+  "git_sha": "1b754de1d940dad301d2bbb4b68adaccf8f08bc1",
+  "turns": [
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 2,
+      "narration_chars": 1451,
+      "turn": 1,
+      "kind": "explore",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 3,
+      "narration_chars": 670,
+      "turn": 2,
+      "kind": "talk",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 4,
+      "narration_chars": 1276,
+      "turn": 3,
+      "kind": "rumor",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 5,
+      "narration_chars": 1836,
+      "turn": 4,
+      "kind": "work",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 6,
+      "narration_chars": 1535,
+      "turn": 5,
+      "kind": "work_accept",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 7,
+      "narration_chars": 1151,
+      "turn": 6,
+      "kind": "rest",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 8,
+      "narration_chars": 1084,
+      "turn": 7,
+      "kind": "rest",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 9,
+      "narration_chars": 1515,
+      "turn": 8,
+      "kind": "rest",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 10,
+      "narration_chars": 1636,
+      "turn": 9,
+      "kind": "rumor",
+      "party": 0
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 11,
+      "narration_chars": 115,
+      "turn": 10,
+      "kind": "recruit",
+      "party": 1
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 12,
+      "narration_chars": 1436,
+      "turn": 11,
+      "kind": "rest",
+      "party": 1
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 13,
+      "narration_chars": 1312,
+      "turn": 12,
+      "kind": "rest",
+      "party": 1
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 14,
+      "narration_chars": 1254,
+      "turn": 13,
+      "kind": "travel",
+      "party": 1
+    },
+    {
+      "status": 200,
+      "has_done": true,
+      "has_error": false,
+      "turn_count": 15,
+      "narration_chars": 1276,
+      "turn": 14,
+      "kind": "talk",
+      "party": 1
+    }
+  ],
+  "errors_5xx": 0,
+  "flags": {
+    "RPG_LORE_QUESTS": {
+      "ok": true,
+      "status": "ok",
+      "evidence": {
+        "offered_events": 1,
+        "db_lore_quests": 1,
+        "shadow_or_off_events": 0
+      },
+      "where": "vercel logs + app.games.state.quests"
+    },
+    "RPG_WORLD_QUESTS": {
+      "ok": true,
+      "status": "implied_by_lore_chain",
+      "evidence": {
+        "offered_events": 0,
+        "db_world_quests": 0,
+        "api_mundo_max": 1,
+        "shadow_events": 0
+      },
+      "where": "vercel logs + GET /game/state quest.side"
+    },
+    "RPG_RUMORS": {
+      "ok": null,
+      "status": "not_observed",
+      "evidence": {
+        "born": 0,
+        "heard": 1,
+        "news_rumor_max": 1,
+        "shadow_born": 0
+      },
+      "where": "vercel logs + GET /game/state world.news + world_sim.rumor_born_total"
+    },
+    "RPG_CALENDAR": {
+      "ok": true,
+      "status": "ok",
+      "evidence": {
+        "days_advanced": 2,
+        "states_with_date": 14,
+        "states_with_season": 14,
+        "calendar_event_modes": [
+          "on"
+        ]
+      },
+      "where": "GET /game/state world.date/season + vercel logs"
+    },
+    "RPG_COMPANION_SOUL": {
+      "ok": true,
+      "status": "ok",
+      "evidence": {
+        "party_max": 1,
+        "approval_labels": [
+          "neutro"
+        ],
+        "bond_labels": [],
+        "db_companion_souls": 1
+      },
+      "where": "GET /game/state party + app.games.state.companion_souls"
+    },
+    "RPG_NPC_TWO_PHASE": {
+      "ok": true,
+      "status": "ok",
+      "evidence": {
+        "sheet_completed_events": 3,
+        "turn_npc_sheets_deferred": 3,
+        "db_sheet_full": 3,
+        "db_sheet_stub": 0,
+        "sheet_failed_events": 0
+      },
+      "where": "app.games.state.npcs + vercel logs"
+    },
+    "RPG_REPLAN_AFTER": {
+      "ok": true,
+      "status": "ok",
+      "evidence": {
+        "deferred_replans": 1,
+        "turn_replan_deferred": 1,
+        "inline_first_plan": 1,
+        "inline_other_reasons": 0,
+        "world_replan_triggers": 0
+      },
+      "where": "vercel logs (linha campaign.replan e rpg.turn)"
+    }
+  },
+  "all_ok": false,
+  "days_advanced": 2,
+  "logs_read": true,
+  "turn_log_lines": 14,
+  "turn_log_errors": 0,
+  "db": {
+    "lore_quests": 1,
+    "world_quests": 0,
+    "rumor_born_total": 0,
+    "rumors_in_ledger": 0,
+    "has_world_sim": true,
+    "shadow_sim_only": false,
+    "companion_souls": 1,
+    "npcs_total": 3,
+    "npc_sheet_full": 3,
+    "npc_sheet_stub": 0,
+    "pending_npc_memory": 0
+  },
+  "jobs": {
+    "embed_memory:queued": 4,
+    "embed_memory:succeeded": 20
+  },
+  "event_counts": {
+    "campaign.replan": 2,
+    "enrich.npc_sheet_completed": 3,
+    "lore_quest.downgraded": 1,
+    "lore_quest.offered": 1,
+    "turn": 14,
+    "world.calendar": 2
+  },
+  "cleanup": {
+    "games_deleted": 1,
+    "user_delete_status": 200
+  },
+  "raw_log_rows": {
+    "world.calendar": 2,
+    "rumor.born": 0,
+    "rumor.shadow_born": 0,
+    "rumor.perceived": 0,
+    "world_quest.offered": 0,
+    "world_quest.shadow_offer": 0,
+    "lore_quest.offered": 1,
+    "lore_quest.shadow_offer": 0,
+    "lore_quest.downgraded": 1,
+    "enrich.npc_sheet_completed": 6,
+    "enrich.npc_sheet_failed": 0,
+    "campaign.replan": 2,
+    "campaign.world_replan_trigger": 0,
+    "companion_soul.fallback": 0,
+    "lore_quests.fallback": 0,
+    "events_applied": 14
+  }
+}

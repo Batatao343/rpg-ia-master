@@ -22,7 +22,6 @@ from tests.test_spec311_price_reasons import _keeper, _shop_state
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
 

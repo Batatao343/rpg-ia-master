@@ -25,6 +25,22 @@ SECURITY_TEST_FILES = (
     "tests/test_http_idor_local.py",
 )
 
+# Rodam nesta ordem, contra o Postgres e a API local do gate (SPEC-435: lista fora de `main`).
+INFRA_TEST_FILES = (
+    "tests/test_context_identity_local.py",
+    "tests/test_restore_pgvector_local.py",
+    "tests/test_postgres_jobs_local.py",
+    "tests/test_opening_stream_local.py",  # SPEC-423 I1 (SPEC-435 R3)
+    "tests/test_worker_fence_local.py",
+    "tests/test_dynamic_art_local.py",
+    "tests/test_chronicle_local.py",
+    "tests/test_frontend_visual_contracts.py",
+    "tests/test_audit_browser_local.py",
+    "tests/test_artwork_recovery_browser.py",
+    "tests/test_process_crash_local.py",
+    "tests/test_mutation_api_local.py",
+)
+
 
 def _skipped_security_tests(junit_path: Path) -> list[str]:
     """Testes dos arquivos de segurança que ficaram `skipped` no JUnit (R21)."""
@@ -96,17 +112,7 @@ def main() -> int:
                 sys.executable,
                 "-m",
                 "pytest",
-                "tests/test_context_identity_local.py",
-                "tests/test_restore_pgvector_local.py",
-                "tests/test_postgres_jobs_local.py",
-                "tests/test_worker_fence_local.py",
-                "tests/test_dynamic_art_local.py",
-                "tests/test_chronicle_local.py",
-                "tests/test_frontend_visual_contracts.py",
-                "tests/test_audit_browser_local.py",
-                "tests/test_artwork_recovery_browser.py",
-                "tests/test_process_crash_local.py",
-                "tests/test_mutation_api_local.py",
+                *INFRA_TEST_FILES,
                 *SECURITY_TEST_FILES,
                 f"--junitxml={artifacts / 'results.xml'}",
             ],

@@ -780,7 +780,6 @@ def test_jsonl_expoe_reacoes_e_ferimentos_mecanicos():
 def test_backend_rag_offline_simula_writes_com_eventos_sem_faiss(monkeypatch):
     import rag
     from agents import archivist as archivist_module
-    from agents import npc as npc_module
     from agents import world_simulator as world_module
     from playtest.runner import _offline_embeddings
 
@@ -815,14 +814,6 @@ def test_backend_rag_offline_simula_writes_com_eventos_sem_faiss(monkeypatch):
                 is True
             )
             assert (
-                npc_module.add_npc_memory(
-                    "game-1",
-                    "Ária",
-                    ["ator NPC"],
-                )
-                is True
-            )
-            assert (
                 world_module.add_memory_to_session(
                     "game-1",
                     ["pulso do mundo"],
@@ -832,7 +823,7 @@ def test_backend_rag_offline_simula_writes_com_eventos_sem_faiss(monkeypatch):
     finally:
         rag.set_rag_operation_hook(None)
 
-    assert len(events) == 6
+    assert len(events) == 5
     assert {event.operation for event in events} == {
         "add_session_memory",
         "add_npc_memory",
@@ -853,8 +844,10 @@ def test_backend_rag_offline_restaura_aliases_entre_multiplas_campanhas():
         "rag_npc": rag.add_npc_memory,
         "archivist_session": archivist_module.add_memory_to_session,
         "archivist_npc": archivist_module.add_npc_memory,
-        "npc_npc": npc_module.add_npc_memory,
     }
+    # O nó do NPC só enfileira (SPEC-384 D1): não tem alias de escrita. Se o alias voltar,
+    # `_offline_embeddings` precisa trocá-lo, senão o playtest offline grava no índice real.
+    assert not hasattr(npc_module, "add_npc_memory")
     stubs = []
 
     for campaign in ("one", "two"):
@@ -863,12 +856,10 @@ def test_backend_rag_offline_restaura_aliases_entre_multiplas_campanhas():
             assert rag.add_memory_to_session(campaign, ["fato"]) is True
             assert archivist_module.add_memory_to_session is rag.add_memory_to_session
             assert archivist_module.add_npc_memory is rag.add_npc_memory
-            assert npc_module.add_npc_memory is rag.add_npc_memory
         assert rag.add_memory_to_session is originals["rag_session"]
         assert rag.add_npc_memory is originals["rag_npc"]
         assert archivist_module.add_memory_to_session is originals["archivist_session"]
         assert archivist_module.add_npc_memory is originals["archivist_npc"]
-        assert npc_module.add_npc_memory is originals["npc_npc"]
 
     assert stubs[0] is not stubs[1]
 
@@ -915,8 +906,8 @@ def test_campanhas_offline_confirmam_rag_e_consumo_do_resumo(
         ),
     )
 
-    # Exercita o alias de add_npc_memory importado por agents.npc e, em seguida,
-    # abre outra campanha no mesmo processo (store efêmero novo).
+    # Exercita a memória de NPC que o nó enfileira e o arquivista grava pelo backend
+    # efêmero e, em seguida, abre outra campanha no mesmo processo (store efêmero novo).
     npc_result = runner.run_campaign("npc_only", turns=8, seed=0)
     fugitive_result = runner.run_campaign("fujao", turns=12, seed=0)
 

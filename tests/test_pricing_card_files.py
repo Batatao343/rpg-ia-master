@@ -199,3 +199,61 @@ def test_retired_model_rule_flags_a_late_card():
 def test_no_image_card_lists_the_retired_model_after_shutdown():
     for path in sorted(PRICING.glob("image_rate_card_*.json")):
         assert not retired_model_problems(json.loads(path.read_bytes())), path.name
+
+
+# --- SPEC-433 R5/R1: the retiring STT models leave renewed cards; per_minute ceiling ---- #
+RETIRED_STT_MODELS = ("openai:gpt-4o-mini-transcribe", "openai:gpt-4o-mini-transcribe-2025-12-15")
+STT_SHUTDOWN = date(2027, 2, 26)
+
+
+def retired_stt_problems(card: dict) -> list[str]:
+    if datetime.fromisoformat(card["observed_at"]).date() < STT_SHUTDOWN:
+        return []
+    return [
+        f"{key} listed after its shutdown" for key in RETIRED_STT_MODELS if key in card["models"]
+    ]
+
+
+def test_retired_stt_rule_flags_a_late_card():
+    late = {"observed_at": "2027-02-26", "models": {RETIRED_STT_MODELS[0]: {}}}
+    assert retired_stt_problems(late)
+    assert retired_stt_problems({**late, "models": {RETIRED_STT_MODELS[1]: {}}})
+    assert not retired_stt_problems({**late, "models": {"openai:gpt-transcribe": {}}})
+    assert not retired_stt_problems({**late, "observed_at": "2027-02-25"})
+
+
+def test_no_speech_card_lists_the_retired_model_after_shutdown():
+    for path in sorted(PRICING.glob("speech_rate_card_*.json")):
+        assert not retired_stt_problems(json.loads(path.read_bytes())), path.name
+
+
+def per_minute_ceiling_problems(models: dict) -> list[str]:
+    """``max_cost_usd`` of a per_minute entry is the cost of 60 s by the card's own formula."""
+    problems = []
+    for key, entry in models.items():
+        if entry.get("mode") != "per_minute":
+            continue
+        step = Decimal(entry["billing_increment_seconds"])
+        billed = max(Decimal(60), Decimal(entry["minimum_seconds"]))
+        billed = (billed / step).to_integral_value(rounding=ROUND_UP) * step
+        expected = (billed * Decimal(entry["usd_per_minute"]) / 60).quantize(
+            _QUANTUM, rounding=ROUND_UP
+        )
+        if Decimal(entry["max_cost_usd"]) != expected:
+            problems.append(f"{key}: max_cost_usd {entry['max_cost_usd']} != {expected}")
+    return problems
+
+
+def test_per_minute_max_cost_matches_sixty_seconds():
+    entry = {
+        "mode": "per_minute",
+        "usd_per_minute": "0.0045",
+        "billing_increment_seconds": 60,
+        "minimum_seconds": "0",
+        "max_cost_usd": "0.004500000",
+    }
+    assert not per_minute_ceiling_problems({"x:y": entry})
+    assert per_minute_ceiling_problems({"x:y": {**entry, "max_cost_usd": "0.004400000"}})
+    assert not per_minute_ceiling_problems({"x:y": {**entry, "billing_increment_seconds": 15}})
+    for path in sorted(PRICING.glob("speech_rate_card_*.json")):
+        assert not per_minute_ceiling_problems(json.loads(path.read_bytes())["models"]), path.name

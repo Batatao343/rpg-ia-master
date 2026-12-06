@@ -20,7 +20,6 @@ from tests.spec303_helpers import cal_for
 @pytest.fixture(autouse=True)
 def _mode_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
 
@@ -119,9 +118,9 @@ def test_storyteller_context_has_season_line_no_extra_llm_call(monkeypatch):
     world = {"current_location_id": "skallgard", "season": {"id": "outono"}}
     assert storyteller._season_line(world) == " Estação: Noite Longa."
     assert storyteller._season_line({"current_location_id": "skallgard"}) == ""
-    monkeypatch.setenv("RPG_CALENDAR", "off")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "off")  # SPEC-384: o calendario segue o motor
     assert storyteller._season_line(world) == ""
-    monkeypatch.setenv("RPG_CALENDAR", "on")
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
 
     from main import app
     from tests.test_fase2 import _state_for_graph
@@ -140,7 +139,7 @@ def test_storyteller_context_has_season_line_no_extra_llm_call(monkeypatch):
             return _I()
 
     def run(calendar_on: bool) -> int:
-        monkeypatch.setenv("RPG_CALENDAR", "on" if calendar_on else "off")
+        monkeypatch.setattr(wc, "mode", (lambda: "on") if calendar_on else (lambda: "off"))
         monkeypatch.setattr(wsim, "get_llm", lambda **kw: _Counting())
         _Counting.calls = 0
         st = _state_for_graph("vou descansar e acampar aqui")

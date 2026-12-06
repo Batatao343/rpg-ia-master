@@ -59,7 +59,8 @@ def test_menu_absent_when_nothing_eligible(monkeypatch):
     st = npc_state()
     st["npcs"][NPC_KEY]["in_scene"] = False
     assert lq.anchor_menu(st, NPC_KEY) == ("", [])
-    setup_env(monkeypatch, lore="off")
+    setup_env(monkeypatch)
+    monkeypatch.setenv("RPG_WORLD_ENGINE", "off")  # SPEC-384: o `off` vem da mae
     assert lq.anchor_menu(npc_state(), NPC_KEY) == ("", [])
 
 

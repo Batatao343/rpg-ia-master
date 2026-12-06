@@ -75,13 +75,9 @@ OPTIONAL_FLAGS = (
     "RPG_NPC_KNOWLEDGE",
     "RPG_SHARED_POOL",
     "RPG_LAW",
-    "RPG_COMPANION_SOUL",
-    "RPG_WORLD_QUESTS",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
-    "RPG_RUMORS",
     "RPG_RUMORS_PROPOSED",
-    "RPG_LORE_QUESTS",
     "RPG_DYNAMIC_ART_ENABLED",
     "RPG_IMAGE_PRICE_PROFILE_PORTRAIT",
     "RPG_IMAGE_PRICE_PROFILE_SCENE",
@@ -93,9 +89,8 @@ OPTIONAL_FLAGS = (
     "RPG_ARCHIVE_RECORD",
     "RPG_NARRATION_SIZE",
     "RPG_PROLOGUE_STREAM",
+    "RPG_OPENING_STREAM",
     "RPG_LLM_HEDGE_MS",
-    "RPG_NPC_TWO_PHASE",
-    "RPG_REPLAN_AFTER",
     "RPG_DAY_DIGEST",
     "RPG_ARCHIVE_POLICY",
     "RPG_ARCHIVE_POLICY_SHADOW",
@@ -151,13 +146,9 @@ SHARED_POOL_MODES = ("off", "shadow", "on")
 # Mundo vivo (SPEC-299/300/304/305/310/312/313): flags off|shadow|on enviadas com `--flag NOME=modo`.
 WORLD_FLAGS = (
     "RPG_LAW",
-    "RPG_COMPANION_SOUL",
-    "RPG_WORLD_QUESTS",
     "RPG_NPC_WORLD",
     "RPG_NPC_SELF",
-    "RPG_RUMORS",
     "RPG_RUMORS_PROPOSED",
-    "RPG_LORE_QUESTS",
     "RPG_ROUTER_DETERMINISTIC_NPC",  # SPEC-317 R2: off|shadow|on (ausente = shadow)
     "RPG_EARLY_NARRATIVE",  # SPEC-316: off|shadow|on (ausente = shadow)
     "RPG_TOKEN_STREAM",  # SPEC-319 R8: off|shadow|on (ausente = shadow)
@@ -165,10 +156,9 @@ WORLD_FLAGS = (
     "RPG_ARCHIVE_RECORD",  # SPEC-422 R1: off|shadow|on (ausente = off)
     "RPG_NARRATION_SIZE",  # SPEC-428 R1: off|shadow|on (ausente = off)
     "RPG_PROLOGUE_STREAM",  # SPEC-423 R7: off|shadow|on (ausente = off)
+    "RPG_OPENING_STREAM",  # SPEC-423 R17: off|shadow|on (ausente = off)
     "RPG_LLM_HEDGE_MS",  # SPEC-319 R5: ms ate o 2o candidato (ausente = 0 = sem hedge)
     "RPG_PROMPT_STATIC_FIRST",  # SPEC-317 R9: on|off (ausente = off)
-    "RPG_NPC_TWO_PHASE",  # SPEC-318 R1: off|on (ausente = on)
-    "RPG_REPLAN_AFTER",  # SPEC-318 R4: off|on (ausente = on)
     "RPG_DAY_DIGEST",  # SPEC-318 R3: llm|inline (ausente = inline)
     "RPG_ARCHIVE_POLICY",  # SPEC-318 R5: legacy|lean (ausente = legacy)
     "RPG_ARCHIVE_POLICY_SHADOW",  # SPEC-318 R5: 0|1 (ausente = 0)
@@ -198,8 +188,6 @@ WORLD_FLAGS = (
 # Valores aceitos por flag que fogem de off|shadow|on.
 WORLD_FLAG_VALUES: dict[str, tuple[str, ...]] = {
     "RPG_LLM_HEDGE_MS": ("0", "3000", "4000", "6000", "8000"),
-    "RPG_NPC_TWO_PHASE": ("off", "on"),
-    "RPG_REPLAN_AFTER": ("off", "on"),
     "RPG_DAY_DIGEST": ("llm", "inline"),
     "RPG_ARCHIVE_POLICY": ("legacy", "lean"),
     "RPG_ARCHIVE_POLICY_SHADOW": ("0", "1"),
