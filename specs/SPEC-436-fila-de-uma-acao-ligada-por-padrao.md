@@ -1,6 +1,6 @@
 # SPEC-436 — fila de uma ação ligada por padrão
 
-> **Status:** `in-progress` (06/12: implementado na branch spec-436; falta suíte Python completa, e2e completo, revisão Sonnet e smoke §6, do coordenador) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; D1 a D4 ficam como o autor recomendou, risco `médio` com revisor Sonnet; veto do dono continua possível) · antes `draft`
+> **Status:** `in-progress` (06/12: pousada; revisão Sonnet `APPROVED`, suíte Python e e2e completos rodados; falta só o smoke §6 no staging, do coordenador) · antes `in-progress` (06/12: implementado na branch spec-436; faltavam suíte Python completa, e2e completo, revisão Sonnet e smoke §6) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; D1 a D4 ficam como o autor recomendou, risco `médio` com revisor Sonnet; veto do dono continua possível) · antes `draft`
 > **Criada:** 2026-12-06 · **Atualizada:** 2026-12-06
 > **Depende de:** SPEC-427 `done` (fila de uma ação, flag `RPG_ACTION_QUEUE`; §8 D6 decidida em 06/12: a fila vai para todos).
 > **Desbloqueia:** a aposentadoria da flag `RPG_ACTION_QUEUE` (spec curta de seguimento, a reservar; tem de pousar antes de `expires: 2027-02-28`, senão `tests/test_flag_registry.py` reprova a suíte: `docs/guias/TESTES.md:134-136`).
@@ -115,16 +115,16 @@ N/A — sem thread/async/cancelamento. Nenhum código de cliente, de turno ou da
 
 ## 5. Critérios de aceite
 
-- [ ] Sem `RPG_ACTION_QUEUE`, `/auth/config` traz `"action_queue": true` (pytest que falhava antes).
-- [ ] `off`/`" OFF "` e os valores presentes quase válidos (`""`, `"  "`, `"0"`, `"false"`, `"no"`, `"shadow"`, `"1"`, `"true"`, `"yes"`) deixam a chave ausente; `on`/`" ON "` a trazem (pytest).
-- [ ] A implementação ingênua `env_choice(..., "on")` reprova ao menos um caso do parametrizado (registrado no hand-back).
-- [ ] `config/flags.yaml` com `default: "on"`, `expires: 2027-02-28` mantido; `tests/test_flag_registry.py` verde.
-- [ ] Preset do staging sem `RPG_ACTION_QUEUE`; `vercel_env.py` recusa `shadow`; ausente, a variável entra em `stale_names` (pytest).
-- [ ] Nenhum arquivo em `web/src`, `web/e2e/*.spec.ts`, `web/tests`, `evals/` ou `web/e2e/contracts` no diff (`git diff main...HEAD --name-only`).
-- [ ] Sonda da Etapa 0 registrada: só falhas de rótulo/estado do botão em `narrated`.
-- [ ] e2e do escopo e `npm test` verdes sem edição de asserção; suíte completa e e2e completo no pouso.
-- [ ] Guard de FallbackLLM: não se aplica (sem `with_structured_output`).
-- [ ] Saves antigos continuam carregando: não há mudança de save nem de `localStorage`.
+- [x] Sem `RPG_ACTION_QUEUE`, `/auth/config` traz `"action_queue": true` (pytest que falhava antes). (Falhava com `KeyError: 'action_queue'`; `red_green.sh 436` do revisor: vermelho na `main`, verde na branch.)
+- [x] `off`/`" OFF "` e os valores presentes quase válidos (`""`, `"  "`, `"0"`, `"false"`, `"no"`, `"shadow"`, `"1"`, `"true"`, `"yes"`) deixam a chave ausente; `on`/`" ON "` a trazem (pytest).
+- [x] A implementação ingênua `env_choice(..., "on")` reprova ao menos um caso do parametrizado (registrado no hand-back). (Revisor repetiu a mutação: 9 failed, 13 passed.)
+- [x] `config/flags.yaml` com `default: "on"`, `expires: 2027-02-28` mantido; `tests/test_flag_registry.py` verde.
+- [x] Preset do staging sem `RPG_ACTION_QUEUE`; `vercel_env.py` recusa `shadow`; ausente, a variável entra em `stale_names` (pytest). (Revisor: com os dois arquivos da `main`, o teste renomeado falha com `DID NOT RAISE ValueError`.)
+- [x] Nenhum arquivo em `web/src`, `web/e2e/*.spec.ts`, `web/tests`, `evals/` ou `web/e2e/contracts` no diff (`git diff main...HEAD --name-only`).
+- [x] Sonda da Etapa 0 registrada: só falhas de rótulo/estado do botão em `narrated`. (Executor: com `actionQueue = true` só `turn-wait.spec.ts:130` falha, nos 2 viewports, em `toBeDisabled`.)
+- [x] e2e do escopo e `npm test` verdes sem edição de asserção; suíte completa e e2e completo no pouso. (Escopo: 117 e2e e 356 `npm test`. Pouso, 06/12: `FULL_N=2 full.sh` no worktree depois do `wt.sh sync`: 12538 passed, 332 skipped, 1 xfailed. `npm run test:e2e` completo: 541 passed, 21 skipped e 1 falha, `a11y-label-in-name.spec.ts:78` (celular, menu ⋯), por estouro do limite de 30 s na varredura do axe com a máquina carregada (37 s); o arquivo repetido sozinho deu 5 passed, esse teste em 2,9 s. O diff não toca `web/src`.)
+- [x] Guard de FallbackLLM: não se aplica (sem `with_structured_output`).
+- [x] Saves antigos continuam carregando: não há mudança de save nem de `localStorage`.
 - [ ] Smoke §6 registrado.
 
 ## 6. Smoke test real
