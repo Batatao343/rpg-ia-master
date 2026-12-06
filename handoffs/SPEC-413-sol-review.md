@@ -74,3 +74,108 @@ scripts/dev/dup_helpers.py --diff main...HEAD → nenhuma função nova com nome
 Grep consumidores (rpg_wallet_*/rpg_current_session_active, rest/v1/rpc, .rpc(, @supabase/, createClient() em todo o repo exceto docs/historico → só smoke_ab, testes, specs/handoffs e docs de evidência
 Grep .github/ por supabase/pgtap → vazio (pgTAP fora do CI)
 ```
+
+---
+
+# Rodada 2 — fechamento dos critérios da §5
+
+> **Revisor:** Opus (spec-reviewer, papel Sol) · **Data:** 2026-12-06 · **Commit revisado:** `9f1e939b`
+
+## Escopo
+
+`git diff $(git merge-base main spec-413)..spec-413` (4 commits, `0c6254f7..9f1e939b`): `tests/test_spec413_rollback_local.py`
+(novo), `scripts/audit_local_gate.py` (+2 em `INFRA_TEST_FILES`), `tests/test_audit_local_gate_contract.py`
+(+1 teste), `docs/spec413/evidence/jwt_rpc_probe.py` + `jwt_rpc_2026-12-06.json`, notas em
+`docs/spec413/README.md` e na §5 da spec. Conferidos também `.github/workflows/audit-local.yml`,
+`scripts/dev_stack.py::test_db`, `supabase/tests/public_sem_funcoes_do_app_test.sql`, `docs/spec413/rollback.sql`,
+`scripts/staging/smoke_ab.py:74-99,286-339`, `scripts/staging/s192.py:115-175` e o JUnit + log do run
+`47677278780`. Staging não foi chamado; `.env*` não lido.
+
+**O diff está correto.** O teste do rollback prova o que diz: parte do estado pós-migração (3 funções
+ausentes), aplica `rollback.sql` (sem `begin/commit` próprio, então fica na transação do teste), confere existência,
+`EXECUTE` de `authenticated` e ausência em `anon`/`rpg_api` (o `has_function_privilege` de `anon` já inclui
+`PUBLIC`), `prosecdef` e `search_path`, e desfaz com `rollback()`; no gate o pytest é serial, sem interferência.
+JUnit: executado e verde. A sonda faz o que o docstring diz: exige `jwt_is_user_a` (id de `/auth/v1/user`
+igual ao do usuário criado), 6 chamadas e `404 PGRST202` em todas; apaga o usuário no `finally`; não imprime
+nem grava chave, JWT, e-mail ou senha (o JSON commitado só tem status e códigos). O problema está em **um
+critério marcado `[x]` sem a evidência completa** (P1-1).
+
+## Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| R2-P1-1 | P1 | `specs/SPEC-413-rpcs-security-definer-publicas.md:76` | Critério "Testes locais reescritos verdes" marcado `[x]` só com `tests/test_wallet_local.py`. A SPEC-413 R4 também reescreveu `tests/test_account_lifecycle_local.py:256-291` (troca da RPC por `app.runtime_session_active` e leitura pelo runtime), e esse arquivo **não está** em `INFRA_TEST_FILES` (`scripts/audit_local_gate.py:28-43`), não aparece no JUnit do run `47677278780` e nenhum workflow define `RPG_TEST_DATABASE_URL` fora do gate: nunca rodou em Postgres desde `ea65f0c1`. | Acrescentar `tests/test_account_lifecycle_local.py` a `INFRA_TEST_FILES` (e ao `test_gate_runs_spec413_proofs`), rodar o `audit-local` e citar os testcases executados; até lá, voltar o critério para `[ ]`. Aproveitar e resolver o P3-1 da rodada 1 (`balance(c.a)==0` vácuo). |
+| R2-P2-1 | P2 | `specs/SPEC-413-rpcs-security-definer-publicas.md:74`; `tests/test_spec413_rollback_local.py:40-51` | "pgTAP novo **falha antes**" nunca foi observado: o pgTAP e a migração entraram no mesmo commit (`ea65f0c1`), o passo de pgTAP do CI chegou depois (`21ecbfc4`, SPEC-416) e sempre rodou com a migração já aplicada. A Etapa 2 da spec previa justamente "invariante volta a falhar com o rollback aplicado". Evidência declarada no campo `Evidência` da spec, ausente. | No teste do rollback, com `rollback.sql` aplicado e antes do `rollback()`, executar os três `select ok(...)` do próprio `supabase/tests/public_sem_funcoes_do_app_test.sql` (com `create extension if not exists pgtap with schema extensions` dentro da mesma transação) e afirmar que os três começam com `not ok`. Rodar no `audit-local` e citar. |
+| R2-P2-2 | P2 | `docs/spec413/README.md:15`, `:61` | Afirmam que "nenhum workflow roda pgTAP" (follow-up F-2). Falso desde `21ecbfc4`: `.github/workflows/audit-local.yml:50-51` roda `dev_stack.py test-db`, e o log do run `47677278780` mostra `public_sem_funcoes_do_app_test.sql .. ok`, `Files=5, Tests=63`, `Result: PASS`. O cabeçalho da spec é o que está certo. | Corrigir as duas linhas (pgTAP roda no `audit-local` desde a SPEC-416) e dar F-2 como feito. |
+| R2-P2-3 | P2 | `specs/SPEC-413-rpcs-security-definer-publicas.md:92` | Fora da §5, mas a §6 diz "sem estes 4, a spec não vira `done`": o item (3), fluxo de carteira pelo app (`GET /account/…` 200 com o mesmo saldo), não tem evidência em `docs/spec413/README.md`. | Antes do `done`, um GET de saldo pelo app com um usuário `s192.Admin` (só leitura, não grava carteira), registrado no README; ou registrar na spec, com o porquê, que o item foi dispensado. |
+| R2-P3-1 | P3 | `docs/spec413/evidence/jwt_rpc_probe.py:26-31` | `code()` repete `smoke_ab._pgrst_code` (`scripts/staging/smoke_ab.py:333`); o `dup_helpers` não pega porque o nome difere. | Importar `_pgrst_code`. |
+| R2-P3-2 | P3 | `docs/spec413/evidence/jwt_rpc_probe.py:1-5`; `docs/spec413/README.md:43-45` | "o mesmo caminho do `s192.Admin`": o `s192` troca o `token_hash` em `/auth/verify` do app (`s192.py:169-175`); a sonda chama `/auth/v1/verify` do GoTrue direto. É o mesmo verify por baixo, também sem captcha, mas o texto não é exato. Além disso, `sys.argv[1]` sem argumento dá `IndexError` depois da rodada, e a evidência se perde. | Ajustar a frase; validar o argumento antes de criar o usuário. |
+| R2-P3-3 | P3 | `scripts/staging/smoke_ab.py:85-86` | O comentário diz que `generate_link` "não é JWT" e que o script reporta a falha em vez de contornar. A sonda mostra que `generate_link` + `verify` dá um JWT legítimo. O comentário ficou enganoso e o `smoke_ab` segue sem conseguir rodar `rls`/`storage`/`wallet` no staging. | Follow-up: `smoke_ab.setup_users` passa a usar `s192.Admin` (R-01), e o comentário é corrigido. Fora do escopo desta rodada. |
+
+## Critérios da §5 ainda abertos (ou marcados nesta branch)
+
+- **`npx supabase test db`: falha antes / passa depois / existentes verdes** (`:74`). "Passa depois" e "existentes
+  verdes" estão **provados**: o pgTAP roda no CI (o README está errado, R2-P2-2), e o run `47677278780` dá `Result: PASS`
+  com 5 arquivos e 63 testes. **Falta** o "falha antes" (R2-P2-1). Não pode marcar ainda.
+- **Testes locais reescritos verdes** (`:76`, marcado `[x]` na branch). **Falta** o `test_account_lifecycle_local.py`
+  rodar no gate (R2-P1-1). A metade `test_wallet_local.py` (14/14 executados) e o `test_spec191_migrations.py` (suíte
+  default) estão provadas. Voltar para `[ ]` até lá.
+- **`smoke_ab.py` atualizado: RPC ≥ 400 para A e anon; A×B pelo backend** (`:77`). **Pode marcar**, registrando que
+  a prova é sonda + CI, não uma rodada do `smoke_ab`:
+  - O script está atualizado (`smoke_ab.py:286-330`, exige `404 PGRST202`).
+  - Metade 1: a sonda de 06/12 vale. O JWT é de um usuário real do Auth, com papel `authenticated` conferido, e as
+    6 respostas são `404 PGRST202`, mais forte que "≥ 400".
+  - Metade 2: aceito a prova do CI. A SPEC-413 só dropa funções e não toca tabela, policy nem grant da carteira. O
+    `check_wallet` no staging rodaria o mesmo `PostgresWallet` pela mesma `DATABASE_URL` privilegiada
+    (`smoke_ab.py:312`) sobre o mesmo encadeamento de migrações (staging `in_sync`, 36/36, README:26-27). Ele não
+    acrescentaria nada ao `test_client_roles_have_no_rpcs_or_writes_and_wallet_isolated` (executado e verde no run
+    `47677278780`) e deixaria uma compra sintética imutável no staging.
+- **`rollback.sql` testado no local** (`:87`, marcado `[x]` na branch): **pode marcar** (JUnit: testcase executado,
+  sem `<skipped>`). O complemento "invariante volta a falhar" fica no critério do pgTAP (R2-P2-1).
+- **Suíte completa no pouso + `spec-reviewer` APPROVED**: falta (pouso; e esta rodada não aprova).
+
+## A sonda contorna a guarda do `smoke_ab.py`?
+
+Não. O que a guarda proíbe é forjar, desligar ou resolver o Turnstile no `grant_type=password`. A sonda não toca
+nesse endpoint. Ela emite a credencial pelo caminho administrativo: `generate_link` exige `service_role`, que um
+atacante não tem. Depois troca o `token_hash` no `verify`, que o GoTrue não protege com captcha por desenho, porque
+ali a posse do link é a prova. É a prática já aceita para todo usuário sintético do staging (R-01, `s192.py:115-124`).
+Nenhuma configuração de Auth muda, o usuário é apagado (`user_delete_status` 200) e nada é enviado por e-mail.
+Aceito como evidência. A ressalva textual está em R2-P3-2.
+
+## Evidência verificada
+
+```text
+bash scripts/dev/red_green.sh 413
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_audit_local_gate_contract.py::test_gate_runs_spec413_proofs | vermelho | verde | OK |
+| tests/test_spec413_rollback_local.py::test_rollback_sql_restores_the_three_rpcs_with_original_grants | vermelho | skip | FAIL: nao passa na branch |
+red_green: 1/2 OK
+```
+
+O `FAIL` da segunda linha é o `skip` esperado nesta máquina (teste `infra_local`, sem `RPG_TEST_DATABASE_URL`). A
+prova dele é o JUnit do `audit-local` no run `47677278780` (head `0c6254f7`, conclusão `success`): testcase
+`tests.test_spec413_rollback_local::test_rollback_sql_restores_the_three_rpcs_with_original_grants` autofechado,
+ou seja, executado e verde, e os 14 de `tests.test_wallet_local`, incluindo
+`test_client_roles_have_no_rpcs_or_writes_and_wallet_isolated`, executados e verdes. Suite: 76 testes, 0 falhas, 1
+skip (`test_mutation_api_local`, fora do escopo). Passos do job: `pgTAP (supabase/tests)` success e
+`audit_local_gate.py` success. O log mostra `public_sem_funcoes_do_app_test.sql .. ok`, `Files=5, Tests=63`,
+`Result: PASS`. Nenhum testcase de `test_account_lifecycle_local` no JUnit (R2-P1-1).
+
+## Comandos rodados (rodada 2)
+
+```text
+git diff $(git merge-base main spec-413)..spec-413 --stat → 7 arquivos, +203/-2
+bash scripts/dev/red_green.sh 413 → 1/2 OK (o 2º é skip infra_local; prova no JUnit)
+bash scripts/dev/pt.sh tests/test_audit_local_gate_contract.py tests/test_spec413_rollback_local.py tests/test_wallet_local.py tests/test_spec192_staging_scripts.py tests/test_spec191_staging_tools.py tests/test_spec191_migrations.py → rc=0, 44 passed, 15 skipped
+ruff check docs/spec413/evidence/jwt_rpc_probe.py tests/test_spec413_rollback_local.py → All checks passed
+scripts/dev/dup_helpers.py --diff main...HEAD → nenhuma função nova com nome já usado (R2-P3-1 tem nome diferente)
+gh run view 47677278780 --json jobs → success; pgTAP success; audit_local_gate success
+gh run view 47677278780 --log | grep pgTAP → public_sem_funcoes_do_app_test.sql .. ok; Files=5, Tests=63; Result: PASS
+git log -S"dev_stack.py test-db" -- .github/workflows/audit-local.yml → 21ecbfc4 (2026-11-12, SPEC-416)
+grep RPG_TEST_DATABASE_URL .github scripts → só scripts/audit_local_gate.py:70
+JUnit results.xml → test_account_lifecycle_local ausente; wallet_local 14/14 e rollback_local 1/1 executados
+```
+
+> **Veredito:** `CHANGES_REQUIRED`

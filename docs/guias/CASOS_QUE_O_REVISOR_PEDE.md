@@ -30,6 +30,7 @@ Regras:
 - Rollback é migração nova (ou `migration repair`), nunca SQL avulso: senão `schema_migrations` mente e um `db reset` reaplica (SPEC-410 P3-4, SPEC-413 P3-4)
 - Migração e pgTAP que nunca rodaram em Postgres: listar em "Não rodou e por quê" e não chamar de "coberto pelo CI" se nenhum workflow roda (SPEC-413 P2-2, SPEC-410 P3-6)
 - Modo `off` de flag nova tem de ser byte a byte o comportamento anterior; o que já muda em `off` vai na spec e no smoke (SPEC-410 P2-1)
+- Critério "testes `infra_local` reescritos verdes" só marca com o JUnit do `audit-local` mostrando CADA arquivo reescrito executado (sem `<skipped>`); arquivo fora de `INFRA_TEST_FILES` não roda em lugar nenhum (SPEC-413 R2-P1-1, `tests/test_account_lifecycle_local.py`)
 
 ## api
 
