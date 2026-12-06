@@ -179,3 +179,103 @@ JUnit results.xml → test_account_lifecycle_local ausente; wallet_local 14/14 e
 ```
 
 > **Veredito:** `CHANGES_REQUIRED`
+
+---
+
+# Rodada 3 — conferência das correções da rodada 2
+
+> **Revisor:** Opus (spec-reviewer, papel Sol) · **Data:** 2026-12-06 · **Commit revisado:** `5355ff69`
+
+## Escopo
+
+`git diff d7926c05..spec-413` (`06dd489b` testes e gate, `5355ff69` docs e sonda): `scripts/audit_local_gate.py`,
+`tests/test_account_lifecycle_local.py`, `tests/test_audit_local_gate_contract.py`, `tests/test_spec413_rollback_local.py`,
+`docs/spec413/evidence/jwt_rpc_probe.py` + `.json`, `docs/spec413/README.md`, §5/§6 da spec. Conferidos também
+`routes/billing.py:16-20`, `infrastructure/account_read_model.py:63-72`, `scripts/staging/two_user_smoke.py::User`,
+`s192.query`, o JUnit do run `47685251993` e as conclusões do run por `gh`. Staging não chamado; `.env*` não lido.
+
+## Achados da rodada 2, um a um
+
+| ID | Estado | Conferência |
+|---|---|---|
+| R2-P1-1 | resolvido | `tests/test_account_lifecycle_local.py` está em `INFRA_TEST_FILES` (`audit_local_gate.py:36`) e em `test_gate_runs_spec413_proofs`. JUnit do `47685251993`: os 7 testcases rodaram e passaram, sem `<skipped>`, incluindo `test_stale_jwt_denied_in_backend_direct_wallet_and_storage`. A asserção vácua (P3-1 da rodada 1) saiu, e o comentário explica que o gate é o `verify` + `runtime_session_active`. |
+| R2-P2-1 | resolvido | O teste executa os 3 `select ok(...)` extraídos do próprio arquivo pgTAP, primeiro com a migração (todos `ok `) e depois com `rollback.sql` (todos `not ok `), na mesma transação, e desfaz tudo (extensão, plano, funções) no `rollback()`. O `rollback.sql` recria exatamente as funções de antes, então "com o rollback aplicado" equivale a "antes da migração". `test_pgtap_file_has_the_three_checks` (sem banco) impede que a regex fique vazia e o teste passe sem checar nada. Executado e verde. |
+| R2-P2-2 | resolvido | `README.md:15` e `:61` agora dizem que o pgTAP roda no `audit-local` desde a SPEC-416 e que o F-2 está feito. Confere com `audit-local.yml:50-51` e com o log. |
+| R2-P2-3 | resolvido (ver abaixo) | A sonda entra pelo app (`two_user_smoke.User`, sessão por cookie) e lê `/account/balance` 2× e `/account/usage`: 200/200/200, mesmo saldo nas duas leituras, igual ao banco. Usuário apagado (200). |
+| R2-P3-1 | resolvido | Importa `_pgrst_code`. |
+| R2-P3-2 | resolvido | Texto distingue `/auth/v1/verify` do GoTrue e `/auth/verify` do app; `argv` validado antes de criar usuário. |
+| R2-P3-3 | follow-up aceito | `smoke_ab.setup_users` usar `s192.Admin` ficou registrado no README como seguimento. |
+
+## Saldo "0" basta para o item 3 da §6?
+
+Basta. O item existe para provar que "o backend não dependia das RPCs", e a leitura de saldo zero prova isso:
+- `GET /account/balance` → `PostgresAccountReader.balance` (`infrastructure/account_read_model.py:63-72`) executa o
+  `select … from app.wallet_accounts` no banco do staging, também quando não há linha. O "0" sai do `fetchone()`
+  vazio depois da consulta; o código não pula a consulta.
+- Uma dependência das RPCs dropadas daria erro 5xx, não 200, e a sonda conferiu o resultado contra o banco
+  (`db_row: null`, `matches_db: true`).
+
+O saldo zero não prova a formatação de um saldo diferente de zero. Isso, porém, é contrato do leitor (coberto pela
+suíte e intocado por esta spec), não da SPEC-413. Um saldo diferente de zero exigiria gravar uma compra sintética
+imutável na carteira do staging, custo que não se justifica. O README já registra o limite ("prova que a leitura não
+depende das RPCs, não prova valor de saldo").
+
+## Achados novos
+
+Nenhum P0–P2. A sonda segue sem gravar segredo, JWT, cookie, e-mail ou id. O JSON tem status, códigos, os dois
+campos de saldo e `db_row: null`. Os dois usuários são apagados em `finally`.
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| R3-P3-1 | P3 | `docs/spec413/evidence/jwt_rpc_probe.py` (`main`) | Exceção em `rpc_checks` impede o `app_wallet` e a gravação do JSON. O usuário é apagado, mas a evidência parcial se perde. | Opcional; a sonda é de uso único e a saída boa já está commitada. |
+
+## Critérios da §5
+
+- [x] R0: já estava marcado.
+- [x] pgTAP falha antes e passa depois, existentes verdes: **pode marcar**.
+  - Passa depois: pgTAP no CI, `Files=5, Tests=63, Result: PASS`.
+  - Falha antes: `ok` → `not ok` pelo `rollback.sql`, run `47685251993`.
+- [x] Migração sem editar antigas; `to_regprocedure` nulo: já estava marcado.
+- [x] Testes locais reescritos verdes: **pode marcar** (wallet 14/14 e lifecycle 7/7 executados no `47685251993`).
+- [x] `smoke_ab.py` atualizado; RPC ≥ 400 para A e anon; A×B pelo backend: **pode marcar** (sonda + CI, aceito na rodada 2).
+- [x] `get_advisors` sem o lint: já estava marcado.
+- [x] `rollback.sql` testado no local: **pode marcar**.
+- [ ] Suíte completa 1× no pouso + revisão APPROVED: a revisão está dada aqui; **falta** a suíte completa no pouso (coordenador).
+
+Os 4 itens da §6 estão registrados na spec (`Registro (06/12)`).
+
+## Evidência verificada
+
+```text
+bash scripts/dev/red_green.sh 413
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_audit_local_gate_contract.py::test_gate_runs_spec413_proofs | vermelho | verde | OK |
+| tests/test_spec413_rollback_local.py::test_pgtap_file_has_the_three_checks | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_spec413_rollback_local.py::test_rollback_sql_restores_the_three_rpcs_with_original_grants | vermelho | skip | FAIL: nao passa na branch |
+red_green: 1/3 OK
+```
+
+As duas linhas `FAIL` são esperadas:
+- `test_pgtap_file_has_the_three_checks` é guarda estrutural da regex sobre um arquivo pgTAP que já existe na `main`;
+  não prova mudança e não precisa provar.
+- O teste do rollback é `infra_local` e pula aqui sem `RPG_TEST_DATABASE_URL`. A prova dele é o CI.
+
+Run `47685251993` (`gh`: head `06dd489beaa5…`, conclusão `success`; passos `pgTAP (supabase/tests)` e
+`audit_local_gate.py` em `success`). No JUnit: 84 testes, 0 falhas, 0 erros, 1 skip
+(`test_mutation_api_local::test_espolio_replay…`, fora do escopo). Executados e verdes:
+`test_wallet_local` 14/14, `test_spec413_rollback_local` 2/2 e `test_account_lifecycle_local` 7/7.
+
+## Comandos rodados (rodada 3)
+
+```text
+git diff d7926c05..spec-413 --stat → 8 arquivos, +216/-70
+bash scripts/dev/red_green.sh 413 → 1/3 OK (2 FAIL esperados, ver acima)
+bash scripts/dev/pt.sh tests/test_audit_local_gate_contract.py tests/test_spec413_rollback_local.py tests/test_account_lifecycle_local.py tests/test_wallet_local.py tests/test_spec192_staging_scripts.py tests/test_spec191_staging_tools.py → rc=0, 43 passed, 22 skipped
+ruff check + format --check (sonda, testes alterados) → limpos
+scripts/dev/dup_helpers.py --diff main...HEAD → nenhuma duplicata
+gh run view 47685251993 --json → success; head 06dd489b; pgTAP e gate success
+JUnit audit413b/results.xml → 84 testes, 0 falha/erro; lifecycle 7/7, rollback 2/2, wallet 14/14 executados
+```
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
