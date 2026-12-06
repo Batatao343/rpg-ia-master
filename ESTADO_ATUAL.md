@@ -8,19 +8,20 @@
 
 ## Estado em 10 linhas
 
-- **staging = `eef926d7` (05/12)**: card `2026-12-04-v1`; `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_ACTION_QUEUE` e `RPG_PROLOGUE_STREAM` em `on`; `RPG_ARCHIVE_RECORD` e `RPG_NARRATION_SIZE` em `shadow`. Inclui 429, 433 Etapa 0, 392 e 423 B1. Kill switch `image_generation` desligado lá.
+- **staging = `27eff22d` (05/12)**: card `2026-12-04-v1`; `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_ACTION_QUEUE` e `RPG_PROLOGUE_STREAM` em `on`; `RPG_ARCHIVE_RECORD`, `RPG_NARRATION_SIZE` e `RPG_OPENING_STREAM` em `shadow`. Kill switch `image_generation` desligado lá.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): `docs/spec197/runbooks/budget.md` § Renovação.
-- **Fechadas em 05/12:** 359, 379, 392, 404, 420. **413** `in-progress` por 2 critérios que não rodam nesta máquina.
-- **Pousadas em 05/12, ainda `in-progress`:** 429 (corte de stream pelo preço do card, limitado à reserva; faltam a calibração paga da §6.1–6.2 e o I7 em Postgres) e 433 Etapa 0 (card por minuto inerte e script de medição).
+- **Fechadas em 05/12:** 359, 379, 384, 392, 404, 420. **413** `in-progress` por 2 critérios que não rodam nesta máquina.
+- **384:** 7 flags `release` aposentadas (o código não lê mais; `RPG_RUMORS` e `RPG_LORE_QUESTS` apagadas da Vercel). Viram spec própria: combate sem tabuleiro (D4), `RPG_WORLD_ENGINE` e as 9 flags do D2.
+- **Pousadas em 05/12, ainda `in-progress`:** 429 (faltam a calibração paga da §6.1–6.2 e o I7 em Postgres) e 433 Etapa 0.
 - **425 (`gpt-image-2` desliga em 10/02/2027):** preparação da Etapa 1 na `main`; nada gasto (05/12, dono: "não agora").
-- **Latência:** 419, 420, 421 e 430 `done`; 423 Fase A `on` no staging (1º texto do prólogo p50 1,5 s) e B1 pousada; B2 em revisão; 422 (`shadow`: só ~40 % dos descansos sem IA), 427 e 428 `in-progress`. Relatórios: `docs/auditorias/latencia-staging-2026-12-04.md` e `…-12-05/`.
-- Suíte: última completa em 05/12, 12453 passed; e2e completo 534 passed. Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio, no CI); `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes".
+- **Latência:** 419, 420, 421 e 430 `done`. **423**: Fase A `on`; Fase B (abertura ao vivo) pousada e medida em 22 aberturas reais: tudo atendido menos o 1º texto, p50 6,45 s contra o limite de 6 s; ficou em `shadow` esperando a D6 do dono. 422, 427 e 428 `in-progress`. Relatórios: `docs/auditorias/latencia-staging-2026-12-04.md` e `…-12-05/`.
+- Suíte: última completa em 05/12, 12525 passed; e2e completo 542 passed. Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio, no CI); `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes".
 
 ## Próximos 3 passos
 
-1. **423 B2** (em revisão, worktree `rpg-spec-423`); depois §6.3–6.5 no staging.
-2. **384 D1**: smoke real por flag no staging e as 7 aposentadorias. No staging: conferir o 1º `stream_interrupted` (429 §6.3).
-3. **Até 24/12:** renovar os 4 rate cards. Follow-ups: `smoke_ab.py` não loga com Turnstile real; `account_deletion_recovery`/`s192.vercel` leem log com o token vencido; `red_green.py` não prova vermelho em spec só de `tests/`.
+1. **423 D6** (dono, tabela abaixo): "sim" liga a abertura ao vivo; "não" pede spec que tire o planner (~3,3 s) do caminho do 1º texto.
+2. **Até 24/12:** renovar os 4 rate cards.
+3. Follow-ups: medir `sse.token_replace` em ≥ 30 turnos (4 trocas seguidas num smoke; sonda de 5 não repetiu); 1º `stream_interrupted` no staging (429 §6.3); P3 da 423 B2 (claim preso 180 s); `weak_tests.py` ignora helper privado; `smoke_ab.py` não loga com Turnstile real; `s192.vercel` lê log com o token vencido.
 
 ## Bloqueios no dono
 
@@ -28,26 +29,27 @@ Só ação externa do dono; "quando ele disser" = o que o coordenador executa na
 
 | Item | Ação do dono | Quando ele disser… |
 |---|---|---|
-| **`VERCEL_TOKEN`** (venceu 14/11) | criar token novo na Vercel e colar no `.env.staging`; até lá, `npx vercel@64.2.0 env add NOME production --force` | "troquei" → `vercel_env.py` sai do 403 |
-| **SPEC-425 Etapas 1–3** | D8: liberar até US$ 2,00 na OpenAI; D1: Sunburst ou Flare pela ficha de contato; D3 se o teto passar de US$ 0,12 | "pode medir" → medição, `escolha.md`, Etapa 2 |
-| **SPEC-433 D4** | liberar até US$ 1,00 na OpenAI e gravar o corpus de 12 frases | "pode medir" → Etapa 1, do checkout principal (prazo: 26/02/2027) |
-| **SPEC-429** | liberar ~US$ 0,01 na chave Groq (5 pedidos de calibração, §6.1–6.2); D-5: saldo no DeepSeek e `GOOGLE_API_KEY` no staging | "pode calibrar" → `done`; "coloquei" → medição do hedge |
+| **SPEC-423 D6** | aceitar o 1º texto da abertura em ~6,5 s (critério era ≤ 6 s); recomendado: sim | "sim" → preset `on`, deploy, smokes |
+| **`VERCEL_TOKEN`** (venceu 14/11) | criar token novo na Vercel e colar no `.env.staging`; até lá, só CLI logada | "troquei" → `vercel_env.py` sai do 403 |
+| **SPEC-425 Etapas 1–3** | D8: liberar até US$ 2,00 na OpenAI; D1: Sunburst ou Flare; D3 se o teto passar de US$ 0,12 | "pode medir" → medição, `escolha.md`, Etapa 2 |
+| **SPEC-433 D4** | liberar até US$ 1,00 na OpenAI e gravar o corpus de 12 frases | "pode medir" → Etapa 1 (prazo: 26/02/2027) |
+| **SPEC-429** | liberar ~US$ 0,01 na chave Groq (§6.1–6.2); D-5: saldo no DeepSeek e `GOOGLE_API_KEY` no staging | "pode calibrar" → `done` |
 | **SPEC-422** | (a) narrador não apresenta NPC novo em descanso sem gancho, ou (b) gravar sem IA o NPC apresentado | resposta → spec, depois `on` |
-| **SPEC-404 F2** | rota antiga `minerio_skallgard_brekmar` dá prejuízo (33 × 25): subir a recompensa ou trocar o item | resposta → ajuste |
-| **Dependabot** | nenhum PR fica verde: o `golden_guard` pede a ref `main`, ausente no job `test` em PR; o conserto mexe em workflow (protegido). #85 já tem pins e ruff consertados; #81 pede `eval-governance`; #83 o pin do Playwright; #77 e #75 são major | "pode" → spec do CI, depois merge |
+| **SPEC-404 F2** | rota `minerio_skallgard_brekmar` dá prejuízo (33 × 25): subir a recompensa ou trocar o item | resposta → ajuste |
+| **SPEC-384 D4** | G2: virar o default de `RPG_CARD_DECK` para `on` no código | "pode" → spec do corte |
+| **Dependabot** | nenhum PR fica verde: o `golden_guard` pede a ref `main`, ausente no job `test` em PR; o conserto mexe em workflow. #81 pede `eval-governance`; #83 o pin do Playwright; #77 e #75 são major | "pode" → spec do CI, depois merge |
 | **Latência** | ligar `on` da 427 e calibrar a 428 depois dos smokes | resposta por spec |
-| **Vídeos** | assistir os shorts; artes de criatura e os 7 achados de `docs/descricao_projeto/achados-produto-2026-11.md` virarem spec | — |
+| **Branches** | apagar a remota `spec-380`; decidir `spec-214` (1 commit não pousado), `spec-383-etapa4-wip` (superada pela 392) e o stash da 349 | resposta por item |
+| **Vídeos** | assistir os shorts; os 7 achados de `docs/descricao_projeto/achados-produto-2026-11.md` virarem spec | — |
 | Supabase Auth | ligar proteção contra senha vazada no painel | — |
 | Conta no staging (R-01) | entrar no staging e confirmar o e-mail | "confirmei" → fechar R-01 |
-| SPEC-222 compra de teste | Stripe teste: chave + webhook secret no `.env.staging` | "colei" → compra de teste, fechar 222 |
-| SPEC-222/197 domínio | comprar domínio e apontar DNS para a Vercel | "comprei X" → URLs, CORS, checklist |
+| SPEC-222 | Stripe teste (chave + webhook secret no `.env.staging`); comprar domínio e apontar DNS | "colei" / "comprei X" → fechar 222 |
 | SPEC-197 | contas pagas, Stripe live, go/no-go ([lista](docs/spec197/decision-request.md)) | "go" → checklist e release |
 | SPEC-198 | Play Console (taxa), package ID, service account | "criei" → upload interno |
 | SPEC-297 | revisar `data/npc_seed_tables.json` (D8) | "revisei" → smoke longo e fechar |
 | Logs externos (Axiom) | token Axiom no `.env.staging` | "faz" → envio do app |
 | SPEC-104 (cloud Railway) | conta Railway + orçamento | "libera" → certificação |
 | Auth staging/prod (343) | confirmar e-mail obrigatório + captcha na Vercel | "confirmei" → fechar enumeração |
-| Branch remota `spec-380` | apagar no GitHub (já pousada) | — |
 
 Decididas por delegação em 09/11, 22/11 e 05/12 (§8 de cada spec); veto do dono continua possível.
 
@@ -62,16 +64,9 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 - 2026-12-05 · SPEC-420 `done` — latencia-cliente-sem-getoperation
 - 2026-12-05 · SPEC-404 `done` — Rotas de entrega ampliadas
 - 2026-12-05 · SPEC-392 `done` — Front: extrair `useAuthSession` e `useTurn` do `App.tsx` (Etapas 4–5 da SPEC-383)
+- 2026-12-05 · SPEC-384 `done` — Poda que depende do dono: flags aposentáveis, reforços, combate sem tabuleiro, perfis portable/hosted, CLI, `set_deck`, aliases e métrica antiga
 - 2026-12-05 · SPEC-379 `done` — Testes: fábricas de estado, fake único de LLM, cobertura real e testes que leem código-fonte
 - 2026-12-05 · SPEC-359 `done` — Bestiário de Valoria, onda 2: Pântano da Melancolia
-- 2026-12-04 · SPEC-432 `done` — suite-offline-sem-provider-real
-- 2026-12-04 · SPEC-430 `done` — router-fallback-schema-campos-opcionais
-- 2026-12-04 · SPEC-428 `in-progress` — latencia-narracao-tamanho-alvo
-- 2026-12-04 · SPEC-427 `in-progress` — latencia-fila-de-uma-acao
-- 2026-12-04 · SPEC-425 `in-progress` — arte-troca-modelo-imagem-gpt-image-2-6
-- 2026-12-04 · SPEC-422 `in-progress` — latencia-arquivista-sem-llm-fatos-canonicos
-- 2026-12-04 · SPEC-421 `done` — latencia-fala-mediada-texto-ao-vivo
-- 2026-12-04 · SPEC-419 `done` — latencia-embedding-timeout-curto
 <!-- recent:end -->
 
 ## Notas da onda em curso (coordenador)

@@ -5,7 +5,7 @@
 
 ---
 
-## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 404, 420 fechadas; 429 e 433 Etapa 0 pousadas; 423 Fase A `on` no staging)
+## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 384, 392, 404, 420 fechadas; 429, 433 Etapa 0 e 423 Fase B pousadas; 423 Fase A `on` no staging)
 
 Pedido do dono: "finalize tudo que está em aberto". Decisões dele na sessão: piso de RAM liberado no dia (um agente
 por vez), escrita no staging, push da `main` a cada pouso verde e revisado, conserto dos PRs simples do Dependabot,
@@ -75,7 +75,33 @@ recomendação dos autores.
   a decisão ficou com o dono (D6 da spec). Achado de operação: na Vercel a desconexão do cliente não chega ao gerador
   (`outcome=ok` nas 22; `sse.worker_finished_after_disconnect` nunca aparece). Smokes verdes no deploy final.
   Observação: 4 `sse.token_replace` com `reason=start` em turnos seguidos do smoke de mundo da 384 (turno, não
-  abertura); fica para investigar.
+  abertura; mesmo prefixo comum de 27 caracteres, texto final ~300 caracteres maior). Uma sonda de 5 turnos no mesmo
+  deploy não reproduziu (0 troca). Fica como follow-up da 319/421: medir a taxa em ≥ 30 turnos.
+- **384 `done`: as 7 flags `release` aposentadas** (lote em `27eff22d`, limpeza em `e5d38ef4`): `RPG_LORE_QUESTS`, `RPG_WORLD_QUESTS`,
+  `RPG_RUMORS`, `RPG_CALENDAR`, `RPG_COMPANION_SOUL`, `RPG_NPC_TWO_PHASE` e `RPG_REPLAN_AFTER` não são mais lidas. As
+  quatro primeiras seguem o motor do mundo (`RPG_WORLD_ENGINE`); as três últimas ficam sempre ligadas. Antes do lote,
+  cada uma foi provada no staging com turnos reais (`docs/spec384/d1-smoke-*.json`; companheiro recrutado no turno 6).
+  Prova de que o caminho padrão não mudou (`docs/spec384/d1-w2.md`): 301 casos de eval e 16 perfis de playtest iguais
+  antes e depois. Revisão Opus: aprovada com follow-ups, 2 P2 de teste corrigidos antes do pouso. A suíte completa
+  pegou 3 gates de arquivo fora do alcance dos testes de escopo (import morto em `agents/npc.py`, evento
+  `rumor.shadow_born` sem emissor no catálogo, baseline do ruff folgado); consertados e conferidos pelo revisor. 2ª
+  passada: 12524 passed, 0 falha. O `land_check` ainda barrou o pouso por dois motivos: 7 testes cujo helper de
+  asserção não tinha nome que o gate reconhece, e a revisão do draft de 03/11, que nunca tinha ganho rodada de
+  fechamento (o gate é de 12/11); o revisor conferiu P1-1 a P1-3 e P2-1 a P2-9 contra a spec e o código e fechou.
+  Achado de ferramenta: `weak_tests.py` tira o `_` inicial do nome chamado, mas não do nome do helper local, então
+  helper privado só conta se começar com `assert`/`check`/`expect`/`verify`.
+- **384, depois do lote: staging em `27eff22d` e limpeza da R1.4.** `validate`, `audit-local` e `eval-gates` verdes no
+  sha. Deploy com `RPG_RUMORS=off` deixada à mão no projeto Vercel, para provar que a variável órfã não muda nada: em
+  3 partidas reais (37 turnos, 0 erro 5xx) nasceu 1 rumor e 2 foram ouvidos, 2 quests de lore foram oferecidas, o
+  calendário virou os dias com estação e o companheiro foi recrutado com rótulo de aprovação. A 1ª partida não
+  mostrou rumor nem quest: o rumor nasce com probabilidade 0,5 por dia e o pedido de trabalho sem nome foi parar no
+  narrador (`not_npc`); o plano `days` do script de smoke (trabalho pedido ao NPC pelo nome, 6 noites) cobre isso.
+  Offline, o simulador do mundo dá saída idêntica byte a byte com as 7 variáveis em `off` e sem elas. Depois:
+  `RPG_RUMORS` e `RPG_LORE_QUESTS` apagadas do projeto Vercel pela CLI, redeploy, os 3 smokes verdes, e o commit de
+  limpeza (7 entradas fora de `config/flags.yaml`, `REMOVED_NAMES` de volta ao original, script de smoke com slugs).
+  Revisão Opus da limpeza e da evidência: aprovada com follow-ups P3. Suíte: 12525 passed, 0 falha. Ficam para specs
+  próprias: apagar o combate sem tabuleiro (D4, travas G1–G4; a G2 é do dono), aposentar `RPG_WORLD_ENGINE` e
+  promover as 9 flags do D2.
 - **392 `done`** (`87fb419c`): `App.tsx` de 965 para 274 linhas, com `useAccountBalance` e `useAuthSession`, `useTurn`
   e `useGameActions` extraídos sem mudar comportamento. A spec previa 5 commits; as Etapas 2 e 3 foram fundidas porque
   o compilador do `react-hooks` passa a analisar o `App` assim que o saldo vira hook. Caso novo no `turn-retry`: 401 no
