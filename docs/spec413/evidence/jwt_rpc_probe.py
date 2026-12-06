@@ -5,10 +5,15 @@ o mesmo que `s192.Admin` usa para todo usuario sintetico do staging (R-01): nao 
 desenho e nenhum captcha e resolvido ou forjado. Nada de segredo/JWT e impresso. Sem escrita de carteira.
 """
 
-import json, os, sys
+import json
+import os
+import sys
 
 sys.path.insert(0, os.getcwd())
+from pathlib import Path
+
 import httpx
+
 from scripts.staging import s192
 
 RPCS = (
@@ -66,7 +71,7 @@ def main() -> int:
         and len(out["checks"]) == 6
         and all(c["status"] == 404 and c["pgrst"] == "PGRST202" for c in out["checks"].values())
     )
-    open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(out, ensure_ascii=False, indent=1))
+    Path(sys.argv[1]).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(out, ensure_ascii=False))
     return 0 if out["ok"] else 1
 
