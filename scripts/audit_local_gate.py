@@ -33,6 +33,7 @@ INFRA_TEST_FILES = (
     "tests/test_opening_stream_local.py",  # SPEC-423 I1 (SPEC-435 R3)
     "tests/test_wallet_local.py",  # SPEC-413: papéis de cliente sem RPC; carteira isolada
     "tests/test_spec413_rollback_local.py",  # SPEC-413: rollback.sql em Postgres real
+    "tests/test_account_lifecycle_local.py",  # SPEC-413 R4 (revisão R2-P1-1)
     "tests/test_worker_fence_local.py",
     "tests/test_dynamic_art_local.py",
     "tests/test_chronicle_local.py",

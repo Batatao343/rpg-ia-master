@@ -62,6 +62,10 @@ def test_gate_script_imports_when_run_as_script(tmp_path):
 def test_gate_runs_spec413_proofs():
     # SPEC-413: os dois critérios que pedem Postgres real (RPCs ausentes para papéis de cliente e
     # `rollback.sql`) só têm banco no gate do `audit-local`.
-    for name in ("tests/test_wallet_local.py", "tests/test_spec413_rollback_local.py"):
+    for name in (
+        "tests/test_wallet_local.py",
+        "tests/test_spec413_rollback_local.py",
+        "tests/test_account_lifecycle_local.py",
+    ):
         assert name in gate.INFRA_TEST_FILES
         assert (ROOT / name).exists()

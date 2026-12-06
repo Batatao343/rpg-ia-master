@@ -260,7 +260,8 @@ def test_stale_jwt_denied_in_backend_direct_wallet_and_storage(deletion_case, mo
         ).fetchone()["ok"]
         is False
     )
-    assert PostgresWallet(c.pool).balance(c.a).available_milli == 0
+    # O gate do backend é o `verify` acima (Unauthorized) + `runtime_session_active` falso: A nunca
+    # teve carteira, então um `balance(c.a) == 0` aqui não provaria nada (revisão SPEC-413 P3-1).
     with c.db.transaction():
         c.db.execute("select set_config('request.jwt.claim.sub',%s,true)", (str(c.a.user_id),))
         c.db.execute(
