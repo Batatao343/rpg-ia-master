@@ -298,3 +298,9 @@ Staging, DeepSeek (Groq como 2º), teto **US$ 0,25**:
   final menor que o mostrado: corte do guard final não previsto pelo `risk`) fica em observação (1/58).
   Revisão Sol do fix: APPROVED_WITH_FOLLOWUPS (`handoffs/SPEC-319-sol-review.md` § follow-up loot) — P2-1: combate
   streama e reescreve no fim (vitória/`species_drift`); medir `token_replace` da rota combate antes de mexer.
+
+- 06/12 (pós-`done`, seguimento da leva de latência): `sse.token_replace` medido em 45 turnos reais no staging
+  (deploy `927d62fa`, 3 sessões do roteiro do L0): **1 troca em 45 (2,2 %)**, motivo `tail`, num turno de NPC novo
+  (mostrado 1.234 caracteres, final 1.037, prefixo comum de 61); 0 erro, 45 de 45 `turn_delivery` casados. Dentro do alvo de 5 %. As
+  "4 trocas seguidas" vistas num smoke de 05/12 não se repetiram (a sonda de 5 turnos também deu 0). Evidência:
+  `docs/auditorias/latencia-staging-2026-12-06/token_replace_45_turnos.json`.

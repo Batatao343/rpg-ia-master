@@ -1,6 +1,6 @@
 # SPEC-435 — CI: ref `main` no job de testes em PR, folga no `docs-only` e teste da abertura no `audit-local`
 
-> **Status:** `in-progress` (06/12: implementada no worktree; falta o `audit-local` da branch e o pouso) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; veto do dono continua possível)
+> **Status:** `done` (06/12: pousada em `1f38c576`; `validate` verde na `main` e o PR #85 do Dependabot, atualizado sobre a `main` nova, passou no job `test` com os dois guardas de golden) · antes `in-progress` (06/12: implementada no worktree; faltava o `audit-local` da branch e o pouso) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; veto do dono continua possível)
 > **Criada:** 2026-12-06 · **Atualizada:** 2026-12-06
 > **Depende de:** nada
 > **Desbloqueia:** merge dos PRs do Dependabot que só dependem do job `test` (hoje o #85); critério I1 da SPEC-423
@@ -100,10 +100,10 @@ N/A — sem thread/async/cancelamento.
 
 - [x] Os 5 testes da Etapa 1 falham antes (menos o de credenciais, que já vale) e passam depois. (4 falhas e 1 verde antes; 5 verdes depois; escopo 41 passed.)
 - [x] `audit-local` da branch verde com `test_commit_create_same_operation_once` executado, não pulado. (Run `47675525201` no commit `94da2978`: 61 testes, 0 falha; no JUnit o teste aparece executado em 0,025 s.)
-- [ ] `validate` verde na `main` depois do push (jobs `test` e `workflow-lint`).
-- [ ] Um PR do Dependabot rebaseado sobre a `main` nova passa nos dois guardas de golden.
+- [x] `validate` verde na `main` depois do push (jobs `test` e `workflow-lint`). (Verde em `927d62fa`, o primeiro commit de código depois do pouso em `1f38c576`.)
+- [x] Um PR do Dependabot rebaseado sobre a `main` nova passa nos dois guardas de golden. (PR #85, depois de `gh pr update-branch 85`: job `test` verde, com `api-fuzz`, `deterministic-evals`, `infra-browser`, `types` e `workflow-lint`. `gh run rerun` não serve: reusa o workflow antigo.)
 - [x] `uv run pytest` verde (suíte completa offline). (`FULL_N=2 full.sh` no worktree: 12529 passed, 332 skipped, 1 xfailed e 1 falha, `test_real_index_matches_spec_headers`, porque o status do cabeçalho mudou na branch e o índice só é regenerado no `wt.sh sync`; depois do sync o teste do índice e o escopo passam.)
-- [ ] Guard de FallbackLLM: não se aplica. Saves antigos: não se aplica.
+- [x] Guard de FallbackLLM: não se aplica. Saves antigos: não se aplica.
 
 ## 6. Smoke test com LLM real
 
@@ -114,8 +114,7 @@ Não se aplica (nenhum caminho de produto nem de LLM).
 - **Suíte completa depois do `wt.sh sync`:** não rodou de novo. A passada completa foi antes do sync; o rebase só trouxe
   commits de specs, docs e o preset do staging, e depois dele rodaram o teste do índice, o escopo e os testes do
   preset. A suíte inteira roda no `validate` da `main` depois do push.
-- **Guardas de golden num PR de verdade:** só dá para provar depois do pouso, com um PR atualizado sobre a `main`
-  nova (critério aberto até lá).
+- **Guardas de golden num PR de verdade:** provado depois do pouso no PR #85 (critério fechado em 06/12).
 
 ## 7. Riscos & compatibilidade
 
@@ -138,3 +137,5 @@ Não se aplica (nenhum caminho de produto nem de LLM).
   `fetch-depth` usa `'0'` e `'1'` entre aspas, porque `cond && 0 || 1` dá sempre 1 na expressão do Actions (zero
   é falso); (2) a lista de testes do gate virou `INFRA_TEST_FILES` por causa do teto de 100 linhas por função.
   `zizmor==1.32.0` no `validate.yml`: nenhum achado.
+- 2026-12-06, coordenador (fechamento): `validate` verde na `main`; PR #85 atualizado sobre a `main` nova com o job
+  `test` verde. `done`.
