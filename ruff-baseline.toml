@@ -141,7 +141,7 @@
 "services/abyss_events.py" = ["F401", "SIM103", "UP035"]
 "services/art_brief.py" = ["I001"]
 "services/art_triggers.py" = ["I001"]
-"services/audit_export.py" = ["B008", "C420", "F401", "I001", "PERF401", "PERF403", "UP035"]
+"services/audit_export.py" = ["C420", "F401", "I001", "PERF401", "PERF403", "UP035"]
 "services/audit_redaction.py" = ["F401", "I001", "SIM101", "UP035"]
 "services/audit_trace.py" = ["BLE001", "F401", "I001", "PERF401", "UP035"]
 "services/bestiary_knowledge.py" = ["ERA001", "F401", "UP035"]
