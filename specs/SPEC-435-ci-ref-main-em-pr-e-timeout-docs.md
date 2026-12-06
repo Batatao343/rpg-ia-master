@@ -1,6 +1,6 @@
 # SPEC-435 — CI: ref `main` no job de testes em PR, folga no `docs-only` e teste da abertura no `audit-local`
 
-> **Status:** `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; veto do dono continua possível)
+> **Status:** `in-progress` (06/12: implementada no worktree; falta o `audit-local` da branch e o pouso) · antes `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; veto do dono continua possível)
 > **Criada:** 2026-12-06 · **Atualizada:** 2026-12-06
 > **Depende de:** nada
 > **Desbloqueia:** merge dos PRs do Dependabot que só dependem do job `test` (hoje o #85); critério I1 da SPEC-423
@@ -58,7 +58,7 @@ ser cancelado por minutos e o teste da abertura roda no `audit-local`.
 
 - **Arquivos novos** — `tests/test_spec435_ci.py`.
 - **Arquivos alterados**
-  - `.github/workflows/validate.yml`, job `test`: `fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}`
+  - `.github/workflows/validate.yml`, job `test`: `fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}`
     no checkout e o passo abaixo logo depois dele; job `docs-only`: `timeout-minutes: 20`.
 
     ```yaml
@@ -68,7 +68,9 @@ ser cancelado por minutos e o teste da abertura roda no `audit-local`.
             run: git branch --force main origin/main
     ```
   - `scripts/audit_local_gate.py`: `"tests/test_opening_stream_local.py"` na lista do `pytest`, depois de
-    `tests/test_postgres_jobs_local.py` (ele importa a fixture `infra` desse arquivo).
+    `tests/test_postgres_jobs_local.py` (ele importa a fixture `infra` desse arquivo). A lista sai de `main()` e
+    vira a constante `INFRA_TEST_FILES`, na mesma ordem: com uma linha a mais `main()` passava de 100 linhas
+    (`tests/test_size_budget.py`).
 
 ### Concorrência
 
@@ -127,3 +129,8 @@ Não se aplica (nenhum caminho de produto nem de LLM).
 ## Histórico de mudanças
 
 - 2026-12-06: criada e aprovada.
+- 2026-12-06, coordenador (implementação): antes da mudança, 4 dos 5 testes falham e o de credenciais passa; o
+  teste do clone confirma o defeito (`git diff --quiet main` sai 128 sem a ref). Dois desvios do rascunho: (1) o
+  `fetch-depth` usa `'0'` e `'1'` entre aspas, porque `cond && 0 || 1` dá sempre 1 na expressão do Actions (zero
+  é falso); (2) a lista de testes do gate virou `INFRA_TEST_FILES` por causa do teto de 100 linhas por função.
+  `zizmor==1.32.0` no `validate.yml`: nenhum achado.
