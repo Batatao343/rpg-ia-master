@@ -1,0 +1,129 @@
+# SPEC-435 — CI: ref `main` no job de testes em PR, folga no `docs-only` e teste da abertura no `audit-local`
+
+> **Status:** `approved` (06/12: aprovada pelo coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos concluido"; veto do dono continua possível)
+> **Criada:** 2026-12-06 · **Atualizada:** 2026-12-06
+> **Depende de:** nada
+> **Desbloqueia:** merge dos PRs do Dependabot que só dependem do job `test` (hoje o #85); critério I1 da SPEC-423
+> **Risco:** `baixo` (tooling de CI; nenhum caminho de produto). Revisão: testes + lint, como manda o AGENTS.md § Qualidade. Não toca `.github/workflows/eval-gates.yml` nem outro caminho de `evals/protected-paths.txt`.
+> **Requer:** nada
+> **Domínios de revisão:** nenhum
+> **Evidência:** teste que falha antes (`tests/test_spec435_ci.py`); depois do pouso, o `validate` de um PR do Dependabot rebaseado e o `audit-local` da branch com `test_commit_create_same_operation_once` executado.
+
+---
+
+## 1. Contexto & Objetivo
+
+Três defeitos pequenos do CI, todos achados em 04–05/12:
+
+1. **Nenhum PR fica verde.** `tests/test_spec353_golden_guard.py:35-40` e `tests/test_spec363_golden_guard.py:10-22`
+   rodam `git diff --quiet main -- <golden>`. Em `push` na `main` o checkout cria a branch local `main` e o teste passa.
+   Em `pull_request` o job `test` do `validate` (`.github/workflows/validate.yml:49-57`) faz checkout raso do merge
+   commit, sem ref `main`: o `git diff` sai 128 e os dois testes falham. Vale para todo PR, inclusive os do
+   Dependabot (#85 e os demais).
+2. **O job `docs-only` está no limite.** `timeout-minutes: 10` (`validate.yml:36`) e o job leva de 6 a 9 minutos. Em
+   05/12 ele foi cancelado aos 83 % no commit `d39b53e4` e passou na reexecução em 7 minutos.
+3. **Um teste da SPEC-423 nunca rodou.** `tests/test_opening_stream_local.py::test_commit_create_same_operation_once`
+   é `infra_local` (pede Postgres) e não está na lista de `scripts/audit_local_gate.py:94-112`, o único lugar com
+   `RPG_TEST_DATABASE_URL`. O critério I1 da SPEC-423 ficou desmarcado por isso.
+
+Objetivo: os guardas de golden passam a valer em PR (comparando com a `main` de verdade), o `docs-only` deixa de
+ser cancelado por minutos e o teste da abertura roda no `audit-local`.
+
+## 2. Requisitos
+
+- **R1 — ref `main` no job `test` em PR.** Em `pull_request`, o checkout do job `test` traz as refs remotas
+  (`fetch-depth: 0`) e um passo seguinte cria a branch local `main` a partir de `origin/main`, sem rede
+  (`git branch --force main origin/main`), antes do `pytest`. Em `push` nada muda: `fetch-depth` continua 1 e o
+  passo não roda. `persist-credentials: false` continua.
+- **R2 — folga no `docs-only`.** `timeout-minutes` do job `docs-only` passa de 10 para 20.
+- **R3 — teste da abertura no `audit-local`.** `tests/test_opening_stream_local.py` entra na lista do
+  `scripts/audit_local_gate.py`.
+- **R4 — os testes dos guardas não mudam.** `tests/test_spec353_golden_guard.py` e
+  `tests/test_spec363_golden_guard.py` ficam como estão: o conserto é dar a eles a ref que pedem, não afrouxar o
+  guarda.
+
+### Fora de escopo
+
+- `eval-gates.yml`, `eval-protected.yml` e qualquer caminho de `evals/protected-paths.txt`.
+- Os PRs #81 (mexe em `eval-gates.yml`, pede `eval-governance`), #83 (pin do Playwright, contrato de e2e protegido),
+  #77 e #75 (major): seguem com o dono.
+- Acelerar o `docs-only` (só a folga muda).
+
+### Invariantes
+
+- **I1** — Em `push` na `main` o job `test` roda igual a hoje (teste: `test_main_ref_step_only_on_pull_request`).
+- **I2** — Nenhum job passa a guardar credencial (teste: `test_checkouts_do_not_persist_credentials`).
+
+## 3. Design técnico
+
+- **Arquivos novos** — `tests/test_spec435_ci.py`.
+- **Arquivos alterados**
+  - `.github/workflows/validate.yml`, job `test`: `fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}`
+    no checkout e o passo abaixo logo depois dele; job `docs-only`: `timeout-minutes: 20`.
+
+    ```yaml
+          # SPEC-435 R1: os guardas de golden rodam `git diff main`; em PR o checkout é o merge commit, sem a ref.
+          - name: Ref main para os guardas de golden (só em PR)
+            if: github.event_name == 'pull_request'
+            run: git branch --force main origin/main
+    ```
+  - `scripts/audit_local_gate.py`: `"tests/test_opening_stream_local.py"` na lista do `pytest`, depois de
+    `tests/test_postgres_jobs_local.py` (ele importa a fixture `infra` desse arquivo).
+
+### Concorrência
+
+N/A — sem thread/async/cancelamento.
+
+## 4. Plano passo a passo
+
+### Etapa 1 — testes que falham antes
+
+1. **Testes** (`tests/test_spec435_ci.py`):
+   - `test_main_ref_step_only_on_pull_request`: no YAML do `validate`, o job `test` tem um passo cujo `run` é
+     `git branch --force main origin/main`, com `if` restrito a `pull_request`, posicionado antes do passo do
+     `pytest`; o `fetch-depth` do checkout só é 0 em `pull_request`.
+   - `test_main_ref_step_makes_the_golden_diff_work`: num repositório temporário, um clone em HEAD solto e sem
+     branch `main` devolve 128 para `git diff --quiet main -- arquivo`; depois do comando do passo (lido do YAML),
+     devolve 0 sem diferença e 1 com o arquivo alterado.
+   - `test_docs_only_timeout_has_headroom`: `timeout-minutes` do `docs-only` ≥ 20.
+   - `test_audit_gate_runs_opening_stream_local`: o arquivo existe e está na lista do gate.
+   - `test_checkouts_do_not_persist_credentials`: todo `actions/checkout` do `validate` tem
+     `persist-credentials: false`.
+2. **Implementação:** os três arquivos da §3.
+3. **Verificação:** escopo (`tests/test_spec435_ci.py`, `tests/test_ci_docs_only.py`,
+   `tests/test_audit_local_gate_contract.py`, `tests/test_audit_local_workflow.py`, `tests/test_api_fuzz_harness.py`,
+   `tests/test_type_gate.py`); suíte completa 1× no pouso.
+
+## 5. Critérios de aceite
+
+- [ ] Os 5 testes da Etapa 1 falham antes (menos o de credenciais, que já vale) e passam depois.
+- [ ] `audit-local` da branch verde com `test_commit_create_same_operation_once` executado, não pulado.
+- [ ] `validate` verde na `main` depois do push (jobs `test` e `workflow-lint`).
+- [ ] Um PR do Dependabot rebaseado sobre a `main` nova passa nos dois guardas de golden.
+- [ ] `uv run pytest` verde (suíte completa offline).
+- [ ] Guard de FallbackLLM: não se aplica. Saves antigos: não se aplica.
+
+## 6. Smoke test com LLM real
+
+Não se aplica (nenhum caminho de produto nem de LLM).
+
+## Não rodou e por quê
+
+- A preencher no pouso.
+
+## 7. Riscos & compatibilidade
+
+- `fetch-depth: 0` em PR baixa o histórico inteiro no job `test` (o job `scope` já faz isso em todo run). Custo:
+  segundos por PR.
+- O teste da abertura nunca rodou contra Postgres real. Se ele falhar no `audit-local` da branch, o defeito é
+  achado antes do pouso e a correção entra aqui ou em spec própria, conforme o tamanho.
+- PR de fork: `pull_request` não recebe segredo e o passo novo não usa rede nem credencial.
+
+## 8. Decisões
+
+- **06/12, coordenador, por delegação do dono:** mexer em `validate.yml` deixou de esperar o dono (era o bloqueio
+  "Dependabot" do `ESTADO_ATUAL.md`). `eval-gates.yml` continua fora.
+
+## Histórico de mudanças
+
+- 2026-12-06: criada e aprovada.
