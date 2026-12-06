@@ -73,10 +73,16 @@ Aplicar no staging, rodar `smoke_ab.py` atualizado e `get_advisors` (R6). Revis�
 - [x] R0 registrado: nenhum chamador de produto, nenhum dependente em `pg_depend`/`pg_policies`.
 - [ ] `npx supabase test db`: o pgTAP novo falha antes e passa depois; os pgTAP existentes continuam verdes.
 - [x] Migração nova aplicada sem editar nenhuma antiga; `to_regprocedure` das 3 nulo no local e no staging. (staging 22/11; "local" = Postgres do `audit-local`)
-- [ ] Testes locais reescritos verdes; `test_spec191_migrations.py` verde sem mudança.
+- [x] Testes locais reescritos verdes; `test_spec191_migrations.py` verde sem mudança. (06/12: `tests/test_wallet_local.py` entrou no gate do `audit-local` e rodou pela 1ª vez no CI, 14 de 14 executados, 0 falha, run `47677278780` no commit `0c6254f7`; `test_spec191_migrations.py` roda na suíte de todo push.)
 - [ ] `smoke_ab.py` atualizado: RPC antiga responde ≥ 400 para A e anon; A×B da carteira provado pelo backend.
+      (06/12: o script está atualizado e `anon` deu 3× `404 PGRST202` no staging em 22/11. **A chamada com o JWT de A
+      não rodou no staging**: o login do script esbarra no Turnstile real e o script, de propósito, não contorna o
+      captcha. Prova equivalente oferecida ao revisor: `to_regprocedure` nulo para as 3 no staging (função que não
+      existe responde 404 para qualquer papel) e, no Postgres do CI, `test_client_roles_have_no_rpcs_or_writes_and_wallet_isolated`
+      (nenhuma função `SECURITY DEFINER` de `public` executável por `authenticated`/`anon`/`rpg_api`; saldo do dono
+      311 e do outro 0 pelo `PostgresWallet`). O veredito sobre aceitar a prova equivalente é do revisor.)
 - [x] `get_advisors(security)` no staging sem `authenticated_security_definer_function_executable` (evidência em `docs/spec413/README.md`).
-- [ ] `docs/spec413/rollback.sql` testado no local.
+- [x] `docs/spec413/rollback.sql` testado no local. (06/12, "local" = Postgres do `audit-local`: `tests/test_spec413_rollback_local.py` aplica o arquivo numa transação, confere as 3 funções, `EXECUTE` só para `authenticated`, `SECURITY DEFINER` e `search_path`, e desfaz; executado e verde no run `47677278780`.)
 - [ ] `uv run pytest` verde (suíte completa, 1× no pouso); revisão `spec-reviewer` APPROVED.
 
 ## 6. Smoke test com LLM real
