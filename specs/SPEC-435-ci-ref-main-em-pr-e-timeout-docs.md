@@ -98,11 +98,11 @@ N/A — sem thread/async/cancelamento.
 
 ## 5. Critérios de aceite
 
-- [ ] Os 5 testes da Etapa 1 falham antes (menos o de credenciais, que já vale) e passam depois.
-- [ ] `audit-local` da branch verde com `test_commit_create_same_operation_once` executado, não pulado.
+- [x] Os 5 testes da Etapa 1 falham antes (menos o de credenciais, que já vale) e passam depois. (4 falhas e 1 verde antes; 5 verdes depois; escopo 41 passed.)
+- [x] `audit-local` da branch verde com `test_commit_create_same_operation_once` executado, não pulado. (Run `47675525201` no commit `94da2978`: 61 testes, 0 falha; no JUnit o teste aparece executado em 0,025 s.)
 - [ ] `validate` verde na `main` depois do push (jobs `test` e `workflow-lint`).
 - [ ] Um PR do Dependabot rebaseado sobre a `main` nova passa nos dois guardas de golden.
-- [ ] `uv run pytest` verde (suíte completa offline).
+- [x] `uv run pytest` verde (suíte completa offline). (`FULL_N=2 full.sh` no worktree: 12529 passed, 332 skipped, 1 xfailed e 1 falha, `test_real_index_matches_spec_headers`, porque o status do cabeçalho mudou na branch e o índice só é regenerado no `wt.sh sync`; depois do sync o teste do índice e o escopo passam.)
 - [ ] Guard de FallbackLLM: não se aplica. Saves antigos: não se aplica.
 
 ## 6. Smoke test com LLM real
@@ -111,7 +111,11 @@ Não se aplica (nenhum caminho de produto nem de LLM).
 
 ## Não rodou e por quê
 
-- A preencher no pouso.
+- **Suíte completa depois do `wt.sh sync`:** não rodou de novo. A passada completa foi antes do sync; o rebase só trouxe
+  commits de specs, docs e o preset do staging, e depois dele rodaram o teste do índice, o escopo e os testes do
+  preset. A suíte inteira roda no `validate` da `main` depois do push.
+- **Guardas de golden num PR de verdade:** só dá para provar depois do pouso, com um PR atualizado sobre a `main`
+  nova (critério aberto até lá).
 
 ## 7. Riscos & compatibilidade
 
