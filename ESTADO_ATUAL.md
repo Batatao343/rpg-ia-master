@@ -37,7 +37,8 @@ Só ação externa do dono; "quando ele disser" = o que o coordenador executa na
 | **SPEC-422** | (a) narrador não apresenta NPC novo em descanso sem gancho, ou (b) gravar sem IA o NPC apresentado | resposta → spec, depois `on` |
 | **SPEC-404 F2** | rota `minerio_skallgard_brekmar` dá prejuízo (33 × 25): subir a recompensa ou trocar o item | resposta → ajuste |
 | **SPEC-384 D4** | G2: virar o default de `RPG_CARD_DECK` para `on` no código | "pode" → spec do corte |
-| **Dependabot** | nenhum PR fica verde: o `golden_guard` pede a ref `main`, ausente no job `test` em PR; o conserto mexe em workflow. #81 pede `eval-governance`; #83 o pin do Playwright; #77 e #75 são major | "pode" → spec do CI, depois merge |
+| **Dependabot** | nenhum PR fica verde: o `golden_guard` pede a ref `main`, ausente no job `test` em PR (conserto mexe em workflow). #81 pede `eval-governance`; #83, #77 e #75 são pin ou major | "pode" → spec do CI, depois merge |
+| **SPEC-380** | aprovar o lote no `eval-governance` (D6) e criar o environment `llm-playtest` com as 3 chaves (D2) | "feito" → smoke e playtest semanal |
 | **Latência** | ligar `on` da 427 e calibrar a 428 depois dos smokes | resposta por spec |
 | **Branches** | apagar a remota `spec-380`; decidir `spec-214` (1 commit não pousado), `spec-383-etapa4-wip` (superada pela 392) e o stash da 349 | resposta por item |
 | **Vídeos** | assistir os shorts; os 7 achados de `docs/descricao_projeto/achados-produto-2026-11.md` virarem spec | — |
