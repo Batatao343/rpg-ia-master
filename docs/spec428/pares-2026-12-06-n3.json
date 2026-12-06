@@ -1,0 +1,1349 @@
+{
+  "git_sha": "70781078",
+  "calls": 60,
+  "summary": {
+    "classes": {
+      "cena": {
+        "control": false,
+        "off": {
+          "n": 12,
+          "median_chars": 1227.5,
+          "option_fraction": 0.4166666666666667,
+          "in_range_fraction": 0.16666666666666666
+        },
+        "on": {
+          "n": 12,
+          "median_chars": 782.5,
+          "option_fraction": 0.0,
+          "in_range_fraction": 0.5833333333333334
+        },
+        "median_diff_on_minus_off": -445.0
+      },
+      "fala_mediada": {
+        "control": false,
+        "off": {
+          "n": 6,
+          "median_chars": 1305.5,
+          "option_fraction": 0.6666666666666666,
+          "in_range_fraction": 0.0
+        },
+        "on": {
+          "n": 6,
+          "median_chars": 790.0,
+          "option_fraction": 0.5,
+          "in_range_fraction": 1.0
+        },
+        "median_diff_on_minus_off": -515.5
+      },
+      "descanso": {
+        "control": false,
+        "off": {
+          "n": 6,
+          "median_chars": 1085.5,
+          "option_fraction": 0.3333333333333333,
+          "in_range_fraction": 0.5
+        },
+        "on": {
+          "n": 6,
+          "median_chars": 753.0,
+          "option_fraction": 0.0,
+          "in_range_fraction": 0.16666666666666666
+        },
+        "median_diff_on_minus_off": -332.5
+      },
+      "local_novo": {
+        "control": true,
+        "off": {
+          "n": 3,
+          "median_chars": 1469,
+          "option_fraction": 0.3333333333333333,
+          "in_range_fraction": null
+        },
+        "on": {
+          "n": 3,
+          "median_chars": 1356,
+          "option_fraction": 0.3333333333333333,
+          "in_range_fraction": null
+        },
+        "median_diff_on_minus_off": -113
+      },
+      "revelacao": {
+        "control": true,
+        "off": {
+          "n": 3,
+          "median_chars": 1485,
+          "option_fraction": 0.3333333333333333,
+          "in_range_fraction": null
+        },
+        "on": {
+          "n": 3,
+          "median_chars": 1368,
+          "option_fraction": 0.3333333333333333,
+          "in_range_fraction": null
+        },
+        "median_diff_on_minus_off": -117
+      }
+    },
+    "providers": {
+      "off": [
+        "deepseek/deepseek-v4-flash"
+      ],
+      "on": [
+        "deepseek/deepseek-v4-flash"
+      ]
+    },
+    "excluded_pairs": []
+  },
+  "pairs": [
+    {
+      "id": "cena-1",
+      "expected_class": "cena",
+      "input_hash": "1c2a42b270416898",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 836,
+          "paragraphs": 2,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          836,
+          1113,
+          956
+        ],
+        "samples": [
+          {
+            "chars": 836,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 1113,
+            "paragraphs": 3,
+            "option_lines": 3
+          },
+          {
+            "chars": 956,
+            "paragraphs": 3,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 674,
+          "paragraphs": 2,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          674,
+          874,
+          639
+        ],
+        "samples": [
+          {
+            "chars": 674,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 874,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 639,
+            "paragraphs": 2,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "cena-2",
+      "expected_class": "cena",
+      "input_hash": "9036b0ccc11aa3bb",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1055,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1055,
+          1309,
+          1227
+        ],
+        "samples": [
+          {
+            "chars": 1055,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1309,
+            "paragraphs": 2,
+            "option_lines": 2
+          },
+          {
+            "chars": 1227,
+            "paragraphs": 3,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 989,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          989,
+          885,
+          723
+        ],
+        "samples": [
+          {
+            "chars": 989,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 885,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 723,
+            "paragraphs": 2,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "cena-3",
+      "expected_class": "cena",
+      "input_hash": "0528c392e7e66178",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1099,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1099,
+          1228,
+          1431
+        ],
+        "samples": [
+          {
+            "chars": 1099,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1228,
+            "paragraphs": 3,
+            "option_lines": 2
+          },
+          {
+            "chars": 1431,
+            "paragraphs": 3,
+            "option_lines": 4
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 805,
+          "paragraphs": 2,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          805,
+          659,
+          706
+        ],
+        "samples": [
+          {
+            "chars": 805,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 659,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 706,
+            "paragraphs": 2,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "fala-mediada-1",
+      "expected_class": "fala_mediada",
+      "input_hash": "eb82ae8d9fdb50d1",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1751,
+          "paragraphs": 3,
+          "option_lines": 3
+        },
+        "sample_chars": [
+          1751,
+          1141,
+          1332
+        ],
+        "samples": [
+          {
+            "chars": 1751,
+            "paragraphs": 3,
+            "option_lines": 3
+          },
+          {
+            "chars": 1141,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 1332,
+            "paragraphs": 2,
+            "option_lines": 3
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 788,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          788,
+          792,
+          876
+        ],
+        "samples": [
+          {
+            "chars": 788,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 792,
+            "paragraphs": 2,
+            "option_lines": 2
+          },
+          {
+            "chars": 876,
+            "paragraphs": 2,
+            "option_lines": 2
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "fala-mediada-2",
+      "expected_class": "fala_mediada",
+      "input_hash": "1b95ad6ec28601f9",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1279,
+          "paragraphs": 2,
+          "option_lines": 3
+        },
+        "sample_chars": [
+          1279,
+          907,
+          1486
+        ],
+        "samples": [
+          {
+            "chars": 1279,
+            "paragraphs": 2,
+            "option_lines": 3
+          },
+          {
+            "chars": 907,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1486,
+            "paragraphs": 3,
+            "option_lines": 3
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 856,
+          "paragraphs": 2,
+          "option_lines": 2
+        },
+        "sample_chars": [
+          856,
+          757,
+          632
+        ],
+        "samples": [
+          {
+            "chars": 856,
+            "paragraphs": 2,
+            "option_lines": 2
+          },
+          {
+            "chars": 757,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 632,
+            "paragraphs": 2,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "descanso-1",
+      "expected_class": "descanso",
+      "input_hash": "32a7c1bf395aa8d3",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1188,
+          "paragraphs": 2,
+          "option_lines": 3
+        },
+        "sample_chars": [
+          1188,
+          1138,
+          821
+        ],
+        "samples": [
+          {
+            "chars": 1188,
+            "paragraphs": 2,
+            "option_lines": 3
+          },
+          {
+            "chars": 1138,
+            "paragraphs": 3,
+            "option_lines": 3
+          },
+          {
+            "chars": 821,
+            "paragraphs": 3,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 695,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          695,
+          738,
+          797
+        ],
+        "samples": [
+          {
+            "chars": 695,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 738,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 797,
+            "paragraphs": 2,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "descanso-2",
+      "expected_class": "descanso",
+      "input_hash": "d5ac4319b40cb524",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1187,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1187,
+          1011,
+          1033
+        ],
+        "samples": [
+          {
+            "chars": 1187,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1011,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1033,
+            "paragraphs": 3,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 702,
+          "paragraphs": 2,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          702,
+          925,
+          768
+        ],
+        "samples": [
+          {
+            "chars": 702,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 925,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 768,
+            "paragraphs": 2,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "local-visitado",
+      "expected_class": "cena",
+      "input_hash": "76613cf2e34abf57",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1277,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1277,
+          1697,
+          2027
+        ],
+        "samples": [
+          {
+            "chars": 1277,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1697,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 2027,
+            "paragraphs": 3,
+            "option_lines": 3
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 760,
+          "paragraphs": 2,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          760,
+          819,
+          890
+        ],
+        "samples": [
+          {
+            "chars": 760,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 819,
+            "paragraphs": 2,
+            "option_lines": 0
+          },
+          {
+            "chars": 890,
+            "paragraphs": 2,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "controle-local-novo",
+      "expected_class": "local_novo",
+      "input_hash": "76613cf2e34abf57",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1622,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1622,
+          1343,
+          1469
+        ],
+        "samples": [
+          {
+            "chars": 1622,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1343,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1469,
+            "paragraphs": 3,
+            "option_lines": 2
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 1356,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1356,
+          1339,
+          1397
+        ],
+        "samples": [
+          {
+            "chars": 1356,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1339,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1397,
+            "paragraphs": 3,
+            "option_lines": 3
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "controle-revelacao",
+      "expected_class": "revelacao",
+      "input_hash": "235459a2c47c41e4",
+      "comparavel": true,
+      "motivo": "",
+      "off": {
+        "counts": {
+          "chars": 1485,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1485,
+          1336,
+          1671
+        ],
+        "samples": [
+          {
+            "chars": 1485,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1336,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1671,
+            "paragraphs": 3,
+            "option_lines": 3
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      },
+      "on": {
+        "counts": {
+          "chars": 1283,
+          "paragraphs": 3,
+          "option_lines": 0
+        },
+        "sample_chars": [
+          1283,
+          1942,
+          1368
+        ],
+        "samples": [
+          {
+            "chars": 1283,
+            "paragraphs": 3,
+            "option_lines": 0
+          },
+          {
+            "chars": 1942,
+            "paragraphs": 3,
+            "option_lines": 2
+          },
+          {
+            "chars": 1368,
+            "paragraphs": 3,
+            "option_lines": 0
+          }
+        ],
+        "attempts": [],
+        "llm_attempts": [
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 0
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 1
+          },
+          {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "success",
+            "http_status": 0,
+            "attempt_index": 0,
+            "fell_back": false,
+            "sample": 2
+          }
+        ]
+      }
+    }
+  ]
+}
