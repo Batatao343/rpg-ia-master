@@ -277,6 +277,44 @@ def test_gate_xfails_are_strict_and_cite_a_spec():
         assert _xfail_violations(source) == [], name
 
 
+def test_gate_provides_env_for_lote_a(monkeypatch):
+    """SPEC-440 R9.3a: GoTrue e `rpg_runtime` não pulam por falta de variável no gate."""
+    monkeypatch.setattr(gate, "_runtime_dsn", lambda: "postgresql://rpg_runtime:x@127.0.0.1:1/db")
+    status = {
+        "API_URL": "http://127.0.0.1:55321",
+        "PUBLISHABLE_KEY": "pk",
+        "SERVICE_ROLE_KEY": "sk",
+    }
+    p = "RPG_TEST_"  # concatenado: este arquivo não pode casar o oráculo do R1
+    assert gate._stack_env(status) == {
+        p + "SUPABASE_URL": "http://127.0.0.1:55321",
+        p + "SUPABASE_PUBLISHABLE": "pk",
+        p + "SUPABASE_SERVICE": "sk",
+        p + "RUNTIME_DATABASE_URL": "postgresql://rpg_runtime:x@127.0.0.1:1/db",
+    }
+    monkeypatch.setattr(gate, "_runtime_dsn", lambda: None)
+    assert p + "RUNTIME_DATABASE_URL" not in gate._stack_env(status)
+    assert "_stack_env(status)" in (ROOT / "scripts" / "audit_local_gate.py").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_gate_includes_lote_a_after_the_original_files():
+    """SPEC-440 §3.2: arquivos novos entram depois dos 15 atuais, na ordem do lote (I1)."""
+    infra = gate.INFRA_TEST_FILES
+    assert infra[0] == "tests/test_context_identity_local.py"
+    assert infra[14] == "tests/test_mutation_api_local.py"
+    assert infra[15:21] == (
+        "tests/test_spec297_shared_pool_local.py",
+        "tests/test_session_hardening_local.py",
+        "tests/test_runtime_role_local.py",
+        "tests/test_account_auth_gotrue_local.py",
+        "tests/test_hosted_supabase_local.py",
+        "tests/test_owner_tables_inventory.py",
+    )
+    assert "tests/test_rls_effective.py" in gate.SECURITY_TEST_FILES
+
+
 def test_gate_runs_spec413_proofs():
     # SPEC-413: os dois critérios que pedem Postgres real (RPCs ausentes para papéis de cliente e
     # `rollback.sql`) só têm banco no gate do `audit-local`.

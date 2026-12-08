@@ -242,6 +242,16 @@ job `infra-browser` 3 min 56 s (20:12:40 → 20:16:36 UTC), skips no JUnit do ar
 |---|---|---|---|---|---|
 | baseline | `183fba4f` | `48150977423` | 63 s | 3 min 56 s | 83 / 0 / 1 / 0 |
 
+Execução (executor, 08/12): Etapa 1 em `ee3fef97`; Lote A incluído no commit seguinte, run pendente
+(coordenador). Decisões: (1) o skip do baseline, `test_espolio_replay_with_same_action_id_pays_once`,
+ficou em `ALLOWED_SKIPS`: dar espólio pendente exige o servidor do gate com `RPG_CARD_REWARDS=on` e
+uma campanha com vitória em combate, o que muda o setup do que o teste prova e não dá para verificar
+sem a stack; (2) R5 aceita `pendente-lote` além de `sem-stack` para arquivo `security_local`, só
+enquanto o lote não entra (a Etapa 1 manda os 40 para `EXCLUDED_TEST_FILES`, o que o texto estrito do
+R5 proibiria; o R6 impede que sobre no `done`); (3) lote A: login contra a API do gate = 0 novos
+(total 3); env novo: `RPG_TEST_SUPABASE_URL/_PUBLISHABLE/_SERVICE` do `_supabase_status()` e
+`RPG_TEST_RUNTIME_DATABASE_URL`, com senha de teste dada ao `rpg_runtime` pelo gate.
+
 | Arquivo | Teste | Classe (R9) | Evidência | Ação | Run |
 |---|---|---|---|---|---|
 

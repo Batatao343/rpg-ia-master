@@ -25,6 +25,7 @@ SECURITY_TEST_FILES = (
     "tests/test_rls_local.py",
     "tests/test_storage_security_local.py",
     "tests/test_http_idor_local.py",
+    "tests/test_rls_effective.py",  # SPEC-440 lote A (R5): RLS efetiva por request
 )
 
 # Rodam nesta ordem, contra o Postgres e a API local do gate (SPEC-435: lista fora de `main`).
@@ -44,6 +45,13 @@ INFRA_TEST_FILES = (
     "tests/test_artwork_recovery_browser.py",
     "tests/test_process_crash_local.py",
     "tests/test_mutation_api_local.py",
+    # SPEC-440 lote A (RLS, sessão e papéis), na ordem do lote:
+    "tests/test_spec297_shared_pool_local.py",
+    "tests/test_session_hardening_local.py",  # TestClient em processo: não usa a API do gate
+    "tests/test_runtime_role_local.py",  # pede RPG_TEST_RUNTIME_DATABASE_URL (`_stack_env`)
+    "tests/test_account_auth_gotrue_local.py",  # pede RPG_TEST_SUPABASE_* (`_stack_env`)
+    "tests/test_hosted_supabase_local.py",
+    "tests/test_owner_tables_inventory.py",
 )
 
 
@@ -71,18 +79,6 @@ EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
         _SINCE,
         "CSRF e cookies em memória; nenhum teste lê banco e todos passam na suíte default",
     ),
-    **{
-        f"tests/{name}.py": _pending("A")
-        for name in (
-            "test_rls_effective",
-            "test_spec297_shared_pool_local",
-            "test_session_hardening_local",
-            "test_runtime_role_local",
-            "test_account_auth_gotrue_local",
-            "test_hosted_supabase_local",
-            "test_owner_tables_inventory",
-        )
-    },
     **{
         f"tests/{name}.py": _pending("B")
         for name in (
@@ -193,6 +189,36 @@ def unexpected_skips(
     return forbidden, stale
 
 
+_DB_URL = "postgresql://postgres:postgres@127.0.0.1:55322/postgres"
+_RUNTIME_ROLE_PASSWORD = "local-gate-runtime"  # banco efêmero do job; nunca staging/produção
+
+
+def _runtime_dsn() -> str | None:
+    """DSN do `rpg_runtime` (SPEC-440 lote A): a migration cria o papel sem senha; o gate dá uma."""
+    try:
+        import psycopg
+
+        with psycopg.connect(_DB_URL, autocommit=True, connect_timeout=5) as admin:
+            admin.execute(f"alter role rpg_runtime password '{_RUNTIME_ROLE_PASSWORD}'")
+    except Exception as exc:  # noqa: BLE001 - sem a variável o teste pula e o R7 reprova o skip
+        print(f"audit gate: rpg_runtime sem senha ({type(exc).__name__}: {exc})", file=sys.stderr)
+        return None
+    return f"postgresql://rpg_runtime:{_RUNTIME_ROLE_PASSWORD}@127.0.0.1:55322/postgres"
+
+
+def _stack_env(status: Mapping[str, str]) -> dict[str, str]:
+    """Variáveis que só a stack tem e que os testes de `INFRA_TEST_FILES` pedem (SPEC-440 R9.3a)."""
+    env = {
+        "RPG_TEST_SUPABASE_URL": status["API_URL"],
+        "RPG_TEST_SUPABASE_PUBLISHABLE": status["PUBLISHABLE_KEY"],
+        "RPG_TEST_SUPABASE_SERVICE": status["SERVICE_ROLE_KEY"],
+    }
+    runtime = _runtime_dsn()
+    if runtime:
+        env["RPG_TEST_RUNTIME_DATABASE_URL"] = runtime
+    return env
+
+
 def _check_skips(junit_path: Path) -> int:
     forbidden, stale = unexpected_skips(
         junit_path, (*SECURITY_TEST_FILES, *INFRA_TEST_FILES), ALLOWED_SKIPS
@@ -229,7 +255,7 @@ def main() -> int:
         "RPG_FORCE_MOCK": "1",
         "RPG_VISUAL_BROWSER": "1",
         "RPG_AUDIT_BROWSER_URL": url,
-        "RPG_TEST_DATABASE_URL": "postgresql://postgres:postgres@127.0.0.1:55322/postgres",
+        "RPG_TEST_DATABASE_URL": _DB_URL,
     }
     status = _supabase_status()  # SPEC-337 R20: sem estas, test_storage_security_local pula
     env.update(
@@ -239,6 +265,7 @@ def main() -> int:
             "SUPABASE_SERVICE_ROLE_KEY": status["SERVICE_ROLE_KEY"],
         }
     )
+    env.update(_stack_env(status))  # SPEC-440 lote A: sem estas, os testes pulam e o R7 reprova
     artifacts = ROOT / "readiness_artifacts" / "audit"
     artifacts.mkdir(parents=True, exist_ok=True)
     env["RPG_AUDIT_ARTIFACTS"] = str(artifacts)
@@ -268,7 +295,9 @@ def main() -> int:
         # Orçamento de login: todos os testes abaixo batem na mesma API local, do mesmo IP,
         # e dividem o limiter de auth (`account_security.IP_ATTEMPTS` = 20 por 15 min).
         # Hoje são 3 POST /auth/login (2 em test_http_idor_local, 1 em
-        # test_mutation_api_local); o storage loga direto no GoTrue e não conta. Arquivo
+        # test_mutation_api_local); o storage loga direto no GoTrue e não conta. SPEC-440
+        # lote A soma 0: test_session_hardening_local usa TestClient em processo (outro IP,
+        # outras chaves), os demais não logam. Teto do R11: 15 por run. Arquivo
         # novo: login com escopo de módulo, nunca por teste. Nunca afrouxar o limiter de
         # produção para caber aqui.
         result_code = subprocess.run(
