@@ -1,6 +1,6 @@
 # SPEC-440 — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
 
-> **Status:** `draft`
+> **Status:** `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Depende de:** SPEC-337, SPEC-413, SPEC-416 e SPEC-435 (todas `done`; definem o gate atual, a regra de "sem skip" e o pgTAP no mesmo job)
 > **Desbloqueia:** I7 da SPEC-429 (`test_legacy_stream_interrupted_row_round_trips`, hoje sem lugar para rodar); a afirmação "coberto pelo CI" de qualquer spec que tenha teste `infra_local`
@@ -212,7 +212,7 @@ Contagens por `bash scripts/dev/py.sh -m pytest --collect-only -q -p no:cachepro
 | `test_chaos_local.py` | chaos | 1 / 1 | kill/restart (`scripts/chaos_test.run`) | D |
 | `test_browser_local.py` | browser | 2 / 2 | precisa `RPG_BROWSER_BASE_URL` (`:20-22`); o gate tem a URL da API local | D |
 
-Quantos testes dos 5 arquivos sem marca dependem do banco: `<MEDIR: bash scripts/dev/py.sh -m pytest -q -p no:cacheprovider -rs tests/test_spec195_reconciliation.py tests/test_image_quotes_local.py tests/test_stripe_checkout_local.py tests/test_stripe_checkout_concurrency_local.py tests/test_spec352_creature_portraits_db.py | grep -c "RPG_TEST_DATABASE_URL">`
+Quantos testes dos 5 arquivos sem marca dependem do banco: **82 de 119** (medido em 08/12, offline): `test_image_quotes_local` 22 de 22, `test_stripe_checkout_local` 23 de 23, `test_stripe_checkout_concurrency_local` 3 de 3, `test_spec352_creature_portraits_db` 33 de 33 e `test_spec195_reconciliation` 1 de 38 (os outros 37 passam sem banco)
 (roda offline e sem rede; os que dependem pulam).
 
 ### 3.2 Lotes
@@ -233,14 +233,14 @@ na ordem do lote. Os arquivos de lotes ainda não incluídos ficam em `EXCLUDED_
 
 ### 3.3 Registro de execução (preenchido pelo executor e pelo coordenador)
 
-Baseline (Etapa 0): run `<MEDIR: gh run list --workflow audit-local.yml --branch main --status success -L 1 --json databaseId,headSha>`,
-passo do gate `<MEDIR: gh run view <id> --json jobs --jq '.jobs[]|select(.name=="infra-browser").steps[]|select(.name|test("audit_local_gate"))|[.startedAt,.completedAt]'>`,
-job `infra-browser` `<MEDIR: mesmo comando, campos do job>`, skips no JUnit do artefato `audit-local-results`
-`<MEDIR: gh run download <id> -n audit-local-results -D <scratch> e contar <skipped> por classname no results.xml>`.
+Baseline (Etapa 0): run `48150977423` (`main` em `183fba4f`, 08/12),
+passo do gate 63 s (20:15:11 → 20:16:14 UTC),
+job `infra-browser` 3 min 56 s (20:12:40 → 20:16:36 UTC), skips no JUnit do artefato `audit-local-results`
+1 skip em 84 testes (83 passed, 0 failed), nos 18 arquivos: `tests.test_mutation_api_local::test_espolio_replay_with_same_action_id_pays_once`, motivo "campanha local sem espólio pendente / flag RPG_CARD_REWARDS desligada". É arquivo de `INFRA_TEST_FILES`: esse teste nunca rodou no CI; a Etapa 1 decide entre dar a ele a pré-condição que falta ou registrá-lo em `ALLOWED_SKIPS` com motivo.
 
 | Lote | Commit | Run | Passo do gate | Job | Testes (passed / failed / skipped / xfailed) |
 |---|---|---|---|---|---|
-| baseline | — | | | | 84 / … |
+| baseline | `183fba4f` | `48150977423` | 63 s | 3 min 56 s | 83 / 0 / 1 / 0 |
 
 | Arquivo | Teste | Classe (R9) | Evidência | Ação | Run |
 |---|---|---|---|---|---|
@@ -372,8 +372,8 @@ após a Etapa 3:
 
 - **Nada dos testes de stack local:** a máquina não instala Postgres/Docker (D-36) e a regra de RAM proíbe; toda
   prova de stack é o `audit-local` do CI.
-- **Na escrita da spec:** nenhum `<MEDIR:>` foi trocado (o autor não tem rede nem `gh`); a contagem de testes
-  dependentes do banco nos 5 arquivos sem marca fica para a Etapa 0.
+- **Na escrita da spec:** o autor não tinha rede nem `gh`. A Etapa 0 foi feita pelo coordenador em 08/12 e os
+  valores estão na §3.1 e na §3.3.
 
 ## 7. Riscos & compatibilidade
 
