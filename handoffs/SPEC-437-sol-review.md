@@ -1,7 +1,7 @@
 # SPEC-437 — revisão sol (review)
 
-> **Veredito:** `CHANGES_REQUIRED`
-> **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082`
+> **Veredito:** `CHANGES_REQUIRED` (rodada 1 e rodada 2; ver § Rodada 2 no fim)
+> **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082` (rodada 1), `7a838afb` (rodada 2)
 
 ## Escopo
 
@@ -104,3 +104,84 @@ teste descartável (falha SSE com action_id X, depois POST com X) → 1 passed (
 bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → só `quote` (falso positivo)
 git diff main...HEAD --name-only | grep ^evals/ → vazio
 ```
+
+---
+
+## Rodada 2 (delta `709f8ec2..7a838afb`)
+
+> **Veredito da rodada:** `CHANGES_REQUIRED` · commits `af12040c` (executor) e `7a838afb` (coordenador, `ruff-baseline-counts.json` BLE001 16→15 em `agents/npc.py`: só aperta, coerente com o `except` que agora relança).
+
+### Situação dos achados da rodada 1
+
+| ID | Situação |
+|---|---|
+| P1-1 | **Corrigido** (`services/npc_speech.py:21`, `\n` em `_PREV_OPEN`). Vermelho confirmado em memória, sem tocar no worktree: com o `_PREV_OPEN` antigo, `test_aspa_depois_de_quebra_simples_abre_fala` falha; com o novo, passa. |
+| P2-1 | **Corrigido no caminho do stream** (`web/src/hooks/useTurn.ts:298-301`, `clearOwnPending(); setPending(null)`); e2e afirma `hasPending == false` e o botão "Consultar / retomar" ausente. Resto no P3-6 abaixo. |
+| P3-1 | Corrigido (`tests/test_npc_actor_failure.py:167` olha o save depois da ação). |
+| P3-3 | Registrado em `docs/spec437/smoke.md:7`. |
+| P3-4 | Registrado na §5 da spec. |
+| P3-2 | Sem mudança (aceito). |
+
+### Achados novos
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| R2-P1-1 | P1 | `tests/test_npc_speech.py:130-136` (`test_saida_nao_ganha_aspa_dobrada`) | **O teste novo está vermelho na cabeça.** Com base de exemplos limpa e `--hypothesis-seed=1,2,3`, falha nas 3 rodadas; numa medição com 20 buscas independentes (400 exemplos cada, `database=None`) falhou em 20 de 20. Contra-exemplos: `'Ouro"cidade."Ouro'` → `'"Ouro""cidade."Ouro'`, `'cidade."Ouro"'`, `'Ouro"Ouro"—'`. A suíte do PR #87 vai cair nele, e a base `.hypothesis` local passa a reproduzir sempre. | Ver o julgamento abaixo: restringir o gerador a aspas com espaço (ou início/fim/travessão) em pelo menos um lado, porque aspa colada a palavra **dos dois lados** é entrada degenerada; e rodar o arquivo com 3 sementes e base limpa antes de declarar verde. |
+| R2-P3-5 | P3 | `services/npc_speech.py:80-85` (`_insert_close`) | O fechamento inserido é sempre `"` ASCII, mesmo quando a abertura é curva: `'“Fique aqui. — ela diz.'` vira `'“Fique aqui. — ela diz."'`. Estilo misto, sem perda de palavra; o fim do parágrafo como ponto de fechamento é o que o R10(b) manda. | Follow-up opcional: fechar com `”`/`»` quando a abertura pendente for `“`/`«`. |
+| R2-P3-6 | P3 | `web/src/hooks/useTurn.ts:316` e `:330-331` | Se o stream cair por outro motivo (rede, 500) e o fallback `POST` devolver `narration_unavailable`, o erro vai direto ao `catch` externo: o texto volta ao campo (`restoreInput`) e o pending **fica**, a mesma situação do P2-1. Caminho raro (duas falhas seguidas, a segunda com provedor esgotado). | Opcional: limpar o pending no `catch` externo pelo código (`error.code === "narration_unavailable"`), cobrindo os dois caminhos de uma vez. |
+
+### Julgamento pedido: alfabeto restrito da propriedade
+
+Classificação: **entrada degenerada, sem defeito real escondido no texto que o provedor devolve.** Mas o
+alfabeto restrito **não** basta: continua gerando a classe degenerada que falha (R2-P1-1).
+
+- **Aspas curvas e parênteses:** sondei os formatos que o provedor usa e todos saem iguais à entrada ou com o
+  itálico esperado: `“Fique” (ela ri) “aqui.”`, `'(Ela ri.) "Fique."'`, `'"Fique (ela ri) aqui."'`,
+  `«Vem.» — diz. «Agora.»`, `“Vem.” — diz.⏎“Agora.”`, `'"Ouro." — ela diz. “Tu não sabes.”'` e
+  `Ela diz “vem” e sai.⏎⏎“Agora”, repete.` Os contra-exemplos do executor (`Ouro“—“`, que vira
+  `Ouro“—"""“"`) e os meus (`'"—"Ouro'` → `'"—""""Ouro"'`) têm duas aspas sem nenhuma palavra entre elas:
+  isso não aparece em fala de NPC. A única ressalva real com curvas é cosmética (R2-P3-5).
+- **A classe que derruba a propriedade restrita** é aspa ASCII colada a palavra dos dois lados (`."Vem`,
+  `Ouro"cidade`). Nenhuma palavra muda (I3 vale) e o resultado é idempotente; o efeito é uma aspa de abertura
+  inserida no início do parágrafo. Só aparece se o provedor esquecer o espaço depois do ponto, o que não
+  apareceu em nenhuma captura. Testei em memória uma correção na marcação ("aspa colada antes de palavra abre
+  se não há fala aberta"): resolve esses casos, mas quebra a idempotência no alfabeto largo (`'“"Ouro—“'`) e
+  continua falhando em `'"—"Ouro'`. Não vale mexer na marcação por isso nesta spec.
+- **Correção recomendada (só no teste):** gerar átomos que já trazem o espaço (`' "'`, `'" '`, `'— "'`,
+  `'"⏎'`) ou um `assume` de que toda aspa tem espaço, início/fim de linha ou travessão em pelo menos um lado.
+  Assim a propriedade cobre o defeito da rodada 1 (`⏎"`) sem a classe degenerada. Conferir com
+  `--hypothesis-seed` 1, 2 e 3 e a pasta `.hypothesis` limpa. Ela é cache não versionado, mas guarda o
+  contra-exemplo e o reproduz sempre neste worktree.
+
+### Evidência verificada (rodada 2)
+
+```text
+probe em memória (_PREV_OPEN antigo / novo):
+  old test_aspa_depois_de_quebra_simples_abre_fala FAIL
+  new test_aspa_depois_de_quebra_simples_abre_fala PASS
+pt.sh tests/test_npc_speech.py --hypothesis-seed=1|2|3 (base .hypothesis limpa a cada rodada) → 1 failed, 48 passed (×3)
+  Falsifying: raw='cidade."Ouro"' / 'Ouro"Ouro"—'
+medição: 20 buscas de 400 exemplos, database=None → falhas 20 de 20
+```
+
+Os testes da tabela da rodada 1 seguem verdes: os outros 48 de `test_npc_speech.py`, e `test_npc_actor_failure.py` e `test_error_envelope.py` (abaixo).
+
+### Comandos rodados (rodada 2)
+
+```text
+git diff 709f8ec2..HEAD → 8 arquivos (npc_speech 1 linha, useTurn +3, e2e +2, testes, spec, smoke, ruff baseline)
+pt.sh tests/test_npc_actor_failure.py tests/test_error_envelope.py tests/test_size_budget.py tests/test_ruff_counts.py tests/test_spec301_llm.py → 51 passed
+pt.sh tests/test_npc_speech.py → 1 failed (test_saida_nao_ganha_aspa_dobrada), 48 passed
+```
+
+O worktree ficou sem alteração: as sondas rodaram de scripts no scratchpad e a pasta `.hypothesis` foi
+devolvida ao lugar.
+
+### §5 depois da rodada 2
+
+- Pode marcar: tudo o que a rodada 1 liberou, mais o R6 (P2-1 fechado no caminho do stream, coberto por e2e)
+  e o R10(b)/R12 com quebra simples.
+- Segue aberto: "R1–R13 com os testes nomeados verdes; I1–I5 verdes" (`test_saida_nao_ganha_aspa_dobrada`
+  vermelho) e "`uv run pytest` verde".
+- Depois da correção do teste, basta conferir a propriedade com as 3 sementes; não precisa de nova rodada de
+  revisão de código.
