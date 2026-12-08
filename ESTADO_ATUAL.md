@@ -8,18 +8,18 @@
 
 ## Estado em 10 linhas
 
-- **staging = `3489aabc` (08/12)**, já com as 51 dependências do PR #85: card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; fila de uma ação ligada pelo default do código (436); `RPG_ARCHIVE_RECORD` em `shadow`. 7 crons. Kill switch `image_generation` desligado lá.
+- **staging = `d43e1b0d` (08/12)**, com a 437 e as 51 dependências do PR #85: card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; fila de uma ação ligada pelo default do código (436); `RPG_ARCHIVE_RECORD` em `shadow`. 7 crons. Kill switch `image_generation` desligado lá.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
-- **Fechadas de 06 a 08/12:** 297, 413, 423, 427, 428 (NO_GO por medição), 435, 436. PR #85 do Dependabot mesclado.
+- **Fechadas de 06 a 08/12:** 297, 413, 423, 427, 428 (NO_GO por medição), 435, 436, 437. PR #85 do Dependabot mesclado.
 - **Pool compartilhado (297):** funciona de ponta a ponta, mas o validador rejeita 90 % dos NPCs reais por formato (`docs/spec297/README.md`). Não ligar `on` em produção antes da spec de seguimento.
-- **Leva de 08/12** (dono: "termina tudo ai", "inclusive o das outras conversas"): os achados das gravações e de tooling viram spec, uma por vez. Reservadas: **437** (falha do ator de NPC grava "..." no save; aspas da fala; `approved`, em execução), **438** (desfecho de luta contraditório; inimiga derrotada volta como aliada), **439** (viagem em texto livre com escala), **440** (testes de Postgres fora do gate).
+- **Leva de 08/12** (dono: "termina tudo ai", "inclusive o das outras conversas"): os achados das gravações e de tooling viram spec, uma por vez. **437** `done` (falha do ator de NPC não grava mais "..."; aspas da fala). **438** implementada, em revisão (desfecho de luta contraditório; inimiga derrotada volta como aliada; PR #88). Reservadas: **439** (viagem em texto livre com escala), **440** (testes de Postgres fora do gate).
 - **`in-progress` que só andam com o dono:** 197, 198, 222, 380, 425, 429, 433 (tabela abaixo). A 422 espera a spec do item (b).
 - **CI:** 35 arquivos de teste de Postgres não rodam em nenhum workflow (440). Pouso da leva: PR da branch `spec-NNN` roda o `validate` no GitHub (dono, 08/12) e `RPG_WT_PUSH=1` liga o check `ci` do `land_check`.
 - Suíte: última completa local em 06/12, 12538 passed; e2e completo 541 passed. Em 08/12 rodou no CI (PR #86). Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio, no CI); `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes" e `a11y-label-in-name` (axe estoura 30 s sob carga).
 
 ## Próximos passos
 
-1. **Leva em curso:** 437 → 440, cada uma com autor Opus, executor Sonnet, revisor pelo risco, CI por PR e pouso.
+1. **Leva em curso:** 438 → 440, cada uma com autor Opus, executor Sonnet, revisor pelo risco, CI por PR e pouso.
 2. **Depois, sem spec reservada ainda:** tetos de texto e id do pool (seguimento da 297; inclui grant por coluna); 422 (b), gravar sem IA o NPC apresentado no descanso; retratos do bestiário (6 artes aprovadas em `rpg-sprite-factory`); tooling de pouso (api-fuzz antes do pouso, `red_green.py` em spec só de teste, `weak_tests.py` e helper privado, `smoke_ab.setup_users` com `s192.Admin`, `s192.vercel` com token vencido, `@playwright/test` fora do grupo npm do Dependabot); `RPG_EMBEDDING_QUERY_TIMEOUT_S=0.1` desliga a busca sem log e a memória vetorial local não grava em caminho com acento; corte do combate sem tabuleiro (384 G2).
 3. **Até 24/12:** renovar os 4 rate cards. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
 4. **429 §6.3:** conferir o 1º `stream_interrupted` no staging (nenhum desde 05/12).
@@ -57,7 +57,7 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 - 2026-12-08 · SPEC-440 `draft` — gate-postgres-testes-fora-da-lista
 - 2026-12-08 · SPEC-439 `draft` — viagem-texto-livre-rota-com-escala
 - 2026-12-08 · SPEC-438 `draft` — combate-cartas-desfecho-coerente-e-derrotados
-- 2026-12-08 · SPEC-437 `draft` — npc-falha-do-ator-nao-vira-fala-e-aspas
+- 2026-12-08 · SPEC-437 `done` — Falha do ator de NPC não vira fala; aspas da fala normalizadas em Python
 - 2026-12-08 · SPEC-413 `done` — rpcs-security-definer-publicas
 <!-- recent:end -->
 

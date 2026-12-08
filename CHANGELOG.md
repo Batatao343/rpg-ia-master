@@ -5,7 +5,7 @@
 
 ---
 
-## 2026-12-08 — SPEC-413 fechada com a suíte no CI; staging em `3489aabc`; começa a leva dos achados das outras conversas (437–440)
+## 2026-12-08 — SPEC-413 e SPEC-437 fechadas com a suíte no CI; staging em `d43e1b0d`; leva dos achados das outras conversas (437–440)
 
 Pedido do dono: "termina tudo ai" e, em seguida, "inclusive o das outras conversas". Respostas dele no dia: piso de
 RAM liberado (um agente por vez, testes de escopo com 2 workers) e CI por PR em todos os pousos da leva.
@@ -22,10 +22,19 @@ RAM liberado (um agente por vez, testes de escopo com 2 workers) e CI por PR em 
 - **Reservadas** (`3489aabc`): 437 (falha do ator de NPC grava "..." no save; aspas da fala), 438 (desfecho de luta
   contraditório; inimiga derrotada volta como aliada), 439 (viagem em texto livre com escala), 440 (35 arquivos de
   teste de Postgres fora do gate).
-- **437 escrita e aprovada por delegação** (`8029fb3e`, na branch): o `TypeError` do relato é o guard de provedor
-  esgotado (`agents/npc.py:1304`) caindo no `except` genérico, que devolvia "..." e gravava no save. A spec faz o
-  turno falhar sem gravar (503 `narration_unavailable`, o texto volta ao campo) e move a marcação de aspas para uma
-  função pura. Em execução.
+- **437 `done`** (pouso `d43e1b0d`, PR #87): o `TypeError` do relato era o guard de provedor esgotado
+  (`agents/npc.py:1304`) caindo no `except` genérico, que devolvia "..." e gravava no save. Agora o turno falha sem
+  gravar nada (503 `narration_unavailable`), o cliente não repete por POST e devolve o texto ao campo; se a narração
+  já apareceu, o "Tentar de novo" continua valendo. A marcação de aspas virou função pura
+  (`services/npc_speech.py`): fala pura sai igual, prosa mista perde a aspa externa. Revisão Opus em 4 rodadas
+  (`APPROVED_WITH_FOLLOWUPS`): achou aspa dobrada depois de quebra de linha, ação pendente que sobrava no navegador
+  e um "Tentar de novo" que parava de funcionar. Suíte, `api-fuzz` e navegador verdes no CI; a única falha da
+  suíte foi a contagem do ruff, apertada. Smoke real em `docs/spec437/smoke.md`. Limites conhecidos na spec: aspa
+  reta colada a palavra dos dois lados ainda pode sair dobrada; saves antigos com "..." não foram migrados.
+- **Staging = `d43e1b0d`** (segundo deploy do dia, com a 437): `/health` com o sha certo e os 3 smokes verdes.
+- **438 escrita, aprovada por delegação e implementada** (branch `spec-438`, PR #88): a tela com "Derrota", "Você
+  escapou", XP e nível juntos vinha de 4 vereditos calculados em lugares diferentes; a inimiga que voltava viva
+  como aliada vinha de o `npc_killed` nunca disparar (id de runtime diferente do id do grafo). Em revisão.
 - **Dependabot #83** (grupo npm): atualizado sobre a `main`; segue vermelho por um teste de eval que fixa
   `@playwright/test` em `^1.64.1` (snapshot visual). Fica com o dono.
 - **429 §6.3:** nenhum `stream_interrupted` novo no staging desde 05/12.
