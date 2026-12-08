@@ -1,0 +1,206 @@
+"""SPEC-439 - viagem em texto livre: rota com escala e "pego a estrada".
+
+Puro, sem LLM e sem escrita de estado. `is_travel_request` amplia `is_travel_intent`
+(SPEC-229) com as frases de estrada; `route_reply` devolve a resposta determinística para
+destino do mapa que não é vizinho (caminho mais curto + primeiro trecho), sem nomear local
+que o personagem não conhece.
+"""
+
+from __future__ import annotations
+
+import heapq
+import re
+
+import gamedata
+from services import text as _text
+from world_utils import (
+    _TRAVEL_PREPS,
+    _TRAVEL_VERBS,
+    _all_location_names,
+    find_travel_destination,
+    invalid_travel_message,
+    is_travel_intent,
+    looks_like_toponym,
+    travel_cost,
+)
+
+# Texto dobrado (minúsculas, sem acento). O router compila com IGNORECASE sobre o texto cru.
+ROAD_PHRASE = r"(?:peg|tom)(?:o|amos)\s+(?:a|o)\s+(?:estrada|trilha|caminho|rota)"
+# Variante do router: exige a preposição de destino (sem ela, "pego a estrada" sozinho não é viagem).
+ROAD_ROUTER_PATTERN = (
+    r"\b"
+    + ROAD_PHRASE
+    + r"\b(?:\s+\w+){0,3}?\s+(?:para|pra|pro|ate|até|rumo\s+a|em\s+dire\w+\s+a)\b"
+)
+UNKNOWN_MARK = "(terras que você ainda não conhece)"
+
+_QUESTION_RE = re.compile(
+    r"^(?:o\s+que|quem|qual|quais|como|onde|conte|fale|explique|voce\s+sabe|sabe\s+algo|"
+    r"posso|poderia)\b"
+)
+_TAIL = r"\b(?:\s+\w+){0,3}?\s+(?:" + _TRAVEL_PREPS + r")\b(?P<rest>(?:\s+\w+)*)"
+_ROAD_RE = re.compile(r"\b" + ROAD_PHRASE + _TAIL)
+_VERB_RE = re.compile(r"\b(?:" + _TRAVEL_VERBS + r")" + _TAIL)
+
+
+def _words(text: str) -> tuple[list[str], str]:
+    orig = re.findall(r"\w+", str(text or ""))
+    return orig, " ".join(_text.fold(w, case="lower") for w in orig)
+
+
+def _rests(text: str) -> list[tuple[int, str]]:
+    """(início, resto dobrado após a preposição) de cada frase de viagem, em ordem."""
+    _orig, folded = _words(text)
+    if not folded or _QUESTION_RE.match(folded):
+        return []
+    found = [
+        (m.start(), m.group("rest")) for rx in (_VERB_RE, _ROAD_RE) for m in rx.finditer(folded)
+    ]
+    return sorted(found)
+
+
+def is_travel_request(text: str, world: dict | None = None) -> bool:
+    """`is_travel_intent` OU "pego/tomo a estrada (trilha, caminho, rota) para <lugar>"."""
+    if is_travel_intent(text, world):
+        return True
+    orig, folded = _words(text)
+    if not folded or _QUESTION_RE.match(folded):
+        return False
+    fwords = folded.split()
+    for m in _ROAD_RE.finditer(folded):
+        rest = m.group("rest").split()
+        if not rest:
+            continue
+        rest_text = " ".join(rest)
+        if any(name and name in rest_text for name, _ in _all_location_names()):
+            return True
+        if looks_like_toponym(orig[len(fwords) - len(rest) :]):
+            return True
+    return False
+
+
+def _mentions(rest: str) -> list[tuple[int, dict]]:
+    """Nós do mapa cujo nome inteiro aparece em `rest` (posição, nó); mais à esquerda primeiro."""
+    padded = f" {rest} "
+    out = []
+    for loc in gamedata.WORLD_MAP.get("locations") or []:
+        name = " ".join(re.findall(r"\w+", _text.fold(loc.get("name", ""), case="lower")))
+        pos = padded.find(f" {name} ") if name else -1
+        if pos >= 0:
+            out.append((pos, -len(name), loc))
+    return [(p, loc) for p, _n, loc in sorted(out, key=lambda x: (x[0], x[1], x[2]["id"]))]
+
+
+def named_destination(world: dict, text: str) -> dict | None:
+    """Nó não interior, diferente do atual, citado depois da preposição de viagem (mais à esquerda)."""
+    cur = (world or {}).get("current_location_id")
+    for _start, rest in _rests(text):
+        for _pos, loc in _mentions(rest):
+            if loc.get("kind") != "interior" and loc.get("id") != cur:
+                return loc
+    return None
+
+
+def _only_current_mentioned(world: dict, text: str) -> bool:
+    cur = (world or {}).get("current_location_id")
+    seen = {loc["id"] for _s, rest in _rests(text) for _p, loc in _mentions(rest)}
+    return bool(cur) and seen == {cur}
+
+
+def shortest_route(world: dict, dest_id: str, blocked: set) -> list[str] | None:
+    """Dijkstra sobre `connections` com o custo do Mapa (`travel_cost`); None se não houver caminho."""
+    start = (world or {}).get("current_location_id") or ""
+    if not start or not gamedata.get_location(start):
+        return None
+    dest = gamedata.get_location(dest_id) or {}
+    if dest.get("kind") == "interior":
+        return None
+    heap: list[tuple[int, int, tuple[str, ...]]] = [(0, 0, (start,))]
+    done: set[str] = set()
+    while heap:
+        cost, legs, path = heapq.heappop(heap)
+        node = path[-1]
+        if node in done:
+            continue
+        done.add(node)
+        if node == dest_id:
+            return list(path)
+        here = {**world, "current_location_id": node}
+        for nxt in gamedata.get_connections(node):
+            nid = nxt["id"]
+            if nid in done or nxt.get("kind") == "interior" or frozenset((node, nid)) in blocked:
+                continue
+            step = travel_cost(here, nxt)
+            heapq.heappush(heap, (cost + step, legs + 1, (*path, nid)))
+    return None
+
+
+def _periods_label(n: int) -> str:
+    if n <= 0:
+        return "sem custo de tempo"
+    return "1 período" if n == 1 else f"{n} períodos"
+
+
+def _anchor(world: dict) -> str:
+    cur = world.get("current_location_id", "") or ""
+    loc = gamedata.get_location(cur) or {}
+    return loc.get("parent_id") or cur if loc.get("kind") == "interior" else cur
+
+
+def _known(world: dict, dest_id: str) -> set[str]:
+    anchor = _anchor(world)
+    known = {v for v in (world.get("visited") or []) if v}
+    known |= {c["id"] for c in gamedata.get_connections(anchor)}
+    return known | {anchor, dest_id, world.get("current_location_id", "")}
+
+
+def _chain(path: list[str], known: set[str]) -> str:
+    parts: list[str] = []
+    for nid in path:
+        label = (
+            (gamedata.get_location(nid) or {}).get("name", nid) if nid in known else UNKNOWN_MARK
+        )
+        if not parts or label != UNKNOWN_MARK or parts[-1] != UNKNOWN_MARK:
+            parts.append(label)
+    return " → ".join(parts)
+
+
+def route_reply(state: dict, world: dict, text: str) -> tuple[str, str]:
+    """(texto, motivo) com motivo "route" | "here"; ("", "") quando cabe a recusa de hoje."""
+    from services.map_view import blocked_pairs
+    from services.world_perception import perceived_projection
+
+    cur = gamedata.get_location(world.get("current_location_id", "")) or {}
+    dest = named_destination(world, text)
+    if dest is None:
+        if _only_current_mentioned(world, text):
+            return f"Você já está em {cur.get('name', 'seu local atual')}.", "here"
+        return "", ""
+    blocked = blocked_pairs(perceived_projection(state, state.get("world_projection") or {}))
+    path = shortest_route(world, dest["id"], blocked)
+    if not path or len(path) < 3:
+        return "", ""
+    first = gamedata.get_location(path[1]) or {}
+    cost = travel_cost({**world, "current_location_id": path[0]}, first)
+    return (
+        f"{dest['name']} não tem rota direta a partir de {cur.get('name', 'seu local atual')}. "
+        f"Caminho mais curto: {_chain(path, _known(world, dest['id']))}. "
+        f"Primeiro trecho: {first.get('name', path[1])}, {_periods_label(cost)}. "
+        f"Para seguir, escreva «Viajo para {first.get('name', path[1])}» ou use Viajar no Mapa."
+    ), "route"
+
+
+def refusal_message(world: dict, text: str) -> str:
+    """Recusa de hoje (`invalid_travel_message`), também para frases de estrada.
+
+    `invalid_travel_message` só reconhece `is_travel_intent`; para "pego a estrada para X"
+    reaproveita o mesmo texto (não depende do destino citado) em vez de duplicar a string.
+    """
+    msg = invalid_travel_message(world, text)
+    if (
+        msg
+        or find_travel_destination(world, text) is not None
+        or not is_travel_request(text, world)
+    ):
+        return msg
+    return invalid_travel_message(world, "Vou para Destino")

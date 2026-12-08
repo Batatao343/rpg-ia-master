@@ -8,7 +8,7 @@
   "agents/archivist.py": 1196,
   "agents/combat.py": 3913,
   "agents/npc.py": 1548,
-  "agents/storyteller.py": 3012,
+  "agents/storyteller.py": 3008,
   "api_presenters.py": 1347,
   "combat_mechanics.py": 1089,
   "infrastructure/wallet.py": 1001,

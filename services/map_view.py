@@ -35,7 +35,7 @@ def interiors_block(loc_id: str) -> dict[str, Any]:
     return {"here": here, "exit_to": exit_to}
 
 
-def _blocked_pairs(projection: dict | None) -> set:
+def blocked_pairs(projection: dict | None) -> set:
     return {
         frozenset((r.get("a", ""), r.get("b", "")))
         for r in (projection or {}).get("blocked_routes", []) or []
@@ -96,7 +96,7 @@ def build_map_view(state: dict) -> dict[str, Any]:
     from services.world_perception import perceived_projection
 
     projection = perceived_projection(state, state.get("world_projection") or {})  # SPEC-308 P1-3
-    blocked = _blocked_pairs(projection)
+    blocked = blocked_pairs(projection)
     cur = world.get("current_location_id", "") or ""
     anchor = _anchor_id(world)
     visited = [v for v in (world.get("visited") or []) if v]

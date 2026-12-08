@@ -17,6 +17,7 @@ from llm_setup import ModelTier, get_llm
 from observability.telemetry import log_event as _log_event
 from services.input_normalization import optional_entity_ref
 from services.prompt_guard import PLAYER_INPUT_RULE
+from services.travel_route import ROAD_ROUTER_PATTERN
 from state import GameState
 
 
@@ -34,7 +35,8 @@ class RouteType(str, Enum):
 COMBAT_IDLE_EXPIRE = 3
 
 _EXPLICIT_STORY_RE = re.compile(
-    r"\b(?:descanso|descansamos|durmo|dormimos|acampo|acampamos|viajo|viajamos|(?:quero|vou|vamos|preciso|posso)\s+(?:descansar|dormir|acampar|viajar)|vou\s+para|sigo\s+para)\b",
+    r"\b(?:descanso|descansamos|durmo|dormimos|acampo|acampamos|viajo|viajamos|(?:quero|vou|vamos|preciso|posso)\s+(?:descansar|dormir|acampar|viajar)|vou\s+para|sigo\s+para)\b|"
+    + ROAD_ROUTER_PATTERN,
     re.IGNORECASE,
 )
 _EXPLICIT_HOSTILITY_RE = re.compile(

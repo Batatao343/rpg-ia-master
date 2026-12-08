@@ -1,0 +1,280 @@
+"""SPEC-439 - viagem em texto livre: rota com escala em vez de recusa seca; "pego a estrada".
+
+Tudo sem LLM: o `get_llm` do storyteller lanca se a resposta de rota o chamar.
+"""
+
+import json
+import pathlib
+
+import pytest
+
+import gamedata
+from services import travel_route as tr
+from services.map_view import build_map_view
+from tests.spec382_node_cases import _Fake, _upd, story_state
+from world_utils import ensure_world, find_travel_destination, is_travel_intent, travel_cost
+
+CORPUS = json.loads(
+    (pathlib.Path(__file__).parent / "data" / "intent_corpus.json").read_text(encoding="utf-8")
+)
+TURNO_07 = (
+    "Deixo a figura do lampião em paz, contorno as cracas do trecho leste e sigo a trilha "
+    "aberta até o Deserto de Zhur, sem parar."
+)
+ACHADO = "Arrumo a mochila e pego a estrada para o Deserto de Zhur."
+ROTA_ZHUR = (
+    "Deserto de Zhur não tem rota direta a partir de Brekmar. Caminho mais curto: "
+    "Brekmar → Nova Arcádia → Deserto de Zhur. Primeiro trecho: Nova Arcádia, 2 períodos. "
+    "Para seguir, escreva «Viajo para Nova Arcádia» ou use Viajar no Mapa."
+)
+DESCONHECIDO = "(terras que você ainda não conhece)"
+
+
+def _state(text, loc="brekmar", visited=None, **extra):
+    node = gamedata.get_location(loc)
+    st = story_state(
+        text,
+        current_location_id=loc,
+        current_location=node["name"],
+        visited=list(visited or [loc]),
+    )
+    st.update(extra)
+    return st
+
+
+def _world(loc="brekmar", visited=None):
+    return ensure_world(_state("x", loc, visited)["world"])
+
+
+def _run_node(monkeypatch, state, *, llm_ok=False):
+    from agents import storyteller as st
+
+    def boom(*a, **k):
+        raise AssertionError("LLM chamada na resposta de rota")
+
+    monkeypatch.setattr(st, "get_llm", (lambda *a, **k: _Fake(_upd(), [])) if llm_ok else boom)
+    monkeypatch.setattr(st, "check_encounter", lambda *a, **k: None)
+    return st.storyteller_node(state)
+
+
+def _reply(state):
+    return tr.route_reply(state, ensure_world(state["world"]), state["messages"][-1].content)
+
+
+# ---------------------------------------------------------------- R1 / R2
+@pytest.mark.parametrize("text", CORPUS["road_pos"])
+def test_road_corpus_pos(text):
+    assert tr.is_travel_request(text, _world()) is True
+
+
+@pytest.mark.parametrize("text", CORPUS["road_neg"])
+def test_road_corpus_neg(text):
+    assert tr.is_travel_request(text, _world()) is False
+
+
+def test_road_corpus_tamanho():
+    assert len(CORPUS["road_pos"]) >= 6 and len(CORPUS["road_neg"]) >= 6
+
+
+@pytest.mark.parametrize("text", CORPUS["travel_pos"])
+def test_superconjunto_pos_229(text):
+    assert tr.is_travel_request(text, _world()) is True
+
+
+@pytest.mark.parametrize("text", CORPUS["travel_neg"])
+def test_superconjunto_neg_229(text):
+    assert tr.is_travel_request(text, _world()) is False
+
+
+def test_is_travel_intent_nao_muda():
+    assert is_travel_intent(ACHADO, _world()) is False
+
+
+# ---------------------------------------------------------------- R3
+def test_destino_mais_a_esquerda_depois_da_prep():
+    w = _world()
+    txt = "Saio de Ophidia e sigo para Deserto de Zhur, passando por Nova Arcádia."
+    assert tr.named_destination(w, txt)["id"] == "deserto_zhur"
+    txt2 = "Pego a estrada para Skallgard e depois Deserto de Zhur"
+    assert tr.named_destination(w, txt2)["id"] == "skallgard"
+    assert tr.named_destination(w, "Vou para Atlântida") is None
+    assert tr.named_destination(w, "Vou para Brekmar") is None  # o proprio local
+
+
+# ---------------------------------------------------------------- R4
+def test_shortest_route_custo_e_desempate():
+    w = _world()
+    assert tr.shortest_route(w, "deserto_zhur", set()) == [
+        "brekmar",
+        "nova_arcadia",
+        "deserto_zhur",
+    ]
+    assert tr.shortest_route(w, "skallgard", set()) == [
+        "brekmar",
+        "nova_arcadia",
+        "pradaria_ruinas",
+        "montanhas_afiadas",
+        "skallgard",
+    ]
+
+
+def test_shortest_route_passo_fechado_encarece(monkeypatch):
+    from services import world_calendar
+
+    w = _world()
+    base = tr.shortest_route(w, "skallgard", set())
+    # fecha o passo montanhas_afiadas <-> skallgard: o caminho segue o unico possivel,
+    # mas o custo da aresta sobe (travel_cost inclui o extra da SPEC-303)
+    monkeypatch.setattr(
+        world_calendar,
+        "pass_closed",
+        lambda world, a, b: {a, b} == {"pradaria_ruinas", "montanhas_afiadas"},
+    )
+    monkeypatch.setattr(world_calendar, "pass_extra_periods", lambda: 50)
+    assert tr.shortest_route(w, "skallgard", set()) == base  # sem alternativa: mesmo caminho
+    cost = travel_cost(
+        {**w, "current_location_id": "pradaria_ruinas"}, gamedata.get_location("montanhas_afiadas")
+    )
+    assert cost >= 50
+
+
+def test_shortest_route_interior_nunca_intermediario():
+    w = _world("brekmar")
+    path = tr.shortest_route(w, "ophidia", set())
+    assert path == ["brekmar", "ophidia"]
+    for dest in ("nova_arcadia", "skallgard", "deserto_zhur"):
+        for nid in tr.shortest_route(w, dest, set())[1:]:
+            assert gamedata.get_location(nid).get("kind") != "interior"
+    assert tr.shortest_route(w, "na_taverna_javali", set()) is None  # destino interior
+
+
+def test_bloqueio_percebido_desvia():
+    w = _world()
+    blocked = {frozenset(("brekmar", "nova_arcadia"))}
+    assert tr.shortest_route(w, "deserto_zhur", blocked) is None  # unica passagem
+
+
+def _evento(tipo="route_blocked", day=9):
+    return {
+        "event_id": "ev1",
+        "source": "engine",
+        "type": tipo,
+        "target_id": "brekmar",
+        "payload": {"day": day, "location_id": "brekmar"},
+    }
+
+
+def _projecao():
+    return {"blocked_routes": [{"a": "brekmar", "b": "nova_arcadia", "blocked_by_event": "ev1"}]}
+
+
+def test_bloqueio_percebido_vai_para_o_texto():
+    st = _state(TURNO_07, event_log=[_evento(day=1)], world_projection=_projecao())
+    texto, motivo = _reply(st)
+    assert (texto, motivo) == ("", "")  # percebido e unica passagem: cai na recusa de hoje
+
+
+def test_bloqueio_oculto_nao_vaza():
+    limpo = _reply(_state(TURNO_07))
+    oculto = _reply(_state(TURNO_07, event_log=[_evento(day=9)], world_projection=_projecao()))
+    assert limpo[0] == ROTA_ZHUR
+    assert oculto == limpo
+
+
+# ---------------------------------------------------------------- R5 / R6 / R7 / R8
+def test_rota_brekmar_zhur_texto_da_captura(monkeypatch):
+    out = _run_node(monkeypatch, _state(TURNO_07))
+    assert out["messages"][0].content == ROTA_ZHUR
+    assert "Viajo para Nova Arcádia" in out["messages"][0].content
+
+
+def test_pego_a_estrada_brekmar_zhur(monkeypatch):
+    out = _run_node(monkeypatch, _state(ACHADO))
+    assert out["messages"][0].content == ROTA_ZHUR
+
+
+def test_pego_a_estrada_vizinho_move(monkeypatch):
+    st = _state(ACHADO, "nova_arcadia")
+    assert find_travel_destination(st["world"], ACHADO)["id"] == "deserto_zhur"
+    out = _run_node(monkeypatch, st, llm_ok=True)
+    assert out["world"]["current_location_id"] == "deserto_zhur"
+
+
+def test_primeiro_trecho_igual_ao_mapa():
+    st = _state(TURNO_07)
+    opts = {o["location_id"]: o for o in build_map_view(st)["travel_options"]}
+    texto = _reply(st)[0]
+    assert f"Nova Arcádia, {opts['nova_arcadia']['periods']} períodos." in texto
+
+
+def test_custo_do_primeiro_trecho_rotulos():
+    assert tr._periods_label(0) == "sem custo de tempo"
+    assert tr._periods_label(1) == "1 período"
+    assert tr._periods_label(3) == "3 períodos"
+
+
+def test_fog_marcador():
+    texto = _reply(_state("Pego a estrada para Skallgard"))[0]
+    assert (
+        "Caminho mais curto: Brekmar → Nova Arcádia → " + DESCONHECIDO + " → Skallgard."
+    ) in texto
+    assert "Pradaria" not in texto and "Montanhas" not in texto
+    vis = ["brekmar", "nova_arcadia", "pradaria_ruinas"]
+    texto2 = _reply(_state("Pego a estrada para Skallgard", visited=vis))[0]
+    assert (
+        "Brekmar → Nova Arcádia → Pradaria das Ruínas → " + DESCONHECIDO + " → Skallgard."
+    ) in texto2
+
+
+def test_ja_esta_aqui(monkeypatch):
+    out = _run_node(monkeypatch, _state("Pego a estrada para Brekmar"))
+    assert out["messages"][0].content == "Você já está em Brekmar."
+    assert out["world"]["current_location_id"] == "brekmar"
+
+
+def test_interior_e_inalcancavel_recusa_de_hoje(monkeypatch):
+    recusa = (
+        "Não há rota direta a partir de Brekmar. Saídas conectadas: Nova Arcádia, "
+        "Costa Negra — Cemitério de Leviatãs, Ophidia, Docas Velhas."
+    )
+    for txt in (
+        "Vou para Atlântida",
+        "Vou para a Taverna do Javali Dourado",
+        "Pego a estrada para Zhur Inexistente",
+        "Pego a estrada para Atlântida",
+    ):
+        out = _run_node(monkeypatch, _state(txt))
+        assert out["messages"][0].content == recusa, txt
+
+
+# ---------------------------------------------------------------- I2 / I3 / I6
+def test_resposta_de_rota_nao_muda_estado(monkeypatch):
+    st = _state(TURNO_07)
+    antes = ensure_world(st["world"])
+    out = _run_node(monkeypatch, st)
+    assert out["world"] == antes
+    assert set(out) == {"messages", "world", "archive_due"}
+    assert out["archive_due"] is False
+    recusa = _run_node(monkeypatch, _state("Vou para Atlântida"))
+    assert set(out) == set(recusa)
+
+
+def test_nenhum_nome_fora_de_k():
+    locs = [loc for loc in gamedata.WORLD_MAP["locations"] if loc.get("kind") != "interior"]
+    vistos = 0
+    for cur in locs:
+        for dest in locs:
+            if cur["id"] == dest["id"]:
+                continue
+            st = _state(f"Pego a estrada para {dest['name']}", cur["id"])
+            texto, motivo = _reply(st)
+            if motivo != "route":
+                continue
+            vistos += 1
+            conhecidos = {cur["id"], dest["id"]} | {
+                c["id"] for c in gamedata.get_connections(cur["id"])
+            }
+            for loc in locs:
+                if loc["id"] not in conhecidos:
+                    assert loc["name"] not in texto, (cur["id"], dest["id"], loc["name"])
+    assert vistos > 400

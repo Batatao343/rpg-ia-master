@@ -154,3 +154,22 @@ def test_flee_regex_common_forms(text, expected):
     from services.chase import FLEE_RE
 
     assert bool(FLEE_RE.search(text)) is expected
+
+
+def test_router_pego_a_estrada_vai_para_story(monkeypatch):
+    """SPEC-439 R10: a frase de estrada vai a STORY sem invocar o CLASSIFY."""
+    import agents.router as router
+
+    def boom(*a, **k):
+        raise AssertionError("CLASSIFY chamado")
+
+    monkeypatch.setattr(router, "get_llm", boom)
+    for text in CORPUS["road_pos"]:
+        out = dm_router_node({"world": _world(), "messages": [HumanMessage(content=text)]})
+        assert out["next"] == "storyteller", text
+
+
+def test_router_pego_a_estrada_com_hostilidade():
+    text = "Pego a estrada para Brekmar e ataco o bandido"
+    out = dm_router_node({"world": _world(), "messages": [HumanMessage(content=text)]})
+    assert out["next"] == "combat_agent"

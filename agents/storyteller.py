@@ -32,6 +32,7 @@ from services.structured_outputs import (
     coerce_crime_claims,
     coerce_proposed_rumors,
 )
+from services.travel_route import is_travel_request
 from state import GameState
 from world_utils import (
     advance_factions,
@@ -44,7 +45,6 @@ from world_utils import (
     ensure_world,
     find_travel_destination,
     is_rest,
-    is_travel_intent,
     resolve_faction_completions,
 )
 
@@ -1339,7 +1339,7 @@ def storyteller_node(state: GameState):
     t.travel_intent = bool(
         t.last_user_input
         and not t.law_resolved
-        and is_travel_intent(str(t.last_user_input), t.world)
+        and is_travel_request(str(t.last_user_input), t.world)
     )
     t.dest = find_travel_destination(t.world, t.last_user_input) if t.travel_intent else None
     _early = _story_travel_refusal(t)
@@ -1432,26 +1432,22 @@ def storyteller_node(state: GameState):
 
 
 def _story_travel_refusal(t: _StoryTurn) -> dict | None:
-    """Destino impossível: recusa canônica antes da LLM."""
-    if t.travel_intent and not t.dest:
-        try:
-            from world_utils import invalid_travel_message
+    """Destino impossível: rota (SPEC-439) ou recusa canônica antes da LLM."""
+    if not (t.travel_intent and not t.dest):
+        return None
+    from services.intent_guard import log_intent_guard
+    from services.travel_route import refusal_message, route_reply
 
-            refusal = invalid_travel_message(t.world, str(t.last_user_input))
-        except (ImportError, AttributeError):
-            refusal = ""
-        if refusal:
-            from services.intent_guard import log_intent_guard
-
-            log_intent_guard("travel_refused", "no_route", str(t.last_user_input))
-            # Recusa canônica antes da LLM: destino impossível nunca aparece como
-            # chegada na mensagem, no resumo nem na memória.
-            return {
-                "messages": [AIMessage(content=refusal)],
-                "world": t.world,
-                "archive_due": False,
-            }
-    return None
+    text = str(t.last_user_input)
+    reply, why = route_reply(t.state, t.world, text)
+    if not reply:
+        reply, why = refusal_message(t.world, text), "no_route"
+    if not reply:
+        return None
+    log_intent_guard("travel_refused", why, text)
+    # Resposta canônica antes da LLM: destino impossível nunca aparece como chegada
+    # na mensagem, no resumo nem na memória; a rota não muda nenhum estado.
+    return {"messages": [AIMessage(content=reply)], "world": t.world, "archive_due": False}
 
 
 def _story_travel_passage(t: _StoryTurn) -> None:

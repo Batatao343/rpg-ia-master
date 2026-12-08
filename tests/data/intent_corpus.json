@@ -12,4 +12,12 @@
  "story_ok": ["Descanso aqui", "Viajo para Skallgard"],
  "flee_neg": ["Uso a poção de cura para recuperar minhas forças", "Retiro a espada da bainha e ataco",
               "Recuso a oferta e ataco o goblin"],
- "flee_pos": ["Fujo pela porta", "Recuo para o corredor", "Bato em retirada"]}
+ "flee_pos": ["Fujo pela porta", "Recuo para o corredor", "Bato em retirada"],
+ "road_pos": ["Pego a estrada para o Deserto de Zhur", "Arrumo a mochila e pego a estrada para o Deserto de Zhur.",
+              "Pego a estrada para Nova Arcádia, a primeira parada no caminho do Deserto de Zhur.",
+              "Tomo a trilha rumo a Brekmar", "Tomamos o caminho até Skallgard", "Pego a rota para Ophidia",
+              "Pegamos a estrada para o Pântano da Melancolia", "Tomo a estrada em direção a Brekmar"],
+ "road_neg": ["Pego a carta de Nova Arcádia e leio", "Pego a espada e vou para a porta",
+              "Pego o caminho de volta para a taverna", "Tomo o caminho mais curto até o balcão",
+              "Pego a estrada", "Tomo a rota do contrabando em consideração",
+              "Como pego a estrada para Brekmar?"]}

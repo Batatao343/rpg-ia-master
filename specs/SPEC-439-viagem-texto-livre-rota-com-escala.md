@@ -1,6 +1,6 @@
 # SPEC-439 — Viagem em texto livre: rota com escala em vez de recusa seca, e "pego a estrada" reconhecido
 
-> **Status:** `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (08/12, executor; aguarda revisão `Sol`) · antes `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Origem:** `docs/descricao_projeto/achados-produto-2026-11.md` §4 (sessão de captura ep08, 12/11)
 > **Depende de:** nenhuma spec pendente. Contratos que esta spec preserva: SPEC-229 R1–R4 (parsers de intenção,
@@ -276,14 +276,14 @@ A suíte completa é do coordenador no pouso.
 
 ## 5. Critérios de aceite
 
-- [ ] Evidências 1–4 vermelhas antes e verdes depois (saída do `pt.sh` no hand-back).
-- [ ] R1–R9 com teste; R10 com teste se D3 aprovada (senão removido da spec no mesmo commit).
-- [ ] I1–I6 verdes; golden `story_travel_refused` sem diff.
-- [ ] `tests/test_size_budget.py` verde sem `--update`; storyteller, `storyteller_node` e `world_utils.py` sem
+- [x] Evidências 1–4 vermelhas antes e verdes depois (saída do `pt.sh` no hand-back; vermelho = ImportError do módulo novo e os asserts de router/storyteller).
+- [x] R1–R9 com teste; R10 com teste se D3 aprovada (senão removido da spec no mesmo commit).
+- [x] I1–I6 verdes; golden `story_travel_refused` sem diff.
+- [x] `tests/test_size_budget.py` verde sem `--update`; storyteller, `storyteller_node` e `world_utils.py` sem
       crescer.
-- [ ] Nenhum `with_structured_output` novo (o guard de FallbackLLM não se aplica).
-- [ ] Saves antigos continuam carregando (nenhuma chave nova; I6).
-- [ ] Smoke real da §6 registrado em `docs/spec439/smoke.md`.
+- [x] Nenhum `with_structured_output` novo (o guard de FallbackLLM não se aplica).
+- [x] Saves antigos continuam carregando (nenhuma chave nova; I6).
+- [x] Smoke real da §6 registrado em `docs/spec439/smoke.md`.
 - [ ] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador).
 
 ## 6. Smoke test com LLM real
@@ -301,9 +301,17 @@ Local, API com as chaves do `.env` (`uv run uvicorn api:app --port 8000`), jogo 
 4. "Pego a carta de Nova Arcádia e leio em voz alta." → não é viagem: narração normal, sem resposta de rota.
 5. "Pego a estrada para Atlântida." → recusa de hoje ("Não há rota direta a partir de Ophidia. …").
 
+## Desvios da implementação (08/12)
+
+- `services/travel_route.py` ganhou `refusal_message(world, text)`: `world_utils.invalid_travel_message` só reconhece `is_travel_intent` e `world_utils.py` está no teto, então a recusa de hoje para frase de estrada reaproveita o mesmo texto por ali (R8 byte a byte).
+- R10: `ROAD_ROUTER_PATTERN` exige a preposição (`para|pra|pro|ate|rumo a|em direção a`) depois da frase de estrada; "Pego a estrada" sozinho não vai ao router determinístico.
+- R4/§3.1: `map_view._blocked_pairs` virou público (`blocked_pairs`).
+- Smoke: passos 4-5 em segundo jogo (ver `docs/spec439/smoke.md`).
+- `tests/size_budget.json`: `agents/storyteller.py` 3012 -> 3008 (`--tighten`).
+
 ## Não rodou e por quê
 
-Spec em `draft`: nada executado ainda. Previsto não rodar:
+Não rodou:
 
 - Playwright/`npm run build`: o cliente não muda (nenhum arquivo em `web/`).
 - Eval de routing de `evals/`: não roda nesta spec (protegido; nenhum caso cita "pego a estrada"); se o
