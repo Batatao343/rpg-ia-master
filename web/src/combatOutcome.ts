@@ -15,8 +15,12 @@ export const OUTCOME_TITLES: Record<CombatResultView["outcome"], string> = {
 export const outcomeTitle = (r: CombatResultView): string =>
   r.outcome_reason === "objective_failed" ? "O objetivo falhou" : (OUTCOME_TITLES[r.outcome] ?? r.outcome);
 
+/** SPEC-438 R7: nota abaixo do título quando o herói perdeu os sentidos no fim da luta. */
+export const outcomeNote = (r: CombatResultView): string | null =>
+  r.outcome_reason === "hero_fell" ? "Você perdeu os sentidos no fim da luta." : null;
+
 const STATUS_LABELS: Record<string, string> = {
-  morto: "abatido", fugiu: "fugiu", rendido: "rendido", capturado: "capturado",
+  morto: "morreu", fugiu: "fugiu", rendido: "rendido", capturado: "capturado",
   ausente: "partiu", ativo: "de pé", incapacitado: "desacordado",
 };
 

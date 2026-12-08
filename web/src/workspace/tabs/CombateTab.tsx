@@ -12,6 +12,7 @@ import { LojaCartasPanel } from "../../components/combat/LojaCartasPanel";
 import { useGameActionsContext } from "../../context/GameActionsContext";
 import { forgeHasContent } from "../../cardRewards";
 import { resultFrom, shouldShowResult } from "../../combatOutcome";
+import { fleeBannerText, fleeRoundShouldReset } from "../../fleeBanner";
 import { Arena, buildParticipants } from "../../combat/Arena";
 import { RoundBoard } from "../../components/combat/RoundBoard";
 import { CardTooltip } from "../../combat/CardTooltip";
@@ -260,15 +261,15 @@ export function CombateTab({ data, busy, blocked, hitKey, ended, touch = false, 
   const [fleeSentData, setFleeSentData] = useState<unknown>(null);
   const [fleeFailed, setFleeFailed] = useState(false);
   const fleeAnswered = fleeRound !== null && data !== fleeSentData;
-  const fleeResult = fleeRound === null || !fleeAnswered ? null
-    : !fighting ? "Você escapou."
-      : combat && combat.round === fleeRound + 1 ? "Não escapou: o inimigo ainda está no seu encalço." : null;
+  // SPEC-438 R8: "Você escapou." só com o desfecho `fled` do servidor (src/fleeBanner.ts)
+  const fleeResult = fleeBannerText({ fleeRound, answered: fleeAnswered, fighting, round: combat?.round, resultOutcome: combatResult?.outcome });
   const wasFighting = useRef(fighting);
   useEffect(() => {
-    // um conflito NOVO apaga o resultado da fuga anterior; passar da rodada seguinte também
-    if ((fighting && !wasFighting.current) || (fighting && fleeRound !== null && (combat?.round ?? 0) > fleeRound + 1)) setFleeRound(null);
+    // um conflito NOVO apaga o resultado da fuga anterior; passar da rodada seguinte ou fim por outro motivo também
+    if ((fighting && !wasFighting.current) || (fighting && fleeRound !== null && (combat?.round ?? 0) > fleeRound + 1)
+      || (fleeRound !== null && fleeRoundShouldReset(fighting, combatResult?.outcome))) setFleeRound(null);
     wasFighting.current = fighting;
-  }, [fighting, combat?.round, fleeRound]);
+  }, [fighting, combat?.round, fleeRound, combatResult?.outcome]);
   const wasBusy = useRef(busy);
   useEffect(() => {
     if (wasBusy.current && !busy && fleeRound !== null && data === fleeSentData) {

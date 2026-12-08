@@ -469,7 +469,7 @@ export interface EncounterView {
 export interface CombatResultView {
   encounter_id: string;
   outcome: EncounterOutcome;
-  outcome_reason?: "objective_failed";
+  outcome_reason?: "objective_failed" | "hero_fell";
   participants: Array<{ participant_id: string; species_label: string; final_status: string }>;
   xp_event_ref: string | null;
   loot_ref: string | null;

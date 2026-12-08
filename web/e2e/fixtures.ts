@@ -247,11 +247,14 @@ export class DeterministicBackend {
       current.message = "O último saqueador cai; o combate termina."; current.message_type = "COMBAT";
       // SPEC-203: desfecho mecânico derivado + recibo SPEC-199 do turno de término.
       const receipt = `rc-${current.world.turn_count}`;
-      current.combat.phase = "ended"; current.combat.outcome = "victory";
+      // SPEC-438 R8: a faixa "Você escapou." lê o desfecho do servidor; ação `flee` fecha como `fled`.
+      const fled = body?.action_kind === "flee";
+      const outcome = fled ? "fled" : "victory";
+      current.combat.phase = "ended"; current.combat.outcome = outcome;
       current.turn_outcome = { receipt_id: receipt, turn: current.world.turn_count, xp_delta: 50,
         level_delta: 0, gold_delta: 0, items_gained: [], quests_completed: [], source: "combat" };
-      current.combat_result = { encounter_id: `${gid}:0:1`, outcome: "victory",
-        participants: [{ participant_id: "enemy_saqueador_1", species_label: "Saqueador", final_status: "morto" }],
+      current.combat_result = { encounter_id: `${gid}:0:1`, outcome,
+        participants: [{ participant_id: "enemy_saqueador_1", species_label: "Saqueador", final_status: fled ? "ativo" : "morto" }],
         xp_event_ref: receipt, loot_ref: null, ended_round: current.combat.round,
         result_event_id: `res-${current.world.turn_count}` };
     } else if (/rastro|quest|pegada/i.test(input)) {

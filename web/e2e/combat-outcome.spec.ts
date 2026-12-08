@@ -30,7 +30,7 @@ for (const width of [390, 1440]) {
     if (width < 900) await phoneSurface(page, "Combate");
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("heading", { name: "Vitória" })).toBeVisible();
-    await expect(panel.getByText("Saqueador — abatido")).toBeVisible();
+    await expect(panel.getByText("Saqueador — morreu")).toBeVisible();
     await expect(panel.getByText("+50 XP")).toBeVisible();
     // SPEC-204 R12: < 1100px há uma superfície por vez; o desfecho fica na aba Combate
     // (R10) e a narração no chat — alterna para o chat para conferir a narração.

@@ -19,7 +19,7 @@ test('SPEC-203: rewards só do recibo do turno de término', async () => {
   const { rewardLines, casualtyLines, resultFrom, shouldShowResult, OUTCOME_TITLES } = await load();
   assert.deepEqual(rewardLines(result, outcome), ['+50 XP']);
   assert.deepEqual(rewardLines(result, { ...outcome, receipt_id: 'other' }), []);
-  assert.deepEqual(casualtyLines(result), ['Bandido — abatido']);
+  assert.deepEqual(casualtyLines(result), ['Bandido — morreu']);
   assert.equal(resultFrom({}), null);
   assert.equal(shouldShowResult(result, 'res-1'), false);
   assert.equal(shouldShowResult(result, null), true);
@@ -37,4 +37,16 @@ test('SPEC-398 R3: outcomeTitle usa o motivo; sem ele segue o título do outcome
   const m = await load();
   assert.equal(m.outcomeTitle({ outcome: 'defeat', outcome_reason: 'objective_failed' }), 'O objetivo falhou');
   assert.equal(m.outcomeTitle({ outcome: 'defeat' }), 'Derrota');
+});
+
+test('SPEC-438 R7/R14: nota "hero_fell" e rótulo "morreu"', async () => {
+  const { outcomeNote, outcomeTitle, casualtyLines } = await load();
+  const fell = { ...result, outcome_reason: 'hero_fell' };
+  assert.equal(outcomeNote(fell), 'Você perdeu os sentidos no fim da luta.');
+  assert.equal(outcomeTitle(fell), 'Vitória');
+  assert.equal(outcomeNote(result), null);
+  assert.equal(outcomeNote({ ...result, outcome_reason: 'objective_failed' }), null);
+  assert.deepEqual(casualtyLines(result), ['Bandido — morreu']);
+  const spared = { ...result, participants: [{ participant_id: 'b2', species_label: 'Mina', final_status: 'incapacitado' }] };
+  assert.deepEqual(casualtyLines(spared), ['Mina — desacordado']);
 });
