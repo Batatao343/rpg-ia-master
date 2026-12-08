@@ -5,6 +5,31 @@
 
 ---
 
+## 2026-12-08 — SPEC-413 fechada com a suíte no CI; staging em `3489aabc`; começa a leva dos achados das outras conversas (437–440)
+
+Pedido do dono: "termina tudo ai" e, em seguida, "inclusive o das outras conversas". Respostas dele no dia: piso de
+RAM liberado (um agente por vez, testes de escopo com 2 workers) e CI por PR em todos os pousos da leva.
+
+- **413 `done`** (`08d11e1c`, pouso `05744020`): revisão Opus `APPROVED_WITH_FOLLOWUPS` na rodada 3. A suíte completa
+  rodou no GitHub e não nesta máquina (RAM livre entre 2,2 e 3,5 GB): PR #86, jobs `test`, `api-fuzz` e
+  `infra-browser` verdes; `audit-local` verde na cabeça da branch (run `48117336355`). O gate `weak-tests` barrou o
+  primeiro pouso por um `importorskip` sem `reason`; corrigido. CI da `main` verde em `05744020`.
+- **Staging = `3489aabc`:** primeiro deploy com as 51 dependências do PR #85. `/health` com o sha certo e
+  `hardened`; `post_deploy_smoke`, `vercel_smoke` e `e2e_session` verdes.
+- **O que as outras conversas deixaram aberto** (listas finais de 04–05/12 das sessões de vídeo, latência e
+  coordenação): 7 achados de produto das gravações (`docs/descricao_projeto/achados-produto-2026-11.md`) e 5
+  achados de tooling, todos sem spec. Somados aos seguimentos de 06/12, viram a leva de 08/12.
+- **Reservadas** (`3489aabc`): 437 (falha do ator de NPC grava "..." no save; aspas da fala), 438 (desfecho de luta
+  contraditório; inimiga derrotada volta como aliada), 439 (viagem em texto livre com escala), 440 (35 arquivos de
+  teste de Postgres fora do gate).
+- **437 escrita e aprovada por delegação** (`8029fb3e`, na branch): o `TypeError` do relato é o guard de provedor
+  esgotado (`agents/npc.py:1304`) caindo no `except` genérico, que devolvia "..." e gravava no save. A spec faz o
+  turno falhar sem gravar (503 `narration_unavailable`, o texto volta ao campo) e move a marcação de aspas para uma
+  função pura. Em execução.
+- **Dependabot #83** (grupo npm): atualizado sobre a `main`; segue vermelho por um teste de eval que fixa
+  `@playwright/test` em `^1.64.1` (snapshot visual). Fica com o dono.
+- **429 §6.3:** nenhum `stream_interrupted` novo no staging desde 05/12.
+
 ## 2026-12-06 — Decisões delegadas executadas (297, 423, 427, 428, 435 e 436 fechadas; 404 F2; Dependabot #85; achados no pool compartilhado e no gate de Postgres)
 
 Pedido do dono, depois do relatório de 05/12: "pode tomar todas as decisões com base no que já temos concluido".
