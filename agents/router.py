@@ -17,7 +17,7 @@ from llm_setup import ModelTier, get_llm
 from observability.telemetry import log_event as _log_event
 from services.input_normalization import optional_entity_ref
 from services.prompt_guard import PLAYER_INPUT_RULE
-from services.travel_route import ROAD_ROUTER_PATTERN
+from services.travel_route import ROAD_ROUTER_PATTERN, is_travel_request
 from state import GameState
 
 
@@ -35,10 +35,10 @@ class RouteType(str, Enum):
 COMBAT_IDLE_EXPIRE = 3
 
 _EXPLICIT_STORY_RE = re.compile(
-    r"\b(?:descanso|descansamos|durmo|dormimos|acampo|acampamos|viajo|viajamos|(?:quero|vou|vamos|preciso|posso)\s+(?:descansar|dormir|acampar|viajar)|vou\s+para|sigo\s+para)\b|"
-    + ROAD_ROUTER_PATTERN,
+    r"\b(?:descanso|descansamos|durmo|dormimos|acampo|acampamos|viajo|viajamos|(?:quero|vou|vamos|preciso|posso)\s+(?:descansar|dormir|acampar|viajar)|vou\s+para|sigo\s+para)\b",
     re.IGNORECASE,
 )
+_ROAD_STORY_RE = re.compile(ROAD_ROUTER_PATTERN, re.IGNORECASE)
 _EXPLICIT_HOSTILITY_RE = re.compile(
     r"\b(?:atac\w*|golpe\w*|apunhal\w*|dispar\w*|saco\s+(?:a|minha|o|meu)?\s*"
     r"(?:arma|espada|arco)|inicio\s+(?:um\s+)?combate|enfrent\w*)\b",
@@ -480,7 +480,10 @@ def dm_router_node(state: GameState):
         return payload
 
     # SPEC-229 R4: hostilidade explícita tem precedência; formas verbais fechadas.
-    if _EXPLICIT_STORY_RE.search(last_human) and not _EXPLICIT_HOSTILITY_RE.search(last_human):
+    explicit_story = _EXPLICIT_STORY_RE.search(last_human) or (
+        _ROAD_STORY_RE.search(last_human) and is_travel_request(last_human, world)
+    )  # SPEC-439 R10: estrada só com destino reconhecido (R1)
+    if explicit_story and not _EXPLICIT_HOSTILITY_RE.search(last_human):
         return _tag(_resumed(_base_route_payload(RouteType.STORY, world)), "story_regex")
 
     # SPEC-202 R2/R3: meta-pergunta ao narrador e descrição de cena são decididas

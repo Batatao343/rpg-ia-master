@@ -198,6 +198,10 @@ def test_pego_a_estrada_vizinho_move(monkeypatch):
     assert find_travel_destination(st["world"], ACHADO)["id"] == "deserto_zhur"
     out = _run_node(monkeypatch, st, llm_ok=True)
     assert out["world"]["current_location_id"] == "deserto_zhur"
+    ref = _run_node(monkeypatch, _state("Viajo para Deserto de Zhur", "nova_arcadia"), llm_ok=True)
+    assert ref["world"]["current_location_id"] == "deserto_zhur"
+    for key in ("world_clock", "visited"):
+        assert out["world"][key] == ref["world"][key], key
 
 
 def test_primeiro_trecho_igual_ao_mapa():

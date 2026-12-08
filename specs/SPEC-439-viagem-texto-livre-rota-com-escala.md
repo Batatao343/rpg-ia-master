@@ -306,6 +306,7 @@ Local, API com as chaves do `.env` (`uv run uvicorn api:app --port 8000`), jogo 
 - `services/travel_route.py` ganhou `refusal_message(world, text)`: `world_utils.invalid_travel_message` só reconhece `is_travel_intent` e `world_utils.py` está no teto, então a recusa de hoje para frase de estrada reaproveita o mesmo texto por ali (R8 byte a byte).
 - R10: `ROAD_ROUTER_PATTERN` exige a preposição (`para|pra|pro|ate|rumo a|em direção a`) depois da frase de estrada; "Pego a estrada" sozinho não vai ao router determinístico.
 - R4/§3.1: `map_view._blocked_pairs` virou público (`blocked_pairs`).
+- Rodada 2 (P1-1 da revisão): o padrão de estrada saiu de `_EXPLICIT_STORY_RE`; o router só manda a `story_regex` quando `_ROAD_STORY_RE` casa **e** `is_travel_request` reconhece o destino (R1). "rumo ao/à" não é coberto (nem `is_travel_request`, que usa `_TRAVEL_PREPS`); fica como está.
 - Smoke: passos 4-5 em segundo jogo (ver `docs/spec439/smoke.md`).
 - `tests/size_budget.json`: `agents/storyteller.py` 3012 -> 3008 (`--tighten`).
 
