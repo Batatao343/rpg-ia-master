@@ -8,6 +8,7 @@ from langchain_core.messages import HumanMessage
 import agents.npc as npc
 import gamedata
 from services import npc_self as ns
+from services.narration_unavailable import NarrationUnavailable
 from tests.spec310_helpers import HERE, HOME, sergeant, sim_entry
 from tests.test_ambient_consumers import _Spy, _story_state
 
@@ -45,7 +46,10 @@ def _prompt(monkeypatch, state: dict) -> str:
     spy = _Spy()
     monkeypatch.setattr(npc, "get_llm", lambda *a, **k: spy)
     monkeypatch.setattr(npc, "RAG_AVAILABLE", False)
-    npc.npc_actor_node(state)
+    with pytest.raises(
+        NarrationUnavailable
+    ):  # SPEC-437: o spy so captura o prompt; a fala nao chega
+        npc.npc_actor_node(state)
     return spy.prompts[0]
 
 

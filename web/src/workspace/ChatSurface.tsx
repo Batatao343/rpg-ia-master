@@ -10,7 +10,7 @@ import { Pressable } from "../design/primitives";
 import { TurnStatus } from "./TurnStatus";
 import { useTurnClock } from "../hooks/useTurnClock";
 import { IDLE_TURN, type TurnWait } from "../turnWait";
-import { queueBase, queueButtonActive } from "../queuedAction";
+import { mergeDraft, queueBase, queueButtonActive } from "../queuedAction";
 import { useQueuedAction } from "../hooks/useQueuedAction";
 import { turnLocked } from "../turnLock";
 import { useComposerHeight } from "../hooks/useComposerHeight";
@@ -165,6 +165,12 @@ export const Composer = forwardRef<HTMLTextAreaElement, {
   const queue = useQueuedAction({ base, owner, onAction, reactionCardId, setInput, focusInput: () => areaRef.current?.focus() });
   const queueBtn = queueButtonActive(base);
   useEffect(() => { onQueueNote?.(queue.note); }, [queue.note, onQueueNote]);
+  // SPEC-437 R6: ação não registrada volta ao campo (sem sobrescrever o que o jogador já digitou).
+  const restore = turn.error?.restoreInput;
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reação a um evento externo (erro do turno)
+  useEffect(() => { if (restore) setInput(cur => (cur.includes(restore) ? cur : mergeDraft(restore, cur))); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [turn.error]);
   const voice = useVoiceInput(text => setInput(current => current ? `${current}${/\s$/.test(current) ? "" : " "}${text}` : text), gameId);
   const voiceActive = voice.requesting || ["recording", "uploading", "transcribing"].includes(voice.phase);
   // R5: trocar de superficie com a voz ativa libera o microfone e nao envia nada.

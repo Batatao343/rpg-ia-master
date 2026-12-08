@@ -175,6 +175,39 @@ test.describe("turno em voo: guarda de corrida e retry", () => {
     await page.unroute("**/game/action/stream");
   });
 
+  // SPEC-437 R6: provedores esgotados -> sem fallback POST, a ação volta ao campo, banner com o texto honesto.
+  test("narration_unavailable: não faz fallback POST e devolve a ação ao campo", async ({ page, backend }) => {
+    backend.allowFailure(/\/game\/action(?:\/stream)?$/);
+    backend.allowConsole(/.*/);
+    await openGame(page);
+    const detail = "A resposta do personagem não chegou: o serviço de IA falhou agora. Sua ação não foi registrada; tente de novo.";
+    let intercepted = 0;
+    await page.route(/\/game\/action\/stream$/, (route) => {
+      intercepted += 1;
+      return route.fulfill({ status: 200, contentType: "text/event-stream",
+        body: `event: error\ndata: ${JSON.stringify({ detail, code: 503, error_code: "narration_unavailable" })}\n\n` });
+    });
+    await send(page, "Brunna, você viu o barco?");
+    await expect(page.locator(".banner")).toContainText("Ação não confirmada");
+    await expect(page.locator(".banner")).toContainText("Sua ação não foi registrada");
+    await expect(composer(page)).toHaveValue("Brunna, você viu o barco?");
+    expect(posts(backend)).toHaveLength(0);
+    expect(intercepted).toBe(1);
+  });
+
+  test("500 internal_turn_error continua caindo no fallback POST (comportamento de sempre)", async ({ page, backend }) => {
+    backend.allowFailure(/\/game\/action(?:\/stream)?$/);
+    backend.allowConsole(/.*/);
+    await openGame(page);
+    await page.route(/\/game\/action\/stream$/, (route) =>
+      route.fulfill({ status: 200, contentType: "text/event-stream",
+        body: `event: error\ndata: ${JSON.stringify({ detail: "Erro interno ao processar o turno.", code: 500, error_code: "internal_turn_error" })}\n\n` }));
+    await send(page, "Sigo para o cais");
+    await expect(page.getByText("O mundo responde a: Sigo para o cais").first()).toBeVisible();
+    expect(posts(backend)).toHaveLength(1);
+    await expect(composer(page)).toHaveValue("");
+  });
+
   test("recusa 4xx definitiva (invalid_target) descarta o pending e libera o compositor", async ({ page, backend }) => {
     backend.allowFailure(/\/game\/action(?:\/stream)?$/);
     backend.allowConsole(/.*/);

@@ -8,6 +8,8 @@ export interface BannerState {
   kind: "error" | "warn" | "info";
   /** SPEC-243: request_id do erro; vira "Código de suporte" copiável. */
   requestId?: string;
+  /** SPEC-437 R6: ação não registrada (provedor de IA esgotado); o campo de entrada a recebe de volta. */
+  restoreInput?: string;
 }
 
 export const BANNER_AUTO_DISMISS_MS = 9000;

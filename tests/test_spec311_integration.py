@@ -15,6 +15,7 @@ import gamedata
 from services import economy
 from services import planner_context as pc
 from services import reputation as rep
+from services.narration_unavailable import NarrationUnavailable
 from tests.test_ambient_consumers import _Spy, _story_state
 from tests.test_spec311_price_reasons import _keeper, _shop_state
 
@@ -79,7 +80,10 @@ def _npc_prompts(monkeypatch, state: dict) -> list[str]:
     spy = _Spy()
     monkeypatch.setattr(npc, "get_llm", lambda *a, **k: spy)
     monkeypatch.setattr(npc, "RAG_AVAILABLE", False)
-    npc.npc_actor_node(state)
+    with pytest.raises(
+        NarrationUnavailable
+    ):  # SPEC-437: o spy so captura o prompt; a fala nao chega
+        npc.npc_actor_node(state)
     return spy.prompts
 
 

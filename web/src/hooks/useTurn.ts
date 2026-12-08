@@ -294,6 +294,8 @@ export function useTurn(core: AppCore, deps: {
           else setTurn(t => ({ ...t, stage: nextStage(t.stage, "error-after-narration") }));
           throw error;
         }
+        // SPEC-437 R6: os provedores acabaram de esgotar; o fallback POST repetiria a rodada inteira.
+        if (error instanceof api.HttpError && error.code === "narration_unavailable") throw error;
         if (error instanceof api.HttpError && error.status < 500) {
           // A definitive refusal can never be retried as-is: release the input (SPEC-235 R2).
           if (shouldClearPending(error.status, error.code)) {
@@ -325,7 +327,8 @@ export function useTurn(core: AppCore, deps: {
         const mine = echoId; setLog(prev => prev.filter(e => e.id !== mine));
       }
       if (active()) {
-        const failure: BannerState = { msg: "Ação não confirmada: " + errMsg(error), kind: "error", requestId: errRequestId(error) };
+        const failure: BannerState = { msg: "Ação não confirmada: " + errMsg(error), kind: "error", requestId: errRequestId(error),
+          restoreInput: error instanceof api.HttpError && error.code === "narration_unavailable" ? text : undefined };
         setBanner(failure);
         setTurn(t => ({ ...t, error: failure })); // o último erro fica na linha de status até o próximo turno (R10)
       }

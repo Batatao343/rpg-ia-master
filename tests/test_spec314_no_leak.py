@@ -11,6 +11,7 @@ import agents.storyteller as stt
 import gamedata
 import services.context_builder as cb
 from services import npc_self as ns
+from services.narration_unavailable import NarrationUnavailable
 from tests.spec310_helpers import HERE, sergeant
 from tests.test_ambient_consumers import _Spy, _story_state
 from tests.test_spec310_npc_prompt import _state
@@ -49,7 +50,10 @@ def _prompt(monkeypatch, state: dict) -> str:
     monkeypatch.setattr(npc, "RAG_AVAILABLE", False)
     monkeypatch.setattr(cb, "query_rag", fake_rag)
     monkeypatch.setattr(cb, "RAG_AVAILABLE", True)
-    npc.npc_actor_node(state)
+    with pytest.raises(
+        NarrationUnavailable
+    ):  # SPEC-437: o spy so captura o prompt; a fala nao chega
+        npc.npc_actor_node(state)
     return spy.prompts[0]
 
 

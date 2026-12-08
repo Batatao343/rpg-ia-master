@@ -69,7 +69,7 @@ export interface TurnWait {
   /** Já chegou algum chunk de narração (zera a contagem de tranquilização). */
   gotChunk: boolean;
   /** Último erro do turno; some no próximo envio. */
-  error: { msg: string; kind: "error" | "warn" | "info"; requestId?: string } | null;
+  error: { msg: string; kind: "error" | "warn" | "info"; requestId?: string; restoreInput?: string } | null;
   /** SPEC-427 R9: o turno fechou pelo caminho de sucesso do stream, com a narração mostrada e NÃO substituída. */
   delivered: boolean;
 }
