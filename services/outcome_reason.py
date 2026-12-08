@@ -16,10 +16,10 @@ def is_objective_failed(outcome: str | None, objective_result: str | None, playe
     )
 
 
-def mark(meta: dict, outcome: str | None, scene: dict | None, player: dict) -> None:
-    """Grava (ou limpa) `outcome_reason` no combate, antes de `_finish_encounter`."""
-    result = (scene or {}).get("objetivo_resultado")
-    if is_objective_failed(outcome, result, player):
-        meta["outcome_reason"] = OBJECTIVE_FAILED
+def set_reason(meta: dict, reason: str | None) -> None:
+    """Grava (ou limpa) `outcome_reason` no combate, antes de `_finish_encounter`.
+    SPEC-438 R6: o motivo vem do veredito (`services.combat_verdict`)."""
+    if reason:
+        meta["outcome_reason"] = reason
     else:
         meta.pop("outcome_reason", None)

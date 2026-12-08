@@ -30,6 +30,7 @@ from agents.bestiary import generate_new_enemy
 from llm_setup import ModelTier, get_llm
 from observability.telemetry import log_event as _log_event
 from services import card_rewards, card_status, death_flow
+from services import combat_verdict as _cv
 from services import conflict_orchestrator as orch
 from services import conflict_scene as cs
 from services import conflict_summary as summ
@@ -44,6 +45,8 @@ from services import outcome_reason as _orr
 from services import scene_cards as _scene_cards
 from services.conflict_turn import _SUPPORT_EFFECTS, TurnDeclaration, TurnStep
 from services.context_builder import build_context_pack
+from services.npc_combat_fate import apply_enemy_fates, canonical_kill_id
+from services.npc_combat_fate import reflect_scene_allies as _reflect_scene_allies
 from services.prompt_guard import PLAYER_INPUT_RULE, guard_messages, wrap_player_input
 from state import GameState
 
@@ -116,10 +119,10 @@ def _canonical_enemy_id(enemy: dict) -> str | None:
     return None
 
 
-def _kill_events(dead: list[dict]) -> list[dict]:
+def _kill_events(dead: list[dict], npcs: dict | None = None) -> list[dict]:
     kills = []
     for e in dead:
-        cid = _canonical_enemy_id(e)
+        cid = _canonical_enemy_id(e) or canonical_kill_id(e, npcs or {})  # SPEC-438 R12
         if cid:
             kills.append(
                 {
@@ -1691,11 +1694,15 @@ def _concealed_species(manifest, factions, intel) -> list[tuple[str, str]]:
     return out
 
 
-def _flee_alert_world(world: dict, enemies: list[dict], outcome: str) -> dict | None:
+def _flee_alert_world(
+    world: dict, enemies: list[dict], outcome: str, reason: str | None = None
+) -> dict | None:
     """SPEC-296 R2: devolve o world com 1 alerta de fuga (1º inimigo `fled`), ou None.
     Fuga do herói, morte, derrota e rendição não registram (review P2-3: reforço
-    não chega em cima do herói caído)."""
-    if outcome in ("fled", "death", "defeat", "surrendered_enemy"):
+    não chega em cima do herói caído; SPEC-438 R10: também com `reason == hero_fell`)."""
+    if outcome in ("fled", "death", "defeat", "surrendered_enemy") or not _cv.flee_alert_allowed(
+        reason
+    ):
         return None
     fugitive = next((e for e in enemies if e.get("fled") or e.get("status") == "fugiu"), None)
     if fugitive is None:
@@ -2025,6 +2032,10 @@ _OUTCOME_FECHO = {
     ),
     "defeat": "O herói foi derrotado e perde os sentidos — narre a queda sem declarar a morte.",
     "incapacitated": "O herói perde os sentidos — narre a queda sem declarar a morte.",
+    "fled_fell": (
+        "O herói ESCAPOU e, longe dos inimigos, perde os sentidos — narre a fuga e a queda, "
+        "sem declarar a morte."
+    ),
     "expired": "Os inimigos perdem o rastro e o confronto se desfaz.",
 }
 
@@ -2063,7 +2074,7 @@ def _narrate_outcome(
     pós-filtro de números; não contradiz o motor; fallback determinístico legível."""
     from services import prose_guard, round_log
 
-    label = "incapacitated" if (player.get("post_combat_state") == "inconsciente") else outcome
+    label = _cv.outcome_label(outcome, player)  # SPEC-438 R9
     objetivo = (last_out or {}).get("objetivo") or {}
     if _orr.is_objective_failed(label, objetivo.get("resultado"), player):  # SPEC-387 R20/398 R3
         label = "objective_failed"
@@ -2169,26 +2180,13 @@ def _encounter_outcome(
     player_dead: bool,
     objective_result: str | None = None,
 ) -> str:
-    if player_dead:
-        return "death"
-    if hero_fled:
-        return "fled"
-    if objective_result == "cumprido":  # SPEC-331 R5: desfecho próprio do Objetivo
-        return "victory"
-    if objective_result == "falhou":
-        return "defeat"
-    remaining = [
-        e
-        for e in enemies
-        if e.get("status") == "ativo" and not e.get("dead") and not e.get("incapacitated")
-    ]
-    if remaining or not player.get("conscious", True):
-        return "defeat"
-    dead = [e for e in enemies if e.get("dead") or e.get("status") == "morto"]
-    surrendered = [e for e in enemies if e.get("surrendered") or e.get("status") == "rendido"]
-    if surrendered and not dead:
-        return "surrendered_enemy"
-    return "victory"
+    return _cv.decide(
+        player=player,
+        enemies=enemies,
+        hero_fled=hero_fled,
+        player_dead=player_dead,
+        objective_result=objective_result,
+    ).outcome  # SPEC-438 R1: o veredito mora em services/combat_verdict.py
 
 
 def _finish_encounter(combat_meta: dict, enemies: list[dict], outcome: str, *, loot: bool) -> dict:
@@ -2300,6 +2298,7 @@ class _CombatTurn:
     state: Any = None
     status_logs: Any = None
     turn: Any = None
+    verdict: Any = None
     victory: Any = None
     weather_logs: Any = None
     world: Any = None
@@ -2760,7 +2759,7 @@ def _combat_close_encounter(t: _CombatTurn) -> None:
         t.combat_meta["scene"] = None
         t.combat_meta.pop("scene_allies", None)
         # SPEC-203 R5/R7: resolving → ended + snapshot do desfecho.
-        _orr.mark(t.combat_meta, t.outcome_now, t.scene, t.player)  # SPEC-398 R3
+        _orr.set_reason(t.combat_meta, t.verdict.reason)  # SPEC-398 R3 / SPEC-438 R6
         t.combat_meta = _finish_encounter(
             t.combat_meta,
             t.enemies,
@@ -2769,7 +2768,9 @@ def _combat_close_encounter(t: _CombatTurn) -> None:
         )
         # SPEC-296 R2: inimigo que fugiu pode voltar com reforços (1 alerta/encontro).
         if not t.is_simulation:
-            _alerted = _flee_alert_world(t.world_out or t.world, t.enemies, t.outcome_now)
+            _alerted = _flee_alert_world(
+                t.world_out or t.world, t.enemies, t.outcome_now, t.verdict.reason
+            )
             if _alerted is not None:
                 t.world_out = _alerted
     else:
@@ -2881,7 +2882,23 @@ def _combat_result_events(t: _CombatTurn) -> None:
         t.result["npcs"] = _reflect_scene_allies(t.state, t.scene_tr, t.allies, t.combat_over)
 
     # ---- Eventos de mundo (kills canônicas + level up + morte do jogador) ----
-    engine_events = [] if t.is_simulation else _kill_events(t.newly_dead) + t.level_up_events
+    if not t.is_simulation:  # SPEC-438 R11/R13: destino do NPC inimigo na ficha
+        _base = t.result.get("npcs", t.state.get("npcs") or {})
+        _npcs, _party = apply_enemy_fates(
+            _base,
+            t.result.get("party", []),
+            t.enemies,
+            newly_dead=t.newly_dead,
+            combat_over=t.combat_over,
+            turn=t.turn,
+        )
+        if _npcs != _base:
+            t.result["npcs"], t.result["party"] = _npcs, _party
+    engine_events = (
+        []
+        if t.is_simulation
+        else _kill_events(t.newly_dead, t.state.get("npcs")) + t.level_up_events
+    )
     if t.out.get("recidiva_event"):
         engine_events.append(t.out["recidiva_event"])
 
@@ -3443,9 +3460,6 @@ def _combat_aftermath(t: _CombatTurn) -> None:
                 participant["conscious"] = False
             elif recovery_state == "acordado":
                 participant["conscious"] = True
-    t.victory = t.combat_over and not t.player_dead and not t.hero_fled and bool(t.dead or t.downed)
-    if t.scene.get("objetivo_resultado") == "falhou":  # SPEC-331 P2-1: objetivo falho = sem espólio
-        t.victory = False
 
     # ---- XP determinístico (fugitivo/queda letal não contam) ----
     t.level_up_events: list[dict] = []
@@ -3469,17 +3483,15 @@ def _combat_outcome_summary(t: _CombatTurn) -> None:
     t.aberturas = prose_guard.ultimas_aberturas(t.messages)
     t.loc = t.state.get("world", {}).get("current_location", "")
     t.board_on = _deck_mode_now() == "on" and not t.is_simulation  # SPEC-346: `on` não narra rodada
-    t.outcome_now = (
-        _encounter_outcome(
-            player=t.player,
-            enemies=t.enemies,
-            hero_fled=t.hero_fled,
-            player_dead=t.player_dead,
-            objective_result=t.scene.get("objetivo_resultado"),
-        )
-        if t.combat_over
-        else None
+    t.verdict = _cv.decide(  # SPEC-438 R1: um só veredito (outcome, motivo e recompensas)
+        player=t.player,
+        enemies=t.enemies,
+        hero_fled=t.hero_fled,
+        player_dead=t.player_dead,
+        objective_result=t.scene.get("objetivo_resultado"),
     )
+    t.outcome_now = t.verdict.outcome if t.combat_over else None
+    t.victory = bool(t.combat_over and t.verdict.rewards)
     # ---- Resumo canônico do conflito (conflito-12): antes da narração (o fallback o usa) ----
     t.conflict_sum = None
     if t.combat_over:
@@ -3893,41 +3905,6 @@ def _apply_flee_travel(
     result["next"] = None
     result["needs_replan"] = True
     result["combat_origin_hint"] = None
-
-
-def _reflect_scene_allies(
-    state: dict, scene_tr: list[dict], allies: list[dict], combat_over: bool
-) -> dict:
-    """Aliado TRANSITÓRIO reflete Vitalidade/morte no NPC de origem (sem 'aliado
-    imortal'). Não vira party permanente."""
-    npcs_out = {**(state.get("npcs") or {})}
-    by_name = {(a.get("name") or a.get("id")): a for a in allies}
-    for tr in scene_tr:
-        name = tr.get("name") or ""
-        key = next(
-            (
-                k
-                for k in npcs_out
-                if k == name or (isinstance(npcs_out[k], dict) and npcs_out[k].get("name") == name)
-            ),
-            None,
-        )
-        if key is None or not isinstance(npcs_out.get(key), dict):
-            continue
-        live = by_name.get(name) or tr
-        npc = {**npcs_out[key]}
-        npc["vitalidade"] = int(live.get("vitalidade", 0) or 0)
-        npc["max_vitalidade"] = int(live.get("max_vitalidade", 1) or 1)
-        import gamedata
-
-        gamedata.sync_legacy_hp_aliases(npc)
-        if live.get("dead") or live.get("status") == "morto":
-            # SPEC-230 R4: mesmo formato de apply_npc_death (status/in_scene/died_turn).
-            npc["status"] = "morto"
-            npc["in_scene"] = False
-            npc.setdefault("died_turn", int((state.get("world") or {}).get("turn_count", 0) or 0))
-        npcs_out[key] = npc
-    return npcs_out
 
 
 def _merge_formal_party(party: list[dict], live_allies: list[dict]) -> list[dict]:

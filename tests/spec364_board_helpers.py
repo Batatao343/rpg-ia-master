@@ -112,3 +112,21 @@ def add_second_enemy(state: dict) -> str:
     if em.is_valid_manifest(meta.get("encounter")):
         meta["encounter"] = em.add_joined(meta["encounter"], clone, "teste", 0)
     return new_id
+
+
+def force_round_kills(monkeypatch, enemy_ids: list[str], *, status: str = "morto") -> None:
+    """SPEC-438: a próxima rodada resolvida derruba `enemy_ids` (sem depender de dado) e encerra."""
+    from services import conflict_orchestrator as orch
+
+    real = orch.run_round
+
+    def run(scene, actors, sides, *args, **kwargs):
+        out = real(scene, actors, sides, *args, **kwargs)
+        for eid in enemy_ids:
+            if eid in actors:
+                orch._mark_dead(actors[eid], eid, out)
+                actors[eid]["status"] = status
+        out["ended"] = True
+        return out
+
+    monkeypatch.setattr(orch, "run_round", run)

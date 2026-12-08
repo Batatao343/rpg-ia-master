@@ -535,6 +535,7 @@ _OUTCOME_PT = {
     "surrendered_enemy": "o inimigo se rendeu",
     "expired": "os inimigos perderam o rastro",
     "incapacitated": "o herói perdeu os sentidos",
+    "fled_fell": "fuga, com o herói perdendo os sentidos depois",  # SPEC-438 R9
     "objective_failed": "o objetivo falhou",  # SPEC-387 R20 (o `outcome` salvo segue `defeat`)
 }
 
@@ -898,6 +899,7 @@ def deterministic_outcome_text(
         "surrendered_enemy": "Os inimigos largam as armas; a luta termina.",
         "expired": "Os inimigos perdem o seu rastro e o confronto se desfaz.",
         "incapacitated": "A escuridão fecha sobre você: os sentidos se apagam.",
+        "fled_fell": "Você rompe o cerco e escapa; longe deles, os sentidos se apagam.",
     }.get(outcome, "A luta termina.")
     if outcome == "objective_failed":  # SPEC-387 R20: o herói segue de pé
         why = objective_reason(last)

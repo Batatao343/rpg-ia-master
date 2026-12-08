@@ -6,20 +6,31 @@ from services import encounter_manifest as em
 from services import outcome_reason as orr
 
 
-def test_mark_objective_failed_with_hero_standing():
+def _reason(player: dict, objective: str | None, enemies: list[dict] | None = None):
+    from services import combat_verdict as cv
+
+    return cv.decide(
+        player=player,
+        enemies=enemies or [],
+        hero_fled=False,
+        player_dead=False,
+        objective_result=objective,
+    ).reason
+
+
+def test_reason_objective_failed_with_hero_standing():
     meta: dict = {}
-    orr.mark(meta, "defeat", {"objetivo_resultado": "falhou"}, {"conscious": True})
+    orr.set_reason(meta, _reason({"conscious": True}, "falhou"))
     assert meta["outcome_reason"] == "objective_failed"
 
 
-def test_mark_clears_when_not_failed_objective():
+def test_reason_clears_when_not_failed_objective():
     meta = {"outcome_reason": "objective_failed"}
-    orr.mark(meta, "defeat", {"objetivo_resultado": "falhou"}, {"conscious": False})
+    orr.set_reason(meta, _reason({"conscious": False}, "falhou"))  # SPEC-438: caído vence
+    assert meta["outcome_reason"] == "hero_fell"
+    orr.set_reason(meta, _reason({"conscious": True}, "cumprido"))
     assert "outcome_reason" not in meta
-    meta = {}
-    orr.mark(meta, "victory", {"objetivo_resultado": "cumprido"}, {"conscious": True})
-    assert "outcome_reason" not in meta
-    orr.mark(meta, "defeat", None, {})
+    orr.set_reason(meta, _reason({}, None))
     assert "outcome_reason" not in meta
 
 
