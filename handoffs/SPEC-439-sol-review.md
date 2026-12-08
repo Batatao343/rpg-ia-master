@@ -181,4 +181,69 @@ bash scripts/dev/red_green.sh 439 → 25/27 OK (vizinho_move falhou na branch)
 ruff check router + 2 testes → limpo
 ```
 
-> **Veredito:** `CHANGES_REQUIRED`
+Resultado da rodada 2 (commit `b621ad69`): mudanças pedidas (R2-P1-1).
+
+---
+
+# Rodada 3 — delta `e39bf449..94451c11`
+
+## Conferido (rodada 3)
+
+- **R2-P1-1 corrigido.** `test_pego_a_estrada_vizinho_move` troca `world_utils.advance_weather` por identidade
+  antes das duas viagens (o `monkeypatch` vale para o teste inteiro). `advance_weather` só é chamado dentro de
+  `world_utils` (`:231`, `:258`, `:332`) pelo nome global do módulo, e o storyteller não importa o nome; logo o
+  falso cobre `apply_travel`. Com o clima parado, `weather_effects(...)["travel_cost_extra"]` (`:234-236`) lê o
+  mesmo clima inicial nas duas viagens. O assert segue comparando `world_clock` e `visited` com "Viajo para
+  Deserto de Zhur": não ficou vazio. Rodei 12× seguidas em isolado: 12 passaram.
+- **`Mapping` em `is_travel_request`.** `dict(world)` é cópia rasa só para o argumento de `is_travel_intent`, que
+  não lê nem muda o `world` (`world_utils.py:96-137`: o parâmetro só existe na assinatura). O resto de
+  `is_travel_request` não usa `world`. O router continua passando o `world` dele sem cast nem `type: ignore`, e
+  ninguém dependia de mutação: comportamento idêntico. `type_gate.py --check` → `OK types: nenhum erro novo,
+  baseline justa`.
+- **Testes do router.** `reset_last_decision()` antes de cada `dm_router_node` e leitura por `last_decision()`
+  (resolve o R2-P3-1). As duas frases tiradas de `_ROAD_SEM_DESTINO` seguem no `road_neg` do corpus, que o
+  teste parametriza, então a cobertura é a mesma (resolve o R2-P3-2).
+- Nota da spec sobre "rumo ao/à" corrigida (é o `ROAD_ROUTER_PATTERN`). `tests/fixtures/` e `evals/` sem diff;
+  `ruff` limpo.
+
+## Achados (rodada 3)
+
+Nenhum novo.
+
+## Evidência verificada (rodada 3)
+
+`bash scripts/dev/red_green.sh 439` em `94451c11`: `red_green: 25/27 OK`. As duas linhas "FAIL" são as guardas
+já aceitas, verdes na `main` por desenho:
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_bug_intencao_parsers.py::test_router_pego_a_estrada_com_hostilidade | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_bug_intencao_parsers.py::test_router_pego_a_estrada_vai_para_story | vermelho | verde | OK |
+| tests/test_bug_intencao_parsers.py::test_router_road_neg_nao_sai_por_story_regex | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_bug_intencao_parsers.py::test_router_road_pos_sai_por_story_regex | vermelho | verde | OK |
+
+As 23 linhas de `tests/test_travel_route.py`, incluindo `test_pego_a_estrada_vizinho_move`, saem
+`vermelho (import) | verde | OK`. O vermelho por comportamento das evidências 1 a 3 está na rodada 1. O teste do
+`road_neg` é vermelho contra o router de `6a23c6ac` (rodada 2).
+
+## Pendências (follow-ups)
+
+- P2-1: nome próprio que é NPC ou ponto cardeal ("Pego a trilha até o Dorn", "Tomo a rota para o Norte") vira
+  recusa seca; vem do contrato da SPEC-229. Spec própria.
+- R7 (P3-2): "Você já está em <cidade>" engole movimento na cena ("Pego o caminho para a taverna de Nova
+  Arcádia"); responder "já está" só quando o resto depois da preposição é só o nome do local.
+- P3-1: "rumo ao/à" no `ROAD_ROUTER_PATTERN` (o parser já aceita; hoje a frase vai ao CLASSIFY).
+
+## Comandos rodados (rodada 3)
+
+```text
+git diff e39bf449..94451c11 → 4 arquivos, delta conferido
+12× pt.sh test_pego_a_estrada_vizinho_move → 12 passed
+bash scripts/dev/py.sh scripts/dev/type_gate.py --check → OK types: nenhum erro novo, baseline justa
+bash scripts/dev/pt.sh <6 arquivos focados> → 247 passed
+bash scripts/dev/red_green.sh 439 → 25/27 OK (só as duas guardas aceitas)
+ruff check travel_route + 2 testes → limpo
+git diff main...HEAD --stat -- tests/fixtures evals → vazio
+```
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
