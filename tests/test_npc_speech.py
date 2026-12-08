@@ -117,6 +117,25 @@ _ATOMS = st.sampled_from(
 )
 
 
+_ATOMS_PROSA = st.sampled_from(
+    ["Ouro", "da", "cidade.", "sabes?", "—", '"', "\n", "\n\n", " ", " "]
+)  # sem aspas curvas nem parênteses
+
+
+def test_aspa_depois_de_quebra_simples_abre_fala():
+    raw = 'Ela fala.\n"Tu mandas em guarda?" ele pergunta.'
+    out = classify_npc_speech(raw)
+    assert '""' not in out.markup and out.markup == raw
+
+
+@settings(max_examples=400, deadline=None)
+@given(st.lists(_ATOMS_PROSA, min_size=0, max_size=24).map("".join))
+def test_saida_nao_ganha_aspa_dobrada(raw):
+    base = sanitize_meta_preamble(raw)
+    if re.search(r"\w", base):
+        assert classify_npc_speech(raw).markup.count('""') <= base.count('""')
+
+
 @settings(max_examples=400, deadline=None)
 @given(st.lists(_ATOMS, min_size=0, max_size=24).map("".join))
 def test_marcacao_conserva_palavras(raw):

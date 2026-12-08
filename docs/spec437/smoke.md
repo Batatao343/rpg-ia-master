@@ -4,7 +4,7 @@ Local, perfil legacy, chaves do `.env` (valores nunca impressos), tier FAST no D
 Rodou em processo com `TestClient` (sem uvicorn nem navegador) e um jogo novo com dois NPCs injetados em cena
 (Irena Prego-Frio e Téo Mão-Leve): a cópia do save da Ayla das sessões de captura não existe nesta máquina.
 
-1. **Provedor esgotado** (`RPG_ROUTES` com `fast` = dois modelos inexistentes, `deepseek` e `groq`; o log mostra
+1. **Provedor esgotado** (rodou por `POST /game/action`, não pelo stream; o SSE tem cobertura de teste automatizado) (`RPG_ROUTES` com `fast` = dois modelos inexistentes, `deepseek` e `groq`; o log mostra
    400/404 do provedor): `POST /game/action` devolveu **503**, `code=narration_unavailable` e o texto do R4.
    Hash do save igual antes/depois, `GET /game/history` sem entrada nova, nenhum `"..."` no arquivo. Log com
    `NarrationUnavailable` em `turn`.

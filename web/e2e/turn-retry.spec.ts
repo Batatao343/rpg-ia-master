@@ -191,6 +191,8 @@ test.describe("turno em voo: guarda de corrida e retry", () => {
     await expect(page.locator(".banner")).toContainText("Ação não confirmada");
     await expect(page.locator(".banner")).toContainText("Sua ação não foi registrada");
     await expect(composer(page)).toHaveValue("Brunna, você viu o barco?");
+    expect(await hasPending(page)).toBe(false);
+    await expect(page.getByRole("button", { name: "Consultar / retomar ação pendente" })).toHaveCount(0);
     expect(posts(backend)).toHaveLength(0);
     expect(intercepted).toBe(1);
   });

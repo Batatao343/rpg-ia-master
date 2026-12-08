@@ -297,7 +297,7 @@ já trata `HTTPException`; esta spec só muda o status e o código que chegam ne
 ## 5. Critérios de aceite
 
 - [x] R1–R13 com os testes nomeados verdes; I1–I5 verdes.
-- [x] Os dois testes de evidência falharam antes da Etapa 2/3 (R3: `message: "..."` e `npc.actor_failed error=TypeError` no log; Irena: parágrafo com número ímpar de aspas).
+- [x] Os dois testes de evidência falharam antes da Etapa 2/3 (nota: dos 15 testes novos de `test_npc_actor_failure`, 14 ficam vermelhos na `main` por erro de import de `NarrationUnavailable`, não pelo motivo declarado; o vermelho pelo motivo certo foi medido com o módulo já criado e o `npc.py` antigo) (R3: `message: "..."` e `npc.actor_failed error=TypeError` no log; Irena: parágrafo com número ímpar de aspas).
 - [x] `tests/test_size_budget.py` verde sem `--update` (§3.5); só `--tighten` (npc.py 1548, `npc_actor_node` 725, turn.py 1379, `_run_turn_collected` 182).
 - [x] `docs/operacao/CODIGOS_DE_ERRO.md` e `web/src/lib/errorCodes.json` regenerados; teste Node de catálogo verde (356 testes).
 - [x] Nenhum arquivo de `evals/` alterado.

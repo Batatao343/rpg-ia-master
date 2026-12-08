@@ -164,7 +164,7 @@ def test_npc_rotas_esgotadas_nao_gravam_turno(client, monkeypatch, via):
         assert err["error_code"] == "narration_unavailable" and err["code"] == 503
         assert err["detail"] == DETAIL
     assert _snapshot(client, gid) == before
-    assert '"..."' not in before[0].decode("utf-8")
+    assert '"..."' not in _snapshot(client, gid)[0].decode("utf-8")
 
 
 def test_turno_falho_nao_vaza_texto_da_excecao(client, monkeypatch):
