@@ -212,6 +212,28 @@ test.describe("turno em voo: guarda de corrida e retry", () => {
     await expect(page.getByRole("button", { name: "Consultar / retomar ação pendente" })).toHaveCount(0);
   });
 
+  // SPEC-437 R7: com a narração já mostrada o fluxo é "não salvo" + "Tentar de novo": pending e texto ficam.
+  test("narration_unavailable depois da narração: mantém o pending e o retry reenvia o MESMO action_id", async ({ page, backend }) => {
+    backend.allowFailure(/\/game\/action(?:\/stream)?$/);
+    backend.allowConsole(/.*/);
+    await openGame(page);
+    const ids: string[] = [];
+    await page.route(/\/game\/action\/stream$/, (route) => {
+      ids.push(String(route.request().postDataJSON().action_id));
+      return route.fulfill({ status: 200, contentType: "text/event-stream",
+        body: `event: narrative\ndata: ${JSON.stringify({ chunk: "A ponte range sob o vento.", done: false, live: true })}\n\n`
+          + `event: error\ndata: ${JSON.stringify({ detail: "A resposta do personagem não chegou.", code: 503, error_code: "narration_unavailable", narrative_shown: true })}\n\n` });
+    });
+    await send(page, "Brunna, você viu o barco?");
+    await expect(status(page).getByRole("button", { name: "Tentar de novo" })).toBeVisible();
+    expect(await hasPending(page)).toBe(true);
+    await expect(composer(page)).toHaveValue("");
+    await status(page).getByRole("button", { name: "Tentar de novo" }).click();
+    await expect.poll(() => ids.length).toBe(2);
+    expect(ids[1]).toBe(ids[0]);
+    expect(posts(backend)).toHaveLength(0);
+  });
+
   test("500 internal_turn_error continua caindo no fallback POST (comportamento de sempre)", async ({ page, backend }) => {
     backend.allowFailure(/\/game\/action(?:\/stream)?$/);
     backend.allowConsole(/.*/);

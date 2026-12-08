@@ -326,12 +326,12 @@ export function useTurn(core: AppCore, deps: {
       if (active() && echoId !== null && !shown && opId !== null && loadPending(user, gid)?.operation_id === opId) {
         const mine = echoId; setLog(prev => prev.filter(e => e.id !== mine));
       }
-      if (active() && opId !== null && error instanceof api.HttpError && error.code === "narration_unavailable") {
+      if (active() && !shown && opId !== null && error instanceof api.HttpError && error.code === "narration_unavailable") {
         clearPendingIfOwn(user, gid, opId); setPending(null); // a ação volta ao campo; o pending a duplicaria
       }
       if (active()) {
         const failure: BannerState = { msg: "Ação não confirmada: " + errMsg(error), kind: "error", requestId: errRequestId(error),
-          restoreInput: error instanceof api.HttpError && error.code === "narration_unavailable" ? text : undefined };
+          restoreInput: error instanceof api.HttpError && error.code === "narration_unavailable" && !shown ? text : undefined };
         setBanner(failure);
         setTurn(t => ({ ...t, error: failure })); // o último erro fica na linha de status até o próximo turno (R10)
       }

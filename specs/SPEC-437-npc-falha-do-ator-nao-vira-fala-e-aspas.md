@@ -350,7 +350,7 @@ nunca chave inválida (`llm_setup.py:39-40`). Formato do override: `_load_routes
   só gera aspas com espaço ou quebra de linha de um lado.
 - O fechamento que a marcação insere é sempre aspa reta, mesmo quando a abertura da fala é curva (R2-P3-5).
 - `narration_unavailable` vindo do POST de fallback (stream caiu por outro motivo) também limpa a ação pendente,
-  no `catch` externo do `useTurn`; coberto por e2e.
+  no `catch` externo do `useTurn`, exceto quando a narração já apareceu (aí vale R7: "não salvo" + "Tentar de novo"); coberto por e2e.
 
 ## Não rodou e por quê
 
