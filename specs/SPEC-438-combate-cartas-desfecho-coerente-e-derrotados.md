@@ -1,6 +1,6 @@
 # SPEC-438 — Combate de cartas: desfecho único e coerente, e o destino do NPC derrotado
 
-> **Status:** `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (08/12: implementada na branch `spec-438`, aguarda revisão independente e suíte completa no CI) · antes `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Origem:** `docs/descricao_projeto/achados-produto-2026-11.md` §2 e §3 (sessões de captura de 11–12/11, save do Kael `42a87e4b-…`).
 > **Depende de:** SPEC-203 (desfecho do encontro), SPEC-226 (XP por abate), SPEC-230 (ciclo de vida do NPC), SPEC-325 (não-letal), SPEC-347 R19 (faixa da fuga), SPEC-363 R22 (veredito da fuga), SPEC-398 R3 (`outcome_reason`). Todas `done`.
@@ -211,15 +211,15 @@ Antes do primeiro teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R10: os testes da Etapa 1 estão verdes, e os dois marcados "vermelho hoje" foram vistos falhar antes da implementação (saída no registro).
-- [ ] O oráculo em grade mostra diferenças só em V6/V7 com herói caído (e em V5, se for alcançável); a lista está no registro.
-- [ ] R11–R15: os testes da Etapa 2 estão verdes; os três "vermelho hoje" foram vistos falhar.
-- [ ] R7, R8, R14: os testes Node estão verdes; (c) foi visto falhar; `spec347-board-only.spec.ts` está verde.
-- [ ] R16: `tests/test_size_budget.py` verde sem `--update`; `agents/combat.py` ≤ 3.944 linhas.
-- [ ] Nenhum `with_structured_output` novo (a narração reaproveita `_narrate_outcome`).
-- [ ] Saves antigos carregam (I4) e a ficha `morto` sobrevive ao round-trip.
+- [x] R1–R10: os testes da Etapa 1 estão verdes, e os dois marcados "vermelho hoje" foram vistos falhar antes da implementação (saída no registro).
+- [x] O oráculo em grade mostra diferenças só em V6/V7 com herói caído (e em V5, se for alcançável); a lista está no registro.
+- [x] R11–R15: os testes da Etapa 2 estão verdes; os três "vermelho hoje" foram vistos falhar.
+- [x] R7, R8, R14: os testes Node estão verdes; (c) foi visto falhar; `spec347-board-only.spec.ts` está verde.
+- [x] R16: `tests/test_size_budget.py` verde sem `--update`; `agents/combat.py` ≤ 3.944 linhas.
+- [x] Nenhum `with_structured_output` novo (a narração reaproveita `_narrate_outcome`).
+- [x] Saves antigos carregam (I4) e a ficha `morto` sobrevive ao round-trip.
 - [ ] `uv run pytest` verde (suíte completa offline, coordenador).
-- [ ] Smoke da §6 registrado em `docs/spec438/smoke.md`.
+- [~] Smoke da §6 registrado em `docs/spec438/smoke.md` (cenários 1 e 4; 2 e 3 não rodaram, ver o arquivo).
 - [ ] `spec-reviewer` `APPROVED` (ou `APPROVED_WITH_FOLLOWUPS` com os follow-ups listados).
 
 ## 6. Smoke test com LLM real
@@ -268,3 +268,21 @@ Aprovação por delegação (08/12): a recomendação do autor vale, salvo veto.
 - **D6 — Texto da fuga com herói caído.**
   Lead determinístico "Você rompe o cerco e escapa; longe deles, os sentidos se apagam." e a nota do painel de R7.
   **Recomendação:** aprovar os textos; o dono pode reescrever sem mudar o plano.
+
+## Registro de implementação (08/12, executor)
+
+- **Vermelhos vistos antes da implementação:** `test_heroi_caido_com_inimigos_mortos_e_vitoria_com_motivo` (`defeat`) e
+  `test_api_heroi_caido_inimigos_mortos_vitoria_com_motivo` (`outcome == "defeat"`, sem `hero_fell`);
+  `test_npc_morto_em_combate_fica_morto_na_ficha` (`'ativo' == 'morto'`), `test_npc_morto_em_combate_nao_volta_como_aliado`
+  (a Mina em `scene_allies`) e `test_evento_de_abate_e_aceito_pelo_event_processor`/`test_npc_so_de_runtime_morre_sem_evento`
+  (rodados contra o `agents/combat.py` original). No Node, o cenário (c) está no teste `flee-banner` com a regra antiga congelada.
+- **Oráculo em grade:** as diferenças de `outcome` são só V6/V7 com herói caído (`defeat` vira `victory`/`surrendered_enemy`);
+  as de `rewards` são só V5. **V5 é alcançável** (inimigo morto + herói caído com outro inimigo ainda ativo: `t.victory` era `True`
+  e dava espólio/loot): agora `rewards = False`.
+- **Desvios:** (1) `outcome_reason.mark` foi trocada por `set_reason(meta, reason)` (o motivo vem de `Verdict.reason`) e
+  `tests/test_outcome_reason.py` foi ajustado; `is_objective_failed` ficou. (2) `_flee_alert_world` ganhou o parâmetro
+  opcional `reason` (os testes antigos seguem). (3) `_reflect_scene_allies` ficou como alias de import em `agents/combat.py`
+  (os testes antigos o importam). (4) Helper de teste `force_round_kills` em `tests/spec364_board_helpers.py`.
+  (5) A fixture do e2e (`web/e2e/fixtures.ts`) fecha a ação `flee` como `combat_result.outcome = "fled"` (Etapa 0.3) e o
+  `combat-outcome.spec.ts` passou a esperar "morreu". (6) O estado da ficha poupada usa `SPARED_RELATIONSHIP_CAP = 2` (D3).
+- **Orçamento:** `agents/combat.py` 3.944 -> 3.921 linhas (`size_budget.py --tighten`, que também apertou `playtest/runner.py` 1.908 -> 1.906).
