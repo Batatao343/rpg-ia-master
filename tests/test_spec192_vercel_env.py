@@ -240,8 +240,10 @@ def test_shared_pool_flag_sets_mode_and_off_deletes_it():
 
 def test_world_flags_are_allowlisted():
     env, _ = ve.build_env(FILES, world_flags={"RPG_LAW": "shadow", "RPG_NPC_WORLD": "shadow"})
-    env2, _ = ve.build_env(FILES, world_flags={"RPG_RUMORS": "shadow", "RPG_LORE_QUESTS": "shadow"})
-    assert env2["RPG_RUMORS"] == "shadow" and env2["RPG_LORE_QUESTS"] == "shadow"
+    env2, _ = ve.build_env(
+        FILES, world_flags={"RPG_NPC_SELF": "shadow", "RPG_RUMORS_PROPOSED": "shadow"}
+    )
+    assert env2["RPG_NPC_SELF"] == "shadow" and env2["RPG_RUMORS_PROPOSED"] == "shadow"
     assert env["RPG_LAW"] == "shadow" and env["RPG_NPC_WORLD"] == "shadow"
     plain, _ = ve.build_env(FILES)
     assert "RPG_LAW" not in plain and "RPG_LAW" in ve.stale_names(plain)
@@ -271,8 +273,6 @@ def test_dynamic_art_liga_a_variavel():
 
 def test_spec318_latency_flags_are_allowlisted_and_not_dropped():
     flags = {
-        "RPG_NPC_TWO_PHASE": "on",
-        "RPG_REPLAN_AFTER": "off",
         "RPG_DAY_DIGEST": "llm",
         "RPG_ARCHIVE_POLICY": "lean",
         "RPG_ARCHIVE_POLICY_SHADOW": "1",
@@ -287,12 +287,6 @@ def test_spec318_latency_flags_are_allowlisted_and_not_dropped():
         ve.build_env(FILES, world_flags={"RPG_ARCHIVE_POLICY": "on"})
     with pytest.raises(ValueError):
         ve.build_env(FILES, world_flags={"RPG_DAY_DIGEST": "shadow"})
-
-
-@pytest.mark.parametrize("name", ["RPG_NPC_TWO_PHASE", "RPG_REPLAN_AFTER"])
-def test_spec318_boolean_flags_reject_shadow(name):
-    with pytest.raises(ValueError):
-        ve.build_env(FILES, world_flags={name: "shadow"})
 
 
 def test_spec319_token_stream_and_hedge_flags_are_allowlisted():
@@ -383,15 +377,17 @@ def test_archive_record_is_sent_from_the_preset_in_shadow():
     assert preset["flags"][name] == "shadow"
 
 
-def test_action_queue_is_sent_from_the_staging_preset_only():
-    """SPEC-427: RPG_ACTION_QUEUE=on so no preset do staging; ausente = off (a variavel e apagada)."""
+def test_action_queue_default_comes_from_the_code_not_the_preset():
+    """SPEC-436: ausente = on no codigo; o preset nao carrega a flag (a variavel e apagada)."""
     name = "RPG_ACTION_QUEUE"
     assert name in ve.OPTIONAL_FLAGS and name in ve.WORLD_FLAGS
-    assert ve.build_env(FILES, world_flags={name: "on"})[0][name] == "on"
-    with pytest.raises(ValueError):
-        ve.build_env(FILES, world_flags={name: "yes"})
+    for value in ("off", "on"):
+        assert ve.build_env(FILES, world_flags={name: value})[0][name] == value
+    for bad in ("shadow", "yes"):
+        with pytest.raises(ValueError):
+            ve.build_env(FILES, world_flags={name: bad})
     assert name in ve.stale_names(ve.build_env(FILES)[0])
-    assert json.loads(ve.STAGING_PRESET_PATH.read_text(encoding="utf-8"))["flags"][name] == "on"
+    assert name not in json.loads(ve.STAGING_PRESET_PATH.read_text(encoding="utf-8"))["flags"]
 
 
 def test_staging_marker_sent_to_staging_and_never_to_preview():

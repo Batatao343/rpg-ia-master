@@ -419,3 +419,478 @@ bash scripts/dev/py.sh scripts/dev/size_budget.py → rc 0
 bash scripts/dev/py.sh scripts/dev/type_gate.py --check → OK types
 npm run typecheck / typecheck:e2e / lint → rc 0
 ```
+
+---
+
+## Etapa B1 (R9–R11) — revisão sol, 05/12
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `68e3a29c` (oráculo em `199f1a56`)
+
+### Escopo
+
+`git diff main...HEAD` no worktree `rpg-spec-423`: `199f1a56` (só `tests/test_new_game_state.py`,
+`tests/test_sse_core.py` e os 2 goldens; nenhum arquivo de produção) e `68e3a29c` (refatoração:
+`services/new_game_state.py`, `routes/sse_core.py`, `routes/turn.py` 1902 → 1380, `routes/opening.py`,
+baselines; não toca golden nem os 2 testes novos). Comparei por leitura `build_new_game` com o
+`_create_game` antigo, `_Presenter`/`stream_worker_events` com o `_stream_turn_events` antigo e
+`bind_stream_sinks` com o trecho de `_run_turn_collected`. Fora: B2, staging, provider real.
+
+### Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B1-P1-1 | P1 | `routes/sse_core.py:77,185,198,281,368` (e `scripts/gen_event_catalog.py:37`) | Os eventos `sse.error`, `sse.token_replace`, `sse.early_narrative_shadow` e `sse.token_stream_shadow` passaram a sair por `log(...)`/`self.log(...)`, nomes que o scanner AST do catálogo (SPEC-262 R4) não conhece (só `_sse_log`). A suíte fica vermelha: `tests/test_log_event_registry.py::test_registry_has_no_stale_events` e `::test_registry_and_doc_are_fresh` falham na branch e passam na `main` (conferido com `scan()` numa cópia da `main`). Quem regerar o catálogo apaga os 4 eventos de `observability/events.py` e de `docs/operacao/EVENTOS_DE_LOG.md`. | Fazer o scanner enxergar as chamadas sem mudar o catálogo: p.ex. renomear o parâmetro/atributo para um nome próprio (`sse_log` no `_start_worker`/`record_early_delivery` e `self.sse_log` no `_Presenter`) e registrar esses nomes exatos em `WRAPPERS` como `("fixed", "sse", 0)` (não registrar `log` nem `self.log`, genéricos demais). Rodar `scripts/gen_event_catalog.py` e confirmar que `observability/events.py` e o doc saem **sem diff**; `tests/test_log_event_registry.py` verde. |
+| B1-P3-1 | P3 | `routes/sse_core.py:51` | `worker_done` loga `worker_finished_after_disconnect` pelo `sse_log` do módulo, não pelo `log` injetado (no antigo saía por `routes.turn._sse_log`). Em produção dá no mesmo; só o espião de teste deixa de ver esse evento pelo caminho do worker. | Passar o mesmo logger a `worker_done` junto com a correção do P1-1. |
+| B1-P3-2 | P3 | `services/new_game_state.py:210` | Desvio 2: primeira dependência `services/` → `api_core` (camada HTTP). Import tardio, sem ciclo em runtime, e `_prologue_owner` só lê o principal do contexto; mas `build_new_game` deixa de ser "puro" no sentido de não depender da requisição. | Follow-up (pode ir na B2): `build_new_game(req, *, owner: str)` com o dono resolvido na rota, ou mover `_prologue_owner` para `infrastructure/request_context`. |
+| B1-P3-3 | P3 | `services/new_game_state.py:221-235` | Os 2 erros de tipo (`ThreadMenu` onde `revalidate_scenario`/`scenario_to_state_seed` declaram `dict \| None`) já existiam em `routes/turn.py:270/279` da `main` (rodei `type_gate.py --files routes/turn.py` na `main`). Nenhum dos dois arquivos está no `include` do basedpyright, por isso o gate dá `OK types: nenhum erro novo`. Não é regressão. | Follow-up: anotar `menu: ThreadMenu \| None` em `services/prologue.py` (que está no escopo do gate). |
+| B1-P3-4 | P3 | `tests/test_sse_core.py:68-69` | O golden do SSE só exercita `RPG_EARLY_NARRATIVE=on` + `RPG_TOKEN_STREAM=on` (o default do `flags.yaml` é `shadow`/`shadow`). Minha mutação que inverte `visual`/narração no ramo sem entrega antecipada passou no golden; quem a pegou foi `tests/test_streaming.py` (`test_stream_ordem_de_eventos`, `test_shadow_mode_keeps_order_and_logs`). A cobertura junta (golden + `test_streaming.py` sem edição) basta; registro para a B2 não contar só com o golden. | Nenhuma nesta etapa. |
+
+### Desvios do executor
+
+1. `principal`/`log` em `stream_worker_events`: aceito. `log=_sse_log` em `routes/turn.py:1350` é lido do
+   global do módulo a cada chamada; em produção é o próprio `sse_core.sse_log`, nada some do log. É, porém,
+   a raiz do B1-P1-1 (o scanner não segue a injeção).
+2. Import tardio de `_prologue_owner`: sem ciclo (`api_core` não importa `services.new_game_state`), mas vira B1-P3-2.
+3. Nomes privados movidos: nenhum módulo nem teste importa `_sse`, `_early_event`, `_worker_done`,
+   `_record_early_delivery`, `_SSE_PING_S` ou `_NARRATIVE_CHUNK` de `routes.turn` (grep). `routes/opening.py`
+   só troca a origem de `_sse` (mesma função); `_SSE_PING_S` da abertura é constante própria; testes de
+   `/game/prologue/stream` verdes.
+4. `_Presenter`: ordem igual por leitura (ack → worker → modos; `phase` antes de `route`; `visual` antes/depois da
+   narração por ramo; `state` por último; `narrative_shown` em `http_error` e `exc`). Única mudança: o `visual` é
+   serializado antes de `finish_tokens` no ramo de tokens (sem efeito colateral). `except` de mesmo alcance
+   (`suppress(Exception)` = o `try/except: pass` antigo); `finally: worker_done` mantido; thread `contextualize` +
+   `principal_scope` iguais; desconexão segue pelo `yield from` em `_stream_turn` com o mesmo `finally`.
+   `bind_stream_sinks`: mesma ordem (`early_mode()` antes de `token_stream_mode()`), bind antes do `try` e
+   `unbind` no `finally` de `_run_turn_collected` (`routes/turn.py:954`) como antes.
+5. Normalização: aceita. `uuid4` fixo por caso torna tudo derivado determinístico; a máscara só troca o
+   texto do uuid/ISO e chaves de tempo. O `sha256` do `state` é mais estrito que o payload (qualquer campo
+   diferente muda o hash); estável (passa na `main` e na branch, repetidamente).
+6. Baselines: só encolheram (`baseline_growth.py --base main` rc 0); as 3 entradas da allowlist de
+   `except` silencioso viraram `# silent-ok` com motivo em `sse_core.py`.
+
+Guard de `FallbackLLM`: a B1 não cria chamada de LLM nova. Resposta de erro: `exc` continua virando evento
+`error` 500 genérico, sem 500 HTTP no meio do stream. Nenhuma flag nova.
+
+### Evidência verificada (B1)
+
+```text
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_new_game_state.py::test_create_game_equivalence_post | pass | pass | OK |
+| tests/test_sse_core.py::test_turn_sse_golden_sequence | pass | pass | OK |
+red_green: 2/2 OK
+```
+
+Mutações locais na branch (desfeitas; `git status` limpo no fim):
+
+- `world_calendar.init_new_game` pulado em `build_new_game` → golden do POST **e** do SSE vermelhos.
+- `state["npcs"] = seed["npcs"]` pulado em `_apply_scenario` → golden do POST vermelho (`cenario_legado`).
+- `narrative_shown` retirado de `_Presenter.on_error` → golden do SSE vermelho (`falha_apos_narracao`).
+- `visual` depois da narração no ramo sem entrega antecipada → golden do SSE **verde** (B1-P3-4);
+  `test_streaming.py` vermelho (2 testes).
+
+### Comandos rodados (B1)
+
+```text
+bash scripts/dev/red_green.sh 423 --equivalence → red_green: 2/2 OK
+bash scripts/dev/pt.sh <new_game_state, sse_core, streaming, hardening_persistencia_sse, prologue, spec351_api, spec351_prologue, opening_stream, prologue_stream{,_options,_route}, size_budget, ruff_counts, ruff_protected_exempt, no_silent_except, structured_output_guards, correlation_isolation, spec361_integracao, latency_metrics_compat> -n 2 → 167 passed, 1 skipped
+bash scripts/dev/pt.sh tests/test_log_event_registry.py -n 2 → 2 failed (B1-P1-1); na main o scan acha os 4 eventos
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu (rc 0)
+bash scripts/dev/py.sh scripts/dev/size_budget.py → rc 0
+bash scripts/dev/py.sh scripts/dev/type_gate.py --land --base main --repo . → OK types: nenhum erro novo
+type_gate.py --files (branch e main) → os 2 erros de ThreadMenu existem nos dois (B1-P3-3)
+bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → só colisões de nome sem a mesma semântica
+```
+
+Não verificado: smoke real (B1 é refatoração e não tem rota nova); suíte completa (é do coordenador).
+
+### Pendências (B1)
+
+- Executor: B1-P1-1 (e B1-P3-1 junto), depois `tests/test_log_event_registry.py` e os 2 goldens verdes.
+- Follow-ups: B1-P3-2 e B1-P3-3 (podem ir na B2 ou em spec própria).
+
+> **Veredito:** `CHANGES_REQUIRED`
+
+### Confirmação da B1, 2ª rodada (05/12, commit `1293a73b`)
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `1293a73b` (diff `99c3e058..1293a73b`: `routes/sse_core.py`, `routes/turn.py:1350`, `scripts/gen_event_catalog.py:38`)
+
+| ID | Estado | Verificação |
+|---|---|---|
+| B1-P1-1 | **resolvido** | Logger injetado chama-se `sse_log` (parâmetro) e `self.sse_log` (atributo). O scanner casa por nome completo **ou pelo último atributo** (`WRAPPERS.get(name) or WRAPPERS.get(name.split(".")[-1])`, `scripts/gen_event_catalog.py:223`), então `self.sse_log(...)` entra só com a chave `sse_log`. Gerador rodado: 413 eventos, `sse.error`, `sse.token_replace`, `sse.early_narrative_shadow`, `sse.token_stream_shadow` e `sse.worker_finished_after_disconnect` presentes; depois de `ruff format`, `observability/events.py` e `docs/operacao/EVENTOS_DE_LOG.md` **sem diff** (desfeito, `git status` limpo). Os únicos call sites `sse_log(`/`*.sse_log(` do repositório estão em `routes/sse_core.py` (grep), logo a chave genérica não inventa evento em outro módulo. |
+| B1-P3-1 | **resolvido** | `worker_done(outcome, result, sse_log)` no `finally` do worker (`routes/sse_core.py:207`). |
+| B1-P3-2 | follow-up B2 | Decisão do coordenador; sem mudança nesta rodada. |
+| B1-P3-3 | follow-up | Concordo em não fazer aqui: os erros são de antes da B1 e estão fora do `include` do gate, e corrigir mexe na assinatura pública de `services/prologue.py`. Vai para spec própria ou para a B2. |
+
+Sombreamento do nome `sse_log`: os defaults `sse_log=sse_log` de `worker_done`, `record_early_delivery` e
+`stream_worker_events` são avaliados na definição, depois de `def sse_log` (`routes/sse_core.py:37`), e
+apontam para a função do módulo. Dentro de `_start_worker`, `worker_done`, `record_early_delivery` e
+`_Presenter`, todas as chamadas usam o logger injetado, como o `_sse_log` de `routes.turn` fazia antes da B1.
+Nenhum ponto ficou com o logger errado. Em produção `routes/turn.py:1350` passa `sse_log=_sse_log`, que é o
+próprio `sse_core.sse_log`: nada some do log.
+
+Integridade do oráculo: `git diff 199f1a56..HEAD` nos 2 testes novos e nos 2 goldens = vazio;
+`git diff main...HEAD` em `test_streaming.py`, `test_hardening_persistencia_sse.py`, `test_prologue.py`,
+`test_spec351_api.py` = vazio.
+
+```text
+bash scripts/dev/pt.sh test_log_event_registry, test_sse_core, test_new_game_state, test_streaming, test_hardening_persistencia_sse, test_prologue_stream_route, test_prologue_stream, test_correlation_isolation, test_size_budget, test_ruff_counts, test_ruff_protected_exempt, test_no_silent_except -n 2 → 93 passed
+bash scripts/dev/py.sh scripts/gen_event_catalog.py + ruff format → 413 eventos, sem diff
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu (rc 0)
+ruff check routes/sse_core.py routes/turn.py scripts/gen_event_catalog.py → All checks passed
+```
+
+Restam B1-P3-2 (B2) e B1-P3-3 (follow-up), ambos P3.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
+
+## Etapa B2 (R12–R18) — revisão sol, 05/12
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `9cf2de8d` (servidor em `8916e642`; base `main` `eef926d7`)
+
+### Escopo
+
+`git diff main...HEAD` no worktree `rpg-spec-423` (23 arquivos, +1448/−60): `routes/opening.py` (rota
+`POST /game/new/stream`, `_Handoff`, `_creation_runner`, `_charge_budget`), `routes/sse_core.py`
+(`execute_with_sinks`, `cap`), `routes/turn.py` (8 linhas), `routes/read.py`, `services/new_game_state.py`,
+`services/abuse_policy.py`, `api.py`, `config/flags.yaml`, `scripts/staging/vercel_env.py`, testes
+(`tests/test_opening_stream.py`, `tests/test_opening_stream_local.py`, abuse, fuzz, rótulo de rota) e o cliente
+(`web/src/api.ts`, `hooks/useSaves.ts`, `hooks/useTurn.ts`, `App.tsx`, `CreateScreen.tsx`, e2e e unit). Li contra
+`infrastructure/postgres_turns.py` (`claim`, `commit_create`, `fail`), `services/turn_execution.py::operation_scope`,
+`api_core._begin_create_operation`, `api._owner_rate_limit`/`_session_boundary` e `services/abuse_policy.py`.
+Fora: staging, provider real, Postgres real (o `infra_local` pulou), suíte completa.
+
+### Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B2-P1-1 | P1 | `web/src/api.ts:366-380` (com `api.py:394,903,930` e `services/abuse_policy.py:47-54`) | O laço de replay do POST (R16) passa pelo limite **por dono por minuto** da classe `llm_aux` (6/min). `/game/new` e `/game/new/stream` não estão em `_TURN_BUDGET_PATHS`, então `_owner_rate_limit` consome 1 slot em **cada** requisição, inclusive o stream, cada 409 e o replay. Depois de uma queda após `accepted`, o cliente faz POST em t0, +2, +6, +14, +30 e +60 s. Com o prólogo (ou "Refinar história") pedido no minuto anterior, o que é comum no assistente, a conta fica assim: prólogo (1) + stream (1) + POSTs em t0, +2, +6 e +14 (4) = 6. O POST de +30 s vira 429, e basta a criação passar de ~14 s depois da queda (p50 da criação: 18,6 s). `postNewGameReplay` só espera em 409 e relança o 429. `handleCreate` então tira o texto, volta à tela de criação e mostra "Falha ao criar personagem". Enquanto isso o worker conclui e grava a partida. O jogador clica de novo e ganha um `action_id` novo: **2ª partida e 2º custo de LLM**. É exatamente o resultado que a recuperação do R16 existe para evitar (§5: "0 partida duplicada… incluindo 3 com desconexão forçada"). A cota diária não é cobrada duas vezes: 409 e replay saem antes de `_enforce_owner_budget`, que só roda depois do claim. Quem é cobrado em dobro é o slot por minuto. | No cliente, sem mexer no POST `/game/new` (I7): dentro de `postNewGameReplay`, tratar `429` `rate_limited` como espera. Usar `retry_after_seconds` (já vem no `HttpError`, `web/src/api.ts:195-196`), limitado ao que falta do teto, e seguir no laço. Opcional: esperar os 2 s **antes** do 1º POST quando a queda foi depois de `accepted` (o worker certamente ainda roda), o que economiza 1 slot. Teste unitário em `web/tests/openingStream.test.mjs`: `409, 409, 429{retry_after_seconds: 5}, 200` → resolve com o `state`, e as esperas incluem 5000. Registrar na spec (R16 e §7, "Cota por minuto"). Alternativa no servidor: cobrar o slot por minuto de `/game/new*` depois do replay/claim (`minute=True` em `_enforce_owner_budget`, como o turno). Essa muda o POST e precisa de decisão. |
+| B2-P2-1 | P2 | `tests/test_opening_stream.py:290-305` | O teste de **evidência** prova só metade do nome. Ele lê até o 1º `narrative` (que sai antes do commit em qualquer implementação com entrega antecipada), confere que `state` ainda não foi **lido** e libera o commit. Não confere que `state` deixa de sair enquanto o commit está bloqueado. Mutação M1 (`commit_create` disparado numa thread sem esperar, ou seja, `state` antes do commit) deixa este teste **verde**. Quem a pega é `test_opening_stream_shadow_no_narrative_before_state` e mais quatro testes. | Depois do 1º `narrative`, continuar lendo com `next(timeout=0.7)` até `world.commit_reached` e o fluxo silenciar (como o teste de `shadow` faz em `:685-690`) e afirmar `"state" not in _names(reader.seen)` antes de `world.gate.set()`. Confirmar que M1 o deixa vermelho. |
+| B2-P3-1 | P3 | `routes/opening.py:207-215`, `services/turn_execution.py:30-46` | Toda criação que falha no stream loga `operation.release_failed` com `level=error`. O `_fail_with_usage` libera o claim e depois o `operation_scope` tenta `fail` de novo e recebe `LeaseHeld` (visto no log do teste `commit_failure_leaves_no_game[archivist]`). O RUNBOOK lê esse evento como "lease possivelmente não liberado", mas aqui o claim foi liberado certo. É o espelho do desvio 5 no POST. | Junto do follow-up do desvio 5: dar ao `operation_scope` um jeito de saber que o claim já foi falhado (p.ex. `spend_scope`/flag, ou o `fail` com uso feito pelo próprio escopo). |
+| B2-P3-2 | P3 | `routes/opening.py:242-256` | Se o gerador do `StreamingResponse` **nunca** é iterado (cliente sai antes de os cabeçalhos irem), o `finally` não roda, o worker não começa e o claim fica `running` até o lease vencer (180 s, `postgres_turns.py:84`). O teto do cliente é de ~60 s, então o jogador vê o erro do 409 e cria com `action_id` novo (1 partida, nada duplica). Janela estreita. | Aceitável; registrar na §7. |
+| B2-P3-3 | P3 | `tests/test_opening_stream.py:174` | A fixture troca `request_context.current_principal` globalmente. Por isso nenhum teste prova que o `principal_scope` do worker entrega o dono certo ao `_prologue_owner()` dentro de `_create_game` (selo do cenário, desvio 2). Sem o escopo, cairia em `"legacy"`, `verified_seed` daria `None` e o NPC pessoal ficaria só local, em silêncio. É o mesmo mecanismo do turno. | Um teste com `scenario` + `scenario_token` assinado para o principal, sem trocar `current_principal`, afirmando o mesmo `pool_seed` no POST e no stream. |
+| B2-P3-4 | P3 | spec §3 "Concorrência" (linha "Duplo clique") | A tabela promete "unit `useSaves` + e2e" para o duplo clique; nenhum dos dois existe. A proteção (`busy` + botão `disabled`, `useSaves.ts:51`) é a mesma de antes e o React re-renderiza entre dois cliques discretos. | Escrever o e2e ou tirar a promessa da spec. |
+| B2-P3-5 | P3 | `web/src/hooks/useTurn.ts:162-169` | `opening.finish` com `hadChunks` pula `onTurn`, então os avisos de "Modo simulado"/"Modo degradado" não aparecem quando a abertura veio pelo stream. | Chamar a mesma checagem de banner no ramo com chunks, ou aceitar e registrar. |
+
+### Respostas aos pontos do coordenador
+
+1. **Evidência.** `red_green.sh 423`: 23/24 OK. Os 23 testes de `tests/test_opening_stream.py` ficam vermelhos na
+   `main` e verdes na branch. O 24º é `test_opening_stream_local.py::test_commit_create_same_operation_once`
+   (`infra_local`), que dá skip sem `RPG_TEST_DATABASE_URL`, como o executor registrou. O teste de evidência
+   lê eventos reais do gerador com o `commit_create` falso preso num `Event`, então "narrative antes do commit"
+   é prova de verdade. Já "state só depois" fica fraco (B2-P2-1).
+2. **Idempotência e concorrência.** O `request_hash` vem de um só lugar (`api_core._begin_create_operation`),
+   chamado pelos dois transportes. As 4 combinações (`stream_post`, `post_stream`, `stream_stream`,
+   `post_post`) dão 1 commit. Recibo = `accepted` + narrativa + `state`, sem claim nem cota. O 409 sai como
+   HTTP antes do `StreamingResponse`. O falso respeita a cerca do real: `commit_create` e `fail` recusam token
+   velho ou status diferente de `running`, e o real faz o mesmo `select … for update` em
+   `postgres_turns.py:472-489` e `796-836`. O falso também recusa claim com lease válido. A rota não depende de
+   nada que só o falso tenha (`is_completed` ausente = `operation_scope` sem confirmação, igual ao POST).
+   Corrida claim × worker: o `_Handoff` decide sob lock quem é dono do claim. Se o gerador fecha antes de
+   `start()`, ele falha o claim e o worker recusa começar. Se fecha depois, não faz nada e o worker segue. Não
+   há caminho em que os dois falhem nem em que nenhum dos dois falhe, salvo B2-P3-2. Lease vencido nunca
+   commita (`stale_lease_never_commits`).
+3. **Desconexão.** O claim só é falhado ao fechar se o gerador for fechado **entre** o `yield accepted` e a
+   retomada que dispara o worker (`sse_core.py:465-472`). No Starlette a retomada é o `anext` seguinte, pedido
+   logo depois do `send` do `accepted`. Uma queda de rede comum depois de `accepted` acontece com o worker já
+   rodando: ele conclui, commita e o POST faz replay (custo pago uma vez). Isso é o que
+   `disconnect_then_post_replays` prova. O caso do `closed_after_accepted_fails_the_claim` é a janela de
+   milissegundos em que o cliente some antes do worker nascer. Nele o claim é liberado e o POST reexecuta;
+   nada foi gasto em LLM, só a cota diária uma 2ª vez (`_charge_budget` já rodou). Claim preso só em B2-P3-2.
+   **Vercel:** não verificável aqui. Se a plataforma congelar a função quando a resposta fecha, o worker
+   para no meio. O claim fica `running` até 180 s, o cliente desiste em ~60 s (409) e o jogador recria com
+   `action_id` novo: 1 partida e custo pago de novo. Se a instância for reaproveitada e a thread voltar com o
+   lease ainda válido, pode surgir uma partida tardia (cenário D3). O turno tem a mesma exposição
+   (`scripts/staging/sse_disconnect.py` aceita os dois resultados). A §6.5 precisa medir isso antes do `on`.
+4. **R13/I8.** `accepted={}`. `phase`/`route` levam só o nome do nó, e `narrative` leva texto. `visual` e
+   `state` saem em `on_response`, depois de `run` voltar, isto é, depois de `commit_create` e de
+   `submit_personal_npc` (`routes/turn.py:128-158`). `error` leva `request_id`, sem `game_id`. Cabeçalhos =
+   `_HEADERS` + `X-Request-ID`. Logs com `action_ref` pseudonimizado. A mutação M3 (`game_id` num `phase`)
+   derruba `no_game_id_before_state`.
+5. **Desvio do `submit_personal_npc`.** Ver abaixo.
+6. **R17/I7.** `off` → 404 `stream_disabled` antes de `_bind_corr`, claim e cota (`routes/opening.py:278-280`);
+   perfil local → 404 em qualquer modo. A mutação M2 (sem a checagem de `off`) derruba
+   `off_404_without_claim`. Em `off`, `/data/options` não ganha o campo (teste parametrizado com `off`, `""`,
+   `lixo` e perfil local) e o cliente usa `newGame` direto (`requestNewGame`; unit + e2e "servidor off"). Em
+   `shadow`: nenhum `narrative` sai enquanto o commit está bloqueado, e os logs `sse.*_shadow` levam
+   `transport=opening_stream` (M7 derruba o teste). Depois do commit o `shadow` manda a narração em pedaços e
+   em seguida o `state`, como o turno em `off`. Leio o "nenhum `narrative` antes de `state`" do R17 como
+   "nada antes do commit"; a spec pode dizer isso com todas as letras.
+7. **I5/R18.** Classe `llm_aux` com conjunto exato (`test_llm_aux_routes_are_an_exact_set`), 64 KB
+   (`body_limit_64kb` → 413), cota diária 1 vez antes do LLM (`_charge_budget`; 0 no replay, 0 no 409, 0 no
+   404). Stream + POST de fallback: a cota diária não é cobrada duas vezes, salvo a janela do item 3. O limite
+   por minuto é cobrado a cada requisição e é o B2-P1-1. `TurnTimeline(transport="opening_stream")`, rótulo
+   `/game/new/stream` nas métricas (`rpg_sse_ack_seconds`, `rpg_turn_*_seconds` por `route`) e
+   `new_game.timing` com `transport=stream`.
+8. **Cliente.** O `action_id` nasce uma vez por clique (`useSaves.ts:54`) e é reusado no fallback e no "Tentar de
+   novo" (`retryCreate`). "Voltar à criação" zera a ref, então o clique seguinte usa id novo. O `gameId` só é
+   atribuído no `state` (`opening.finish`/`onTurn`). O retry chama `setLog([])` e a narração órfã sai antes do
+   texto novo. Botões desligados com `busy`, sem estado preso: o `finally` libera e o ramo "não salvo"
+   devolve `busy=false`. O fallback só acontece sem `accepted` (rede/404/409/5xx) ou com queda depois de
+   `accepted` sem `error`; 400/422/429 sobem como estão (aceito: o POST repetiria o mesmo erro e gastaria outro
+   slot). O 409 do POST espera 2/4/8/16/30 s, mas 429 dentro do laço não é tratado (B2-P1-1). No
+   `useTurn.ts`, a B2 só **acrescenta** o objeto `opening` e o tipo `OpeningStream`; `handleAction`,
+   `appendChunk`, `finishStreamEntry` e `retryTurn` ficam sem mudança (diff lido), e os unit do turno passam.
+9. **Fora do miolo.** `execute_with_sinks` só é chamado por `_create_game`. Sem `progress` é `graph.invoke`,
+   então o POST fica igual (golden do POST verde). `cap` tem default `"on"` e `_capped` é identidade para o
+   turno (golden do SSE verde). `tests/test_streaming.py`, `test_hardening_persistencia_sse.py`,
+   `test_prologue.py`, `test_spec351_api.py`, `test_sse_core.py` e `test_new_game_state.py` estão sem diff
+   contra a `main`. `services/new_game_state.py` não importa mais `api_core`. O dono é resolvido em
+   `_create_game` por `api_core._prologue_owner()`, dentro do `principal_scope` do worker (B1-P3-2 resolvido;
+   cobertura fraca em B2-P3-3).
+10. **Gates.** `baseline_growth --base main` → nenhum baseline cresceu (rc 0; `routes/turn.py` segue em 1380).
+    `type_gate --land` → OK, nenhum erro novo. `weak_tests` → OK (24 testes novos, 0 marcas). `dup_helpers` →
+    só `start`/`abandon`, que são métodos de `_Handoff` com nome igual a funções de outros módulos e semântica
+    diferente. `size_budget` rc 0. `ruff check`/`format --check` limpos. `test_log_event_registry` verde. Flag
+    `RPG_OPENING_STREAM` no `flags.yaml` (release, default `off`, expira em 2027-02-22) e gate de flags verde.
+    `vercel_env.py` trata a flag nova como a do prólogo (`OPTIONAL_FLAGS` + `WORLD_FLAGS`;
+    `test_spec192_vercel_env` verde). Fuzz, só por leitura (schemathesis ausente): a rota está no `GRAPH_RE`
+    (grupo com catálogo), `LEGACY_GRAPH == 6` bate com o regex (new, new/stream, prologue, prologue/stream,
+    combat-simulator, art/brief) e ela entra em `MUST_REACH_HANDLER`. No perfil legacy do fuzz ela responde
+    `404:stream_disabled`, que conta como "chegou ao handler" (não é 422 nem gate), igual ao prólogo.
+11. **Guard/500/segredo.** A B2 não cria chamada de structured output nova: o grafo é o de sempre, com os
+    guards dos nós. Exceção no worker vira evento `error` (500 genérico, sem detalhe). Erros antes do stream
+    são HTTP normais (400/404/409/429/503). Nenhum segredo nem texto do jogador em log.
+12. **Desvio 5 (POST).** Real e já na `main` (`routes/turn.py:77-91` idêntico): (i) dentro do `with`, a
+    exceção sobe e o `operation_scope` faz `fail(claim)` **sem** uso; (ii) o `except` externo tenta
+    `fail(claim, usage_events=…)`, o Postgres recusa com `LeaseHeld` (status já `failed`,
+    `postgres_turns.py:796-809`) e o uso da criação que falhou some, com `operation.release_failed`
+    `level=error`; (iii) follow-up: passar o uso ao `fail` do próprio `operation_scope` (ou falhar com uso
+    dentro do escopo, como a B2) e silenciar o 2º `fail` (B2-P3-1).
+
+### Desvios do executor
+
+1. **`/data/options` ganha `opening_stream`**: aceito. Espelha a Fase A, é a única forma de o cliente não
+   gastar 1 slot por abertura em `off` (I7) e o campo some em `off`/valor inválido/perfil local (teste
+   parametrizado).
+2. **Dono do selo vem da rota**: aceito. `build_new_game(req, *, owner)` sem import de HTTP. O dono é
+   resolvido em `_create_game` (worker, dentro do `principal_scope`). Falta prova pelo caminho real (B2-P3-3).
+3. **`submit_personal_npc` depois do commit (I3)**: aceito, com ajuste de texto na spec. A spec se contradiz:
+   o R13 manda `state` depois do commit **e** do `submit_personal_npc`, e a SPEC-351 R18 manda submeter só
+   depois de persistir. Então "nenhuma partida listada" nesse ponto é impossível sem quebrar a 351.
+   Comparação com o POST: hoje uma exceção ali vira 500, o cliente volta à criação com "Falha ao criar
+   personagem" e a partida **está** salva (clicar de novo cria a 2ª, com `action_id` novo). No stream, o
+   jogador vê "não salvo" (impreciso: está salva), mas o "Tentar de novo" reusa o `action_id`, o servidor
+   devolve o recibo e a partida abre, 1 só. O stream é melhor que o POST nesse ponto. A função quase nunca
+   levanta (`services/prologue.py:695`, `try` em volta do `submit`). Pedir para trocar o I3 da spec para
+   "3 pontos sem partida + `submit_personal_npc` = replay do recibo".
+4. **Política de fallback do cliente**: aceita (400/422/429 e `error` do servidor não caem no POST). O defeito
+   está dentro do laço de 409 (B2-P1-1), não na política.
+5. **Uso perdido no `POST /game/new`**: real e anterior à B2 (item 12). Fora do escopo, vira follow-up.
+
+Os outros itens do Histórico: `execute_with_sinks`/`cap` são aceitos (item 9). O `_Handoff` é aceito e está
+correto sob lock (item 2). O fuzz e o `test_stream_and_post_share_the_single_per_turn_check` (com
+`_charge_budget` na lista) também são aceitos.
+
+### Mutações (todas desfeitas; `git status` limpo)
+
+| # | Mutação | Vermelhos em `tests/test_opening_stream.py` |
+|---|---|---|
+| M1 | `commit_create` numa thread sem esperar (`state` antes do commit) | 5: `stale_lease_never_commits`, `commit_failure_leaves_no_game[commit_create]`, `retry_after_failure_creates_one`, `usage_reaches_commit_and_fail`, `shadow_no_narrative_before_state`. **O teste de evidência fica verde** (B2-P2-1) |
+| M2 | sem `mode == "off"` na rota | 1: `off_404_without_claim` |
+| M3 | `game_id` num evento `phase` antes do `state` | 1: `no_game_id_before_state` |
+| M4 | `request_hash` diferente no stream (corpo alterado) | 7: `request_hash_equal_post_and_stream`, `then_post_same_action_creates_one[stream_post,post_stream]`, `disconnect_then_post_replays`, `post_during_stream_409_then_replay`, `prior_receipt_replays_as_sse`, `closed_after_accepted_fails_the_claim` |
+| M5 | gerador não falha o claim quando o worker nunca iniciou | 1: `closed_after_accepted_fails_the_claim` |
+| M6 | `fail` sem o uso capturado no worker | 1: `usage_reaches_commit_and_fail` |
+| M7 | `cap` sempre `on` (ignora `shadow`) | 1: `shadow_no_narrative_before_state` |
+
+### Evidência verificada (B2)
+
+```text
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_opening_stream.py::test_opening_post_during_stream_409_then_replay | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_body_limit_64kb | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_budget_failure_fails_claim | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_closed_after_accepted_fails_the_claim | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_commit_failure_leaves_no_game | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_disconnect_then_post_replays | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_local_profile_404 | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_mock_equals_post | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_narrative_before_commit | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_no_game_id_before_state | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_off_404_without_claim | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_off_http_404_and_post_unchanged | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_prior_receipt_replays_as_sse | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_requires_action_id_and_charges_budget_once | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_reset | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_retry_after_failure_creates_one | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_shadow_no_narrative_before_state | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_stale_lease_never_commits | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_then_post_same_action_creates_one | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_usage_reaches_commit_and_fail | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_opening_stream_uses_turn_guard | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_options_announces_opening_stream | vermelho | verde | OK |
+| tests/test_opening_stream.py::test_request_hash_equal_post_and_stream | vermelho | verde | OK |
+| tests/test_opening_stream_local.py::test_commit_create_same_operation_once | vermelho | skip | FAIL: nao passa na branch |
+red_green: 23/24 OK
+```
+
+O único `FAIL` é o `infra_local` (precisa de Postgres; `RPG_TEST_DATABASE_URL` ausente, D-36). Não é regressão.
+
+### Comandos rodados (B2)
+
+```text
+bash scripts/dev/red_green.sh 423 → red_green: 23/24 OK (o 24º é infra_local, skip)
+bash scripts/dev/pt.sh <opening_stream, opening_stream_local, sse_core, new_game_state, streaming, hardening_persistencia_sse, prologue_stream{,_options,_route}, abuse_policy, spec381_route_label, log_event_registry, flag_registry, size_budget, ruff_counts, no_silent_except, structured_output_guards, prologue, spec351_api, api_attempt_telemetry, type_gate, weak_tests> -n 2 → 313 passed, 1 skipped
+bash scripts/dev/pt.sh <spec192_vercel_env, spec297_flag_off, spec325_flags, structured_output_schemas, turn_trace_logs, api_attempt_telemetry> -n 2 → 109 passed
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu (rc 0)
+bash scripts/dev/py.sh scripts/dev/type_gate.py --land --base main --repo <wt> → OK types: nenhum erro novo
+bash scripts/dev/py.sh scripts/dev/weak_tests.py --repo <wt> --base main --head spec-423 --spec 423 → OK (24 testes novos, 0 marcas)
+bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → start/abandon (métodos de _Handoff; colisão de nome)
+bash scripts/dev/py.sh scripts/dev/size_budget.py → rc 0
+ruff check / format --check (arquivos da B2) → limpos
+git diff main...HEAD -- tests/test_streaming.py tests/test_hardening_persistencia_sse.py tests/test_prologue.py tests/test_spec351_api.py tests/test_sse_core.py tests/test_new_game_state.py → vazio
+cd web && npm test → 347 pass, 0 fail; npx tsc --noEmit → rc 0; npm run lint → rc 0
+cd web && npx playwright test e2e/opening-stream.spec.ts → 11 passed (sem web/dist gerado)
+7 mutações (tabela acima) → desfeitas, git status limpo
+```
+
+Não verificado: Postgres real (`test_commit_create_same_operation_once`), schemathesis (só leitura), Vercel com
+desconexão (§6.5), provider real, suíte completa (é do coordenador).
+
+### Pendências (B2)
+
+- Executor: B2-P1-1 (laço de replay com 429 + teste unitário + nota na spec) e B2-P2-1 (evidência que também
+  prova "state só depois do commit", vermelha com M1). Na spec: o I3 com o ponto `submit_personal_npc` como
+  replay (desvio 3) e a leitura do `shadow` (item 6).
+- Follow-ups (P3): B2-P3-1 junto do desvio 5 (uso perdido + `release_failed` falso no `POST /game/new` e no
+  stream), B2-P3-2 (§7), B2-P3-3, B2-P3-4, B2-P3-5.
+- Antes do `on` no staging: a §6.5 com 3 desconexões forçadas, contando partidas **e** 429 no log de abuso.
+
+> **Veredito:** `CHANGES_REQUIRED`
+
+### Etapa B2, 2ª rodada (05/12, commit `573a7e25`)
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `573a7e25` (diff `6a151f5e..573a7e25`: `routes/opening.py`, `web/src/api.ts`, `web/src/hooks/useSaves.ts`, `web/src/hooks/useTurn.ts`, testes, e2e, spec). `routes/turn.py`, o `POST /game/new`, os goldens da B1, os dois testes deles e as suítes protegidas estão **sem diff** nesta rodada e contra a `main` (fora as 8 linhas da 1ª rodada em `routes/turn.py`).
+
+| ID | Estado | Verificação |
+|---|---|---|
+| B2-P1-1 | **resolvido** | Ver "Conta dos slots" abaixo. `postNewGameReplay` espera em 429 `rate_limited` (o `code` vem de `detail`, e `retryAfterSeconds` vem do corpo ou do `Retry-After`, `web/src/http.ts:97-105`). Faz no máximo 2 esperas de 429, que não gastam as do 409, e 1 tentativa por espera. Espera 2 s antes do 1º POST depois de `accepted`. Os 3 testes unitários novos passam. |
+| B2-P2-1 | **resolvido** | Refiz a mutação M1 (`commit_create` numa thread sem esperar): `test_opening_stream_narrative_before_commit` ficou **vermelho** nas 3 execuções. A leitura não é frágil a tempo para o lado vermelho: o laço só sai num timeout de 0,7 s **com** `commit_reached` setado. Sob carga ele continua lendo, e o teto é o `wait_for` de 30 s. O único efeito de carga é poder deixar uma mutação passar verde (o `state` mutante chega > 0,7 s depois do `commit_reached`), nunca reprovar o código certo. Rodei o arquivo 3× com `-n 2`: 40/40 nas três. |
+| B2-P3-1 | resolvido, com ressalva (B2-R2-P3-1) | `_FailOnce` é criado por worker (`routes/opening.py:213`), então é por operação e não é compartilhado entre requisições. Só o worker chama `fail`. A thread de heartbeat usa `heartbeat`/`is_completed` por `__getattr__` (falta no falso = `None`, igual a antes). O novo `test_..._without_release_failed_log` passa. |
+| B2-P3-2 | registrado na §7 | ok |
+| B2-P3-3 | **resolvido** | `test_opening_stream_worker_gets_owner_from_route_principal`: `monkeypatch.undo()` tira a troca global de `current_principal`, o principal fica só no `principal_scope` da thread da requisição e o selo no worker sai com o `user_id` certo. |
+| B2-P3-4 | **resolvido** | e2e de duplo clique: 1 corpo de stream e 0 POST. |
+| B2-P3-5 | **resolvido** | `noteDegraded` foi extraído **sem mudar o texto nem a ordem** (`onTurn` chama no mesmo ponto, depois de `setData`). O ramo com chunks chama também. O e2e "modo simulado" passa e o turno normal não muda (diff lido; `npm test` 350/350). |
+| I3 / desvio 3 | **resolvido** | O texto da spec agora bate com o código, e a decisão está no Histórico. |
+
+**Conta dos slots por minuto** (6 por dono, classe `llm_aux`; limitador `PostgresRateLimiter.consume`,
+`infrastructure/postgres_turns.py:852-880`). A janela é **fixa** e começa na 1ª requisição depois de vencida. O 429
+**conta** (`request_count + 1`), mas a janela zera em `window_started_at + 60 s`, e o `retry_after` é exatamente o
+que falta para isso. Esperar o `retry_after` portanto **sai** do limite: a 1ª tentativa depois da espera é a nº 1 da
+janela nova. Ela não fica presa, a menos que outra aba consuma slots em paralelo. Com 0 vira 60 s (default
+conservador). Tempos depois da queda D (1º POST em D+2, depois 409 com 2/4/8/16/30 s):
+
+- **Prólogo no mesmo minuto** (prólogo em P, stream em P+20, queda em P+23): P(1), stream(2), POSTs em P+25(3),
+  +27(4), +31(5), +39(6). O POST em P+55 é o 7º e recebe 429 com `retry_after` ≈ 5 s. Em P+60 vem a janela nova, com
+  replay ou 409.
+  - Worker de 20 s (termina em P+40): replay em P+60.
+  - Worker de 40 s (termina em P+60): se P+60 ainda der 409, a espera de 30 s leva o replay a P+90.
+- **Prólogo no minuto anterior** (janela aberta em P = S−50): a janela vira em P+60, então nenhum 429.
+  - Worker de 40 s: 409 em P+55, +57, +61, +69 e +85; replay em P+115, a última tentativa antes do teto.
+- **Quando o laço ainda desiste:** (a) worker que passa de ~62 s depois da queda, somados os eventuais 60–65 s
+  de espera de 429, que não gastam as esperas de 409; (b) um 3º 429, que exige ≥ 6 chamadas `llm_aux` do mesmo dono
+  em 3 janelas seguidas (só com outra aba ou outro dispositivo). Nos dois casos, com o `action_id` estável o clique
+  seguinte com o mesmo corpo vira 409 ou replay, e não 2ª partida. A exceção é o B2-R2-P2-1.
+
+**`action_id` estável por corpo (mudança pedida pelo coordenador).** Avaliei cada caso pedido:
+- Comparação do corpo (`JSON.stringify`): o corpo sai sempre do mesmo `payload()`, com o mesmo `scenario` e
+  `scenario_token`. Se der falso "diferente", o resultado é um id novo, o comportamento de antes. Falso "igual" não
+  existe.
+- `request_hash` diferente com o mesmo id: só se o corpo mudasse, e aí o id muda junto.
+- Cenário novo ("Refinar") muda `scenario`/`scenario_token`, então o id é novo.
+- Sucesso zera a ref em todos os caminhos: stream, POST de fallback e replay. Todos voltam por `requestNewGame` até
+  `useSaves.ts:76`. Partida A criada → a ref zera → apagar A e criar B com o mesmo corpo gera id novo e partida nova.
+- Sucesso que chega com a sessão já trocada (`!active()`, p.ex. `rpg:auth-expired` no meio) **mantém** a ref. Se a
+  mesma conta clicar de novo com o mesmo corpo, recebe o replay da partida que de fato foi criada. Isso é bom.
+- Erro definitivo (400/402/403/422): cada clique é 1 tentativa, que repete o erro como antes, sem laço. Se o claim
+  falhou, a operação é reexecutável.
+- Recibo vencido ou expurgado: o claim insere de novo e reexecuta (1 partida).
+- **Troca de conta no mesmo navegador: regressão (B2-R2-P2-1).**
+
+#### Achados que restam
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B2-R2-P2-1 | P2 | `web/src/hooks/useSaves.ts:56-58` (com `:92`, `:107`) | A ref guarda o `action_id` sem o dono. Ela sobrevive a logout e a `rpg:auth-expired`, porque o `useSaves` vive no `App`, que não desmonta. A conta A tem uma criação que não terminou em `state` (erro, laço esgotado, sessão expirada). A conta B entra na mesma aba e envia o **mesmo corpo** (fluxo clássico sem assistente; no assistente o `scenario_token` é do dono e o corpo muda). B reusa o id de A. O recibo é filtrado por `owner_id` e volta `None` (`postgres_turns.py:646-650`). O `claim` acha a linha de outro dono e levanta `Conflict("idempotency key indisponível")`. `_begin_create_operation` responde **409 `operation_in_progress`** (`api_core.py:653-659`). O cliente espera ~62 s e desiste, e todo clique seguinte com o mesmo corpo repete o ciclo: **409 eterno** até mudar um campo ou recarregar a página. A regra vale também com `RPG_OPENING_STREAM=off`, porque `requestNewGame` usa o mesmo `actionId` no POST clássico. Então chega à produção com a flag desligada, e antes desta rodada cada clique tinha id novo. | Amarrar a ref ao dono: guardar `owner: owner.current` (já está no `core`, `useSaves.ts:43`) e reusar só se `last.owner === owner.current && last.body === body`. Opcional: zerar `creation.current` em `handleLogout`/`auth-expired`. Teste unitário ou e2e das regras do id estável (hoje **nenhum** teste cobre a mudança): mesmo corpo depois de erro → mesmo id; `state` → id novo no clique seguinte; outro dono → id novo. |
+| B2-R2-P3-1 | P3 | `routes/opening.py:195` | `once.failed = True` é marcado **antes** do `fail` com uso. Se esse `fail` levantar por erro transitório de banco (não por cerca), o `fail` do `operation_scope` vira no-op e o claim fica `running` até o lease vencer (180 s). O rastro existe (`_release_failed` loga em error), então nada fica escondido, mas a 2ª chance de liberar se perde. Antes desta rodada o escopo tentava de novo (sem uso). | Marcar `failed = True` só **depois** de o `fail` com uso dar certo. Se ele levantar, o escopo tenta liberar de novo e loga se também falhar. |
+| B1-P3-3, desvio 5 | P3 | (inalterados) | Follow-ups já registrados. | — |
+
+Os testes ficaram fortes: as 7 mutações da 1ª rodada seguem derrubando testes, e a M1 agora derruba também o teste
+de evidência.
+
+```text
+git diff 6a151f5e..573a7e25 --stat → 8 arquivos (routes/opening.py, web/src/api.ts, useSaves.ts, useTurn.ts, testes, e2e, spec); routes/turn.py e tests/data sem diff
+mutação M1 refeita × 3 → test_opening_stream_narrative_before_commit vermelho nas 3 (desfeita, git status limpo)
+bash scripts/dev/pt.sh opening_stream, opening_stream_local, sse_core, new_game_state, streaming, hardening_persistencia_sse, log_event_registry, abuse_policy, size_budget, ruff_counts, no_silent_except, structured_output_guards, flag_registry -n 2 → 181 passed, 1 skipped
+bash scripts/dev/pt.sh tests/test_opening_stream.py -n 2 (2× extra) → 40 passed, 40 passed
+bash scripts/dev/py.sh scripts/dev/baseline_growth.py --base main → nenhum baseline cresceu
+weak_tests.py --spec 423 → OK (26 testes novos, 0 marcas); type_gate.py --land → OK types: nenhum erro novo; size_budget rc 0; ruff limpo
+git diff main...HEAD (goldens, test_sse_core, test_new_game_state, test_streaming, test_hardening_persistencia_sse, test_prologue, test_spec351_api) → vazio
+cd web && npm test → 350 pass, 0 fail; npx tsc --noEmit rc 0; npm run lint rc 0; playwright e2e/opening-stream.spec.ts → 13 passed (sem web/dist)
+```
+
+**Para o executor:** o B2-R2-P2-1 se resolve com 1 linha mais um teste, e o B2-R2-P3-1 com 1 linha. Basta a
+confirmação do coordenador ou uma rodada curta de Sol só nesse diff.
+
+**Para o coordenador medir no staging antes do `on`** (a §6 já prevê parte disto):
+1. **Desconexão na Vercel** (§6.5, 3 aberturas): fechar o SSE logo depois do 1º `narrative` e conferir no log se
+   sai `sse.worker_finished_after_disconnect` **e** se a partida aparece em `/game/saves` sem POST nenhum. Se a função
+   congelar quando a resposta fecha, o worker não grava, o claim fica `running` até 180 s e o fallback toma 409 até
+   desistir. Medir em quantos segundos o POST com o mesmo `action_id` vira replay e se alguma partida aparece
+   **depois** (thread retomada numa instância reaproveitada).
+2. **Contagem de slots:** nas 3 desconexões, com o prólogo pedido no mesmo minuto, contar os 429
+   `rate_limited` `scope=owner` em `abuse.*` e confirmar que nenhum termina sem a partida. A meta é 0 partida
+   duplicada e 0 save parcial (§5).
+3. **`shadow` → `on`**: `would_replace` < 5 % com `transport=opening_stream`, tempo até o 1º texto p50 ≤ 6 s e
+   `state` ≤ baseline + 10 %.
+4. **Uso medido numa criação que falha** pelo stream: provocar uma falha e conferir que
+   `app.usage_events` recebeu o uso da operação `failed` e que não saiu `operation.release_failed`.
+5. **Troca de conta na mesma aba** depois de uma criação com erro, mesmo corpo, só depois da correção do
+   B2-R2-P2-1: tem de criar normalmente.
+
+Não verificado nesta rodada: Postgres real, Vercel, schemathesis, provider real e suíte completa.
+
+> **Veredito:** `CHANGES_REQUIRED`
+
+### Etapa B2, 3ª rodada (05/12, commit `313bacc1`)
+
+> **Revisor:** Claude Opus 5.5 / Sol (spec-reviewer) · **Data:** 2026-12-05 · **Commit revisado:** `313bacc1` (diff `19ab795b..313bacc1`: `web/src/creationId.ts` novo, `useSaves.ts`, `useAuthSession.ts`, `routes/opening.py` (1 linha), testes, spec). `routes/turn.py` sem diff nesta rodada; contra a `main` continuam só as 8 linhas aprovadas na 1ª rodada. `POST /game/new`, goldens da B1, `test_sse_core.py`, `test_new_game_state.py` e as suítes protegidas: sem diff contra a `main`.
+
+| ID | Estado | Verificação |
+|---|---|---|
+| B2-R2-P2-1 | **resolvido** | `creationActionId(owner, body)` só reusa o id com dono **e** corpo iguais e dono diferente de `"legacy"` (`web/src/creationId.ts:8-13`). `forgetCreation()` é chamado no sucesso (`useSaves.ts:76`; stream, POST de fallback e replay passam pelo mesmo ramo), em `clearOwner` (`useAuthSession.ts:52`) e no `rpg:auth-expired` (`:85`). Mutação: tirar `last.owner === owner` deixa `creationId.test.mjs` vermelho (5 pass, 1 fail). Desfeita. |
+| B2-R2-P3-1 | **resolvido** | `once.failed = True` só depois do `fail` com uso (`routes/opening.py:197`). Mutação: voltar a marcar antes deixa `test_opening_stream_transient_fail_with_usage_still_releases_claim` vermelho. Desfeita. |
+
+**Cenário da conta A pendente → conta B na mesma aba, mesmo corpo**, conferido pelo fluxo real:
+- **Login normal / cadastro:** `completeAuthenticatedSession` (`useAuthSession.ts:198-200`) chama `clearOwner(A)`, que zera a ref, e troca `owner.current` para B. Mesmo sem o `forget`, a comparação de dono daria id novo.
+- **Logout seguido de login:** `handleLogout` chama `clearOwner` (`:270`). Depois, o login como B: id novo.
+- **Sessão expirada e novo login:** o handler zera a ref (`:85`), e o login troca o dono. Id novo.
+- **Link de e-mail e bootstrap com sessão de outra conta:** são carregamentos de página. O módulo nasce com `last = null`, e o bootstrap ainda chama `clearOwner` no link de e-mail (`:150`). Id novo.
+- **Exclusão de conta:** `clearOwner` + `owner = "legacy"` (`:237-238`). Id novo a cada clique.
+- **Clique antes de `owner.current` ser preenchido:** a tela de criação só aparece depois de `bootstrapSession` gravar o dono (`:148`, antes de qualquer `setScreen`). Se `/auth/config` falhar, o dono fica `"legacy"`, que é id novo por clique, como antes da spec. Nunca cai em dono errado na mesma aba.
+
+**Estado de módulo (global da aba):** há uma só instância do `useSaves` (no `App`). O StrictMode repete render e efeitos, mas não chama `handleCreate`. O `node --test` roda cada arquivo em processo próprio, e `creationId.test.mjs` carrega um módulo novo por teste (`#${Math.random()}`). Sem problema. O `retryCreate` usa a ref local `creation`, que o logout não zera, mas o botão "Tentar de novo" só aparece com `screen === "play" && creationFailed && !data`. Depois de um login só se chega a `play` por `handleCreate` (que zera `creationFailed`) ou por save (`data` preenchido), então o botão fica inalcançável.
+
+#### Achados que restam (todos P3, follow-up)
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| B2-R3-P3-1 | P3 | `web/src/creationId.ts:9` | Residual entre abas: a aba 1 tem uma criação de A pendente, a aba 2 troca o cookie para B, e a aba 1 (com `owner.current` ainda A) clica com o mesmo corpo. O id de A é reusado sob B e dá 409 por ~62 s. Exige 2 abas, uma troca de conta no meio e corpo idêntico. A defesa de página velha da SPEC-204 cobre parte disso. | Aceitar; se aparecer, ouvir o evento `storage` de troca de dono. |
+| B2-R3-P3-2 | P3 | `routes/opening.py:195-199` | No caminho do erro passageiro, o 2º `fail` (do escopo) libera o claim **sem** o uso, então o uso daquela tentativa se perde. É o mesmo efeito do desvio 5, num caso raro. | Junto do follow-up do desvio 5. |
+| desvio 5, B1-P3-3, B2-P3-2 | P3 | (inalterados) | Follow-ups já registrados. | — |
+
+```text
+git diff 19ab795b..313bacc1 --stat → 7 arquivos; routes/turn.py sem diff
+bash scripts/dev/pt.sh test_opening_stream, test_opening_stream_local, test_sse_core, test_new_game_state, test_size_budget, test_ruff_counts, test_no_silent_except -n 2 → 60 passed, 1 skipped
+bash scripts/dev/pt.sh tests/test_opening_stream.py -n 2 (2ª vez) → 41 passed
+mutação _FailOnce (marcar antes) → 1 vermelho (transient_fail...); mutação creationId sem dono → creationId.test.mjs 5 pass / 1 fail; ambas desfeitas
+baseline_growth --base main → nenhum baseline cresceu; weak_tests --spec 423 → OK (27 novos, 0 marcas); type_gate --land → OK; ruff limpo
+cd web && npm test → 356 pass, 0 fail; tsc rc 0; lint rc 0
+playwright e2e/opening-stream.spec.ts → 1ª: 12 passed, 1 failed por net::ERR_NO_BUFFER_SPACE (socket do Windows, ambiente); 2ª: 13 passed. Sem web/dist
+```
+
+A `## Evidência verificada` da Fase A e a da B2 (`red_green: 23/24 OK`, o 24º é o `infra_local`) seguem válidas. Os testes novos desta rodada só acrescentam casos.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`

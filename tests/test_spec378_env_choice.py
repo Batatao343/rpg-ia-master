@@ -17,16 +17,12 @@ from services.env import env_choice
 
 GOLDEN = Path(__file__).parent / "fixtures" / "spec378" / "flag_readers.json"
 VALUES = [None, "", "ON", " shadow ", "off", "on", "lixo", "\ton\n", "primary"]
-DEPS = ("RPG_WORLD_ENGINE", "RPG_WORLD_QUESTS", "RPG_RUMORS", "RPG_RUMORS_PROPOSED")
+DEPS = ("RPG_WORLD_ENGINE", "RPG_RUMORS_PROPOSED")
 READERS = [
     ("services.world_engine", "mode", "RPG_WORLD_ENGINE"),
-    ("services.world_quests", "mode", "RPG_WORLD_QUESTS"),
-    ("services.lore_quests", "mode", "RPG_LORE_QUESTS"),
     ("services.npc_world", "mode", "RPG_NPC_WORLD"),
-    ("services.rumors", "mode", "RPG_RUMORS"),
     ("services.rumors", "proposed_mode", "RPG_RUMORS_PROPOSED"),
     ("services.rumor_adoption", "mode", "RPG_RUMORS_ADOPTED"),
-    ("services.world_calendar", "mode", "RPG_CALENDAR"),
     ("services.npc_knowledge", "mode", "RPG_NPC_KNOWLEDGE"),
     ("services.law", "mode", "RPG_LAW"),
     ("services.opening_threads", "mode", "RPG_OPENING_THREAD"),
@@ -35,8 +31,6 @@ READERS = [
     ("services.jev_rollout", "rollout_mode", "RPG_JEV_ROUTER_MODE"),
     ("services.enemy_decks", "mode", "RPG_ENEMY_DECKS"),
     ("services.enemy_intent", "mode", "RPG_ENEMY_INTENT"),
-    ("services.latency_flags", "two_phase_on", "RPG_NPC_TWO_PHASE"),
-    ("services.latency_flags", "replan_after_on", "RPG_REPLAN_AFTER"),
     ("services.latency_flags", "day_digest_inline", "RPG_DAY_DIGEST"),
     ("services.latency_flags", "archive_policy", "RPG_ARCHIVE_POLICY"),
 ]

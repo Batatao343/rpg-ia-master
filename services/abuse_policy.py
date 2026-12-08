@@ -46,7 +46,7 @@ ROUTE_CLASSES: dict[str, RouteClass] = {
         _rc("turn", r"^/game/(action|action/stream|death)$", ("POST",), 60, 20, daily=True),
         _rc(
             "llm_aux",
-            r"^/game/(new|prologue|prologue/stream|art/brief|combat-simulator)$",
+            r"^/game/(new|new/stream|prologue|prologue/stream|art/brief|combat-simulator)$",
             ("POST",),
             30,
             6,

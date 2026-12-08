@@ -15,7 +15,6 @@ from tests.spec303_helpers import cal_state, run, step, v1_cal, zero_cal
 @pytest.fixture(autouse=True)
 def _mode_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_CALENDAR", "on")
 
 
 @pytest.mark.parametrize("offset", [0, 17, 40])

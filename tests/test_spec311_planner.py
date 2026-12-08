@@ -218,10 +218,9 @@ def test_trigger_logs_closed_enum(monkeypatch):
         assert not any(c.isdigit() for c in cause)
 
 
-def test_trigger_inert_engine_off_and_quests_shadow(monkeypatch):
-    """R9: sem motor `on` não há itens percebidos; sem quests `on`, não há quest_failed."""
+def test_trigger_inert_engine_off(monkeypatch):
+    """R9: sem motor `on` não há itens percebidos nem quest_failed (as quests seguem o motor)."""
     monkeypatch.setenv("RPG_WORLD_ENGINE", "off")
-    monkeypatch.setenv("RPG_WORLD_QUESTS", "shadow")
     monkeypatch.setattr(stt, "get_llm", lambda *a, **k: _Spy())
     out = stt.storyteller_node(_story_state())
     assert not out.get("needs_replan")

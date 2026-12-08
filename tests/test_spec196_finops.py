@@ -207,6 +207,16 @@ def test_unknown_pricing_alerts_and_blocks():
     assert len(out) == 1 and out[0].blocking and out[0].model == "mystery" and out[0].value == 3
 
 
+def test_stream_estimate_does_not_raise_unknown_pricing_but_the_floor_does():
+    """SPEC-429 R6: a card-priced stream estimate is not 'no rate card'; the US$ 1 floor is."""
+    from services.usage_metering import STREAM_ESTIMATE_VERSION
+
+    estimated = group(ver=STREAM_ESTIMATE_VERSION, model="openai/gpt-oss-120b", usd="0.003")
+    assert fa.unknown_pricing([estimated]) == []
+    floor = group(ver="unknown-conservative-v1", model="mystery", usd="1")
+    assert [a.model for a in fa.unknown_pricing([estimated, floor])] == ["mystery"]
+
+
 def test_stale_rate_card_alerts_and_blocks_paid_effect(monkeypatch):
     alert = fa.stale_rate_cards([fa.Freshness("fx", T0 - timedelta(days=3), timedelta(days=1))], T0)
     assert alert and alert[0].blocking and alert[0].provider == "fx"

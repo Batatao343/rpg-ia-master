@@ -272,3 +272,70 @@ def test_turn_returns_503_when_text_cap_exceeded(monkeypatch):
     finally:
         reset_current_principal(token)
         cap.reset_text_cap_cache()
+
+
+def _groups_of(events) -> list:
+    return [
+        fa.UsageGroup(
+            e.provider,
+            e.model,
+            e.category,
+            e.pricing_version,
+            e.cost_basis,
+            e.outcome,
+            1,
+            e.cost_usd,
+            e.counts_as_spend,
+        )
+        for e in events
+    ]
+
+
+@pytest.mark.parametrize(
+    "cut_usage",
+    [None, {"input_tokens": 4000, "output_tokens": 2400, "units_estimated": 1}],
+    ids=["as_recorded_in_the_incident", "with_estimated_counts"],
+)
+def test_incident_pair_stays_under_daily_cap(cut_usage):
+    """SPEC-429 R5: the 23/11 pair (DeepSeek error + Groq cut) no longer trips R$ 5 alone."""
+    from uuid import uuid4
+
+    from services.usage_metering import normalize_attempts
+
+    attempts = [
+        {
+            "provider": "deepseek",
+            "model": "deepseek-v4-flash",
+            "outcome": "invoke_error",
+            "network_attempted": True,
+        },
+        {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b",
+            "outcome": "stream_interrupted",
+            "network_attempted": True,
+            "usage": cut_usage,
+        },
+    ]
+    pair = _groups_of(normalize_attempts(attempts, operation_id=uuid4()))
+    rest_of_day = [
+        fa.UsageGroup("deepseek", "m", "llm", "v", "estimated", "success", 1, D("0.01584")),
+        fa.UsageGroup("jina", "j", "embedding", "v", "token_priced", "success", 1, D("0.00001")),
+    ]
+    legacy = fa.UsageGroup(
+        "groq", "openai/gpt-oss-120b", "llm", "unknown-conservative-v1", "estimated",
+        "stream_interrupted", 1, D("1.000000000"),
+    )  # fmt: skip
+    cap, fx = D("5"), D("5")
+    under = evaluate_daily_cap(
+        FakeFinopsReader(pricing_refs=PRICING, groups=[*pair, *rest_of_day]), None, NOW, fx, cap
+    )
+    assert under.exceeded is False and under.spent_brl < cap
+    control = evaluate_daily_cap(
+        FakeFinopsReader(pricing_refs=PRICING, groups=[pair[0], legacy, *rest_of_day]),
+        None,
+        NOW,
+        fx,
+        cap,
+    )
+    assert control.exceeded is True  # proves the test tells the legacy US$ 1 apart

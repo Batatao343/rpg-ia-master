@@ -13,7 +13,6 @@ CREATURE = "enemy_rato_peste_anel_lama"
 
 def set_flags(monkeypatch, adopted: str = "on") -> None:
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_RUMORS", "on")
     monkeypatch.setenv("RPG_RUMORS_PROPOSED", "on")
     monkeypatch.setenv("RPG_RUMORS_ADOPTED", adopted)
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")

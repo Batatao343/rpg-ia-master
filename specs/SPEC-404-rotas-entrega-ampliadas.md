@@ -115,6 +115,12 @@ Opcional (o conteúdo é determinístico; o LLM só narra). No staging com `RPG_
 
 - **F1:** mercadores nas 7 regiões sem comércio, abrindo rotas de origem nelas.
 - **F2 (dono):** a rota antiga `minerio_skallgard_brekmar` dá prejuízo pela recompensa real (3 lingotes custam 33, a banda paga 25). Com `qty: 2` o custo cai para 22. Não mudou aqui por causa do R6.
+  **Decidida em 06/12** (coordenador, por delegação do dono: "pode tomar todas as decisões com base no que já temos
+  concluido"): `qty` da rota passou de 3 para 2, o mesmo desenho da `skallgard_lingote_costa_negra` (custo 22,
+  recompensa 25). Subir a recompensa mexeria na banda de todas as rotas e trocar o item mexeria no cânone do Vorr.
+  `test_every_route_fulfillable_and_profitable` perdeu a exceção das rotas antigas: as 10 fecham com lucro pela
+  recompensa real (o teste falhava com `33.0 < 25` antes do ajuste). Partida com a entrega já aceita guarda a
+  quantidade no próprio pedido e não muda.
 - **F3:** âncora fraca de `pradaria_ferro_anel_ferro` (linha 67); trocar se a lore ganhar trecho melhor sobre metal da Pradaria.
 
 ## 9. Registro de execução

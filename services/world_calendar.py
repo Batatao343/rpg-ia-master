@@ -12,20 +12,18 @@ O calendario roda como hook `pre` do tick diario da SPEC-302 (`calendar_day_hook
 `world["season"]`/`world["date"]`, devolve os deslocamentos de baseline de pressao do dia,
 abre/cancela/encerra festas por eventos `location_state_changed` (`source="engine"`,
 `cause="calendario"`) e gera digest. A estacao MODULA sistemas existentes (clima, viagem,
-encontros, pressao); nao cria mecanica paralela. `RPG_CALENDAR=off|shadow|on` (ver `mode`).
+encontros, pressao); nao cria mecanica paralela. O modo e o de `world_engine.mode()` (ver `mode`; flag aposentada, SPEC-384).
 """
 
 from __future__ import annotations
 
 import hashlib
-from typing import Any, Literal
+from typing import Any
 
 from services import world_director as wd
 from services import world_pressures as wp
-from services.env import env_choice
 
 SEASONS: tuple[str, ...] = ("primavera", "verao", "outono", "inverno")
-MODES = ("off", "shadow", "on")
 CAL_VERSION = 2
 V1_VERSION = 1  # SPEC-303 (4 estacoes x SEASON_DAYS); so lido por `migrate_calendar`
 FESTIVAL_RING = 20  # festas encerradas/canceladas mantidas no sim
@@ -33,17 +31,13 @@ FESTIVAL_RING = 20  # festas encerradas/canceladas mantidas no sim
 CROSSING_NOTE = "O passo está fechado pela neve; a travessia leva o dia inteiro."
 
 
-def mode() -> Literal["off", "shadow", "on"]:
-    """R25: `off` se motor ou calendario `off`; `shadow` se qualquer um `shadow`; senao `on`."""
+def mode() -> str:
+    """R25: repassa o modo do motor (`off`/`shadow`/`on`); sem env propria (SPEC-384).
+
+    Em `shadow` o hook grava `world_sim_shadow.calendar_shadow` e nada visivel muda."""
     from services import world_engine
 
-    cal = env_choice("RPG_CALENDAR", MODES, "on")
-    eng = world_engine.mode()
-    if "off" in (eng, cal):
-        return "off"
-    if "shadow" in (eng, cal):
-        return "shadow"
-    return "on"
+    return world_engine.mode()
 
 
 def _cfg() -> dict:

@@ -16,14 +16,13 @@ def turn_finalizer_node(state: dict) -> dict:
         raise RuntimeError(f"turn_boundary_not_ready:{readiness['code']}:{readiness['phase']}")
     # SPEC-300: ÚNICO escritor da alma dos companheiros (aprovação, aviso, partida, missão
     # pessoal, romance). Roda ANTES do recibo (P2-2): ouro roubado, eventos companion_* e a
-    # missão pessoal concluída entram no `receipt_id`. `off` = no-op; falha nunca derruba o turno.
+    # missão pessoal concluída entram no `receipt_id`. Falha nunca derruba o turno.
     companion_updates: dict = {}
     try:
         from services import companion_soul
 
-        if companion_soul.mode() != "off":
-            companion_updates = companion_soul.apply_turn(state)
-            state = {**state, **companion_updates}
+        companion_updates = companion_soul.apply_turn(state)
+        state = {**state, **companion_updates}
     except Exception as exc:
         from observability.telemetry import log_fallback
 
@@ -75,7 +74,7 @@ def turn_finalizer_node(state: dict) -> dict:
     try:
         from services import world_quests
 
-        if world_quests.mode() in ("on", "shadow"):
+        if world_quests.mode() == "on":
             qstate = {**state, **updates}
             clock = (qstate.get("world") or {}).get("world_clock") or {}
             quests, created = world_quests.offer_from_heard(qstate, int(clock.get("day", 1) or 1))

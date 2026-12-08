@@ -1,6 +1,6 @@
 # SPEC-392 — Front: extrair `useAuthSession` e `useTurn` do `App.tsx` (Etapas 4–5 da SPEC-383)
 
-> **Status:** `approved` (05/12, coordenador: o dono pediu para finalizar tudo que está em aberto; D1 a D6 pela recomendação do autor, registradas na §8; veto do dono continua possível)
+> **Status:** `done` (05/12: `App.tsx` 965 → 274 linhas; revisão Sonnet `APPROVED_WITH_FOLLOWUPS`; suíte pytest 12449 passed e e2e completo 534 passed, 21 skipped, 0 falha. Aprovada em 05/12 pelo coordenador, a pedido do dono ("finalize tudo que está em aberto"), com D1 a D6 pela recomendação do autor, registradas na §8; veto do dono continua possível)
 > **Criada:** 2026-11-04 · **Atualizada:** 2026-12-05 (draft completo, autor Opus)
 > **Origem:** SPEC-383 Etapas 4–5, saídas em 04/11 por decisão do coordenador: o lint do compilador `react-hooks` v7 reprova a extração (20 erros: `react-hooks/refs`, `immutability` nos refs do `core`, `exhaustive-deps`); revisão Sol da 383 P2-2 (oráculo fraco do caso 401 em `web/e2e/turn-retry.spec.ts:41-43`, reforçar antes de mover). Rascunho na branch local `spec-383-etapa4-wip` (não pousar).
 > **Depende de:** SPEC-383 `done`
@@ -421,18 +421,20 @@ entram no escopo da Etapa 4.
 
 ## 5. Critérios de aceite
 
-- [ ] Etapa 1: caso (a') verde em dev e `preview`; a mutação de `active()` o derruba (saídas no hand-back); matriz atualizada
-- [ ] R1–R3 (e R4 se [D1]) extraídos, um commit cada, com o oráculo do R9 verde antes e depois
-- [ ] §3.5 sem diferença fora da lista permitida, em cada etapa (conferido pelo revisor)
-- [ ] R5: nenhum hook novo muta ref do `core` sem alias `Ref`; nenhum hook devolve ref
-- [ ] R6: `npm run lint` com 0 erros; warnings ≤ linha de base (meta: 0); só as diretivas do R6.1/R6.2, com o texto exato
-- [ ] I6: contagem de `useCallback`/`useMemo`/`useEffect` igual à da Etapa 0
-- [ ] R10: `App.tsx` ≤ 350 linhas com [D1] = sim (≤ 400 com [D1] = não), número medido no hand-back
-- [ ] `npm test`, `typecheck`, `typecheck:e2e`, `build` verdes; bundle ≤ +2 %
-- [ ] Nada mudou em `web/e2e/contracts/`, `evals/`, `useSaves.ts`, `useImageQuote.ts`, `useQueuedAction.ts`, `turnLock.ts`, `api.ts`
-- [ ] Smoke §6 feito ou dispensado por [D6], registrado aqui
-- [ ] Revisão independente Sonnet (risco `médio`) com o §3.5 refeito em pelo menos a Etapa 4
-- [ ] `uv run pytest` verde e e2e completo `--workers=1` verde (coordenador, no pouso)
+- [x] Etapa 1: caso (a') verde em dev e `preview`; a mutação de `active()` o derruba (saídas no hand-back); matriz atualizada
+- [x] R1–R3 (e R4 se [D1]) extraídos, um commit cada, com o oráculo do R9 verde antes e depois
+- [x] §3.5 sem diferença fora da lista permitida, em cada etapa (conferido pelo revisor)
+- [x] R5: nenhum hook novo muta ref do `core` sem alias `Ref`; nenhum hook devolve ref
+- [x] R6: `npm run lint` com 0 erros; warnings ≤ linha de base (meta: 0); só as diretivas do R6.1/R6.2, com o texto exato
+- [x] I6: contagem de `useCallback`/`useMemo`/`useEffect` igual à da Etapa 0
+- [x] R10: `App.tsx` ≤ 350 linhas com [D1] = sim (≤ 400 com [D1] = não), número medido no hand-back
+- [x] `npm test`, `typecheck`, `typecheck:e2e`, `build` verdes; bundle ≤ +2 %
+- [x] Nada mudou em `web/e2e/contracts/`, `evals/`, `useSaves.ts`, `useImageQuote.ts`, `useQueuedAction.ts`, `turnLock.ts`, `api.ts`
+- [x] Smoke §6 feito ou dispensado por [D6], registrado aqui
+- [x] Revisão independente Sonnet (risco `médio`) com o §3.5 refeito em pelo menos a Etapa 4
+- [x] `uv run pytest` verde e e2e completo `--workers=1` verde (coordenador, no pouso)
+
+**Fechamento (05/12, coordenador):** R1–R3 e R4 saíram em 4 commits, não 5: as Etapas 2 e 3 foram fundidas (desvio registrado abaixo). Diretivas: as 3 do R6.1 no `App`, as 2 do R6.2 no hook e a do efeito nativo, que já existia na `main` e só mudou de arquivo. Lint 0 erros e 0 warnings; bundle +0,2 %. Smoke §6 feito com MockLLM; o botão "Consultar / retomar" não apareceu porque o MockLLM termina o turno antes do reload, então a retomada ficou coberta só pelos e2e. Sem cobertura web: o `onResume` nativo (Android), conferido só por leitura do move.
 
 ## 6. Smoke test com LLM real
 
@@ -458,6 +460,24 @@ Opcional, se o coordenador já for publicar a `main` no staging: login, 2 turnos
   cobertura na web, porque o instalador é no-op fora do Capacitor (`native/lifecycle.ts:12`). A
   prova é o oráculo de move (§3.5). Teste em aparelho fica com o dono, fora desta spec.
 - Executor: preencher aqui o que não rodar (ex.: `preview` sem `ffmpeg`, como na 383 §10).
+- Executor (05/12), Etapa 2: **[H] da Etapa 2 não se confirmou** ("o lint do `App` não deve mudar").
+  Linha de base: App 965 linhas, `npm test` 339, lint 0 erros/1 warning (`App.tsx:112`), `test:e2e:list` 554
+  (555 após a Etapa 1), bundle `dist/assets` 872.432 bytes, I6 = 6 em `App.tsx`. Só de trocar
+  `refreshBalance`/`syncAccountBalance` por `useAccountBalance(core)` (hook em `useAuthSession.ts`, alias `Ref`),
+  o compilador passa a analisar o `App` e o lint dá 4 erros (`refs` em `nativeCtx.current = …`, no `renderedOwner`
+  e no `imageQuote.session === session.current`; `immutability` "`resumeSession` accessed before it is declared")
+  e +1 warning (`exhaustive-deps` do bootstrap, `refreshBalance` agora vem de hook). São os mesmos 4 pontos que a §1
+  previa só para a Etapa 3. Etapa 2 parada e sem commit (trabalho em `git stash` do worktree); a decisão é fundir
+  Etapas 2+3 num commit (R6.1/R6.2/R2.3 entram juntos) ou manter a ordem trazendo as diretivas e a subida de
+  `resumeSession` para a Etapa 2.
+  **Decisão do coordenador (05/12):** a ordem de commits passa a ser 1 → 2+3 (fundidas) → 4 → 5 → 6. Motivo: o
+  estado final das duas juntas é o desenhado (3 diretivas R6.1 no `App`, 2 do R6.2 nos efeitos `[]`, `resumeSession`
+  subindo pelo R2.3), sem diretiva extra: o warning `exhaustive-deps` do bootstrap some quando ele vai para o hook,
+  e antecipar as diretivas exigiria uma provisória que a spec não prevê. Os critérios da Etapa 2 (testes do escopo)
+  e da Etapa 3 valem os dois no mesmo commit.
+- Executor (05/12), Etapa 5: `handleUiError` ficou com deps `[setBanner]` em vez de `[]` (R4 dizia `[]`). Motivo:
+  ao sair do `App`, `setBanner` vira membro desestruturado do `core` e o `exhaustive-deps` o acusa; o setter é o
+  `setState` estável do `useState`, então a identidade do callback é a mesma e nenhuma diretiva extra é necessária.
 
 ## 7. Riscos & compatibilidade
 

@@ -76,3 +76,40 @@ git cat-file -e cc31a6c1:services/opening_threads.py → ausente (OPENING_THREAD
 pytest -n 0 test_flag_registry test_spec325_flags test_spec303_hook test_latency_metrics_compat → rc=0 (verde, 1 skip)
 uv run --frozen python scripts/flag_registry.py check → rc=0
 ```
+
+## Rodada de fechamento (05/12)
+
+**Data:** 2026-12-05 · **Revisor:** Opus 5.5, papel Sol (spec-reviewer; não é o autor da spec nem o executor) · **Ponta revisada:** `c695d7b7` (branch `spec-384`); correções do autor em `a73fffa9`.
+
+Conferi cada achado contra o texto atual de `specs/SPEC-384-poda-decisoes-dono-flags-perfis.md` e, no caso do P1-1, também contra o código que está pousando.
+
+- **P1-1 resolvido, no texto e no código.** A R1.5 (`spec:159-162`) tem a exceção do CALENDAR: `mode()` repassa `world_engine.mode()`. A R0.5 (`:98-100`) aceita `world_sim.calendar_shadow` órfão nos saves antigos, e a Etapa D1.n (`:438-439`) exige o teste. No código, `services/world_calendar.py:34-40` devolve `world_engine.mode()`. Com o motor em `shadow`, o hook grava `calendar_shadow` na sim do motor (`world_sim_shadow`, `:540`). Na `main`, motor `shadow` com calendário no default `on` fazia exatamente o mesmo; a demonstração está na seção "D1 fases 1 e 2" de `handoffs/SPEC-384-sol-review.md`, ponto 1. Os testes `test_flags_aposentadas.py::test_flag_calendar_repassa_o_modo_do_motor` (off/shadow/on) e `::test_flag_calendar_shadow_ainda_grava_calendar_shadow`, mais `test_spec303_hook.py::test_shadow_writes_only_shadow_key` e `::test_off_writes_nothing`, estão verdes.
+- **P1-2 resolvido no texto.** O §1 item 3 (`:65-66`), a R1.2a (`:127-131`) e a linha OPENING_THREAD do §3.1 (`:380`) citam `cc31a6c1` com a fonte. A única menção a `fae9a4e` é a nota "o `ESTADO_ATUAL` ainda diz `fae9a4e`". A R1.2a manda conferir o SHA real antes de cada lote, e o lote do D1 fez isso: o `/health` deu `eef926d7` e `1b754de1`, gravados nas evidências `docs/spec384/d1-smoke-*.json`. A conclusão sobre OPENING_THREAD segue de pé: `cc31a6c1` não tem `services/opening_threads.py`.
+- **P1-3 resolvido no texto.** As R8.1 e R8.2 (`:314-323`) dizem "build Android local, **não versionado**", citam `web/android/.gitignore:96` e listam os 3 scripts de staging (`e2e_session.py:285`, `measure.py:74`, `two_user_smoke.py:206`) e o `web/e2e/fixtures.ts:301`. O fato continua verdadeiro: `git check-ignore` aponta `.gitignore:96`, e `git ls-files` em `web/android/app/src/main/assets` devolve 0.
+- **P2-1 resolvido.** A R1.3 (`:136-141`) e o §3.1 (`:377`) citam `test_spec363_latency.py:79-80`. A spec permite apagar as funções desde que o teste seja ajustado no mesmo commit, e foi isso que a implementação fez.
+- **P2-2 resolvido.** `docs/spec302/world_engine_sim.py` está no §3.1 e no §3.3 (`:408`). A implementação deixou a opção funcionando por troca do `mode`.
+- **P2-3 resolvido.** R3.2 (`:201-202`), §3.3 e Etapa D3 (`:483`).
+- **P2-4 resolvido.** O texto do `KeyError` foi corrigido (`:198-200`) e `test_nenhum_chamador_de_cap_reforco` entrou (`:472, 583`). A rejeição de mudar o contrato de `combat_flags` está justificada (`:603`).
+- **P2-5 resolvido.** A R0.2 (`:84-89`) conta só branches vivas (commit nos últimos 7 dias) e lista as paradas.
+- **P2-6 resolvido.** A R6.1 (`:280-284`) cita `docs/melhorias_workspace`, `docs/spec223` e `docs/descricao_projeto/**`.
+- **P2-7 resolvido.** "Fora de escopo" (`:352-354`) registra o par `/game/map` e `/data/map`.
+- **P2-8 resolvido.** O §7 (`:566-570`) cita SPEC-302:865, 303:698, 305:625, 307:614 e 313:792. Os 7 commits do D1 trazem "Rollback documented before (RPG_X=off) is now git revert", conferido na seção "D1 fases 1 e 2" do `SPEC-384-sol-review.md`.
+- **P2-9 resolvido.** COMPANION_SOUL = 4 (`:374`), NPC_SELF = 6 (`:376`) e CARD_DECK = 33 (`:237`), e a Etapa 0 manda recontar.
+
+**De passagem, `c695d7b7`:** é só a troca de nome de `_fora_do_registro` para `_assert_fora_do_registro`, com as 7 chamadas acompanhando (+8/−8). O corpo do helper não mudou e as asserções não mudaram. Não vejo problema.
+
+## Evidência verificada
+
+```text
+grep -n na spec (fae9a4e, cc31a6c1, versionado, gitignore, e2e_session.py:285, measure.py:74, two_user_smoke, KeyError, test_nenhum_chamador_de_cap_reforco, test_spec325_flags.py:9-10, capabilities.py:39, spec-214, melhorias_workspace, spec223, descricao_projeto, /game/map, 302:865, 313:792, calendar_shadow) → cada correção presente nas linhas citadas acima; fae9a4e só como "ESTADO ainda diz"
+sed -n spec R0.5/R1.3/R1.5/R3.2/R6.1/R8.1-R8.2/Fora de escopo/§7 → textos conferidos
+sed -n services/world_calendar.py:34-40 → mode() = world_engine.mode()
+git check-ignore -v web/android/app/src/main/assets/public/index.html → web/android/.gitignore:96
+git ls-files web/android/app/src/main/assets | wc -l → 0
+git cat-file -e cc31a6c1:services/opening_threads.py → ausente
+git show c695d7b7 → só a troca de nome do helper (8 linhas)
+pt.sh tests/test_flags_aposentadas.py -n 0 → 32 passed
+pt.sh tests/test_spec303_hook.py -n 0 → 9 passed
+```
+
+> **Veredito:** APPROVED

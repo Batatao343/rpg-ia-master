@@ -16,7 +16,6 @@ TEXT = "Dizem nas docas que alguém anda comprando o silêncio dos estivadores"
 @pytest.fixture(autouse=True)
 def _on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_RUMORS", "on")
     monkeypatch.setenv("RPG_RUMORS_PROPOSED", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 

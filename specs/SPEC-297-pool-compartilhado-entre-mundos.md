@@ -1,7 +1,7 @@
 # SPEC-297 — Pool compartilhado entre mundos (NPCs, criaturas, itens, locais)
 
-> **Status:** `in-progress` (dono aprovou 2026-10-23; implementação entregue, falta revisão independente + smoke real §6 + revisão D8 das tabelas)
-> **Criada:** 2026-10-20 · **Atualizada:** 2026-10-20
+> **Status:** `done` (06/12: smoke real §6 rodado no staging e registrado em `docs/spec297/README.md`; revisão Sol `APPROVED_WITH_FOLLOWUPS` de 24/10; D8 revisada pelo dono em 24/10 (SPEC-306). Fechada pelo coordenador, por delegação do dono em 06/12. **Seguimento obrigatório antes de `on` em produção:** o validador rejeita 90 % dos NPCs reais por tamanho de texto e formato de id, ver Histórico) · antes `in-progress` (dono aprovou 2026-10-23; implementação entregue, faltava revisão independente + smoke real §6 + revisão D8 das tabelas)
+> **Criada:** 2026-10-20 · **Atualizada:** 2026-12-06
 > **Origem:** `docs/mundo-vivo/VISAO.md` § "C2. NPCs compartilhados entre mundos", "Regra de ouro" e "Restrições permanentes" (decisões do dono, 20/10)
 > **Risco:** `alto` (fronteira entre tenants (RLS) e prompt; classificado em 13/11 pelo coordenador, SPEC-415)
 > **Depende de:** SPEC-223 (`done`, esta spec inverte a R7 dela atrás de flag), SPEC-215 (`done`), SPEC-230 (`done`, guard de fallback e cache sem entradas quebradas), SPEC-192 (`done`, cron interno)
@@ -689,22 +689,28 @@ verdes. A suíte completa roda só no pouso.
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R34 cobertos por testes nomeados na §4, todos verdes.
-- [ ] Com a flag `off`, `tests/test_npc_catalog_scope.py` passa sem alteração e
-  o playtest MockLLM fica idêntico ao `main`.
-- [ ] RLS: tenant não autopromove, não lê o hold alheio (teste local Postgres).
-- [ ] Corpus de injeção da SPEC-223 inteiro reprovado na camada determinística,
-  sem chamada LLM.
-- [ ] Avaliação por MockLLM nunca promove; hosted recusa
-  `RPG_POOL_ALLOW_MOCK_EVAL`.
-- [ ] Guard de FallbackLLM em todo `with_structured_output` novo (geração com
-  semente e `PoolEvaluation`).
-- [ ] Saves antigos continuam carregando (sem `pool_used`/`legend`).
-- [ ] `data/npc_seed_tables.json` revisado pelo dono (D8) antes de `on` no
-  staging.
-- [ ] Revisão independente Opus sem P0/P1 (`handoffs/SPEC-297-review.md`).
-- [ ] Smoke real §6 executado e registrado.
-- [ ] `uv run pytest` verde (suíte completa offline, `-n auto`).
+- [x] R1–R34 cobertos por testes nomeados na §4, todos verdes. (12 arquivos `tests/test_spec297_*.py`; rodam na
+  suíte de todo push. Última suíte completa: 06/12, 12538 passed.)
+- [x] Com a flag `off`, `tests/test_npc_catalog_scope.py` passa sem alteração e
+  o playtest MockLLM fica idêntico ao `main`. (Conferido na revisão Sol de 24/10; `tests/test_spec297_flag_off.py`.)
+- [x] RLS: tenant não autopromove, não lê o hold alheio (teste local Postgres).
+  (`tests/test_spec297_shared_pool_local.py`, 13 testes verdes no Postgres local em 24/10. **O arquivo não está no
+  gate do `audit-local`** e por isso não roda no CI: entra no seguimento.)
+- [x] Corpus de injeção da SPEC-223 inteiro reprovado na camada determinística,
+  sem chamada LLM. (`tests/test_spec297_validators.py`.)
+- [x] Avaliação por MockLLM nunca promove; hosted recusa
+  `RPG_POOL_ALLOW_MOCK_EVAL`. (`tests/test_spec297_promotion.py`; `FORBIDDEN_IN_HOSTED`.)
+- [x] Guard de FallbackLLM em todo `with_structured_output` novo (geração com
+  semente e `PoolEvaluation`). (Revisão Sol.)
+- [x] Saves antigos continuam carregando (sem `pool_used`/`legend`).
+- [x] `data/npc_seed_tables.json` revisado pelo dono (D8) antes de `on` no
+  staging. (Dono revisou e aprovou em 24/10 e pediu +150 entradas: `specs/SPEC-306-sementes-npc-expansao.md:15`.)
+- [x] Revisão independente Opus sem P0/P1 (`handoffs/SPEC-297-review.md`).
+  (O arquivo é `handoffs/SPEC-297-sol-review.md`: `APPROVED_WITH_FOLLOWUPS` na 3ª rodada, 24/10.)
+- [x] Smoke real §6 executado e registrado. (06/12, `docs/spec297/README.md`: job 200 com 9 promovidas e 119
+  rejeitadas de 128, custo em `usage_events`, elenco oferecido e usado pelo jogo B, veto tira do elenco. Desvios
+  do roteiro e o que não rodou estão no mesmo arquivo.)
+- [x] `uv run pytest` verde (suíte completa offline, `-n auto`). (06/12: 12538 passed, 332 skipped, 1 xfailed.)
 
 ## 6. Smoke test com LLM real (staging, DeepSeek)
 
@@ -816,3 +822,17 @@ Entregue: R1–R34 em código + testes `tests/test_spec297_*.py`. Desvios e lacu
 - **Follow-up antes de `on` em produção:** view/grant por coluna para `rpg_api` sem `origin_owner_id`/`origin_game_id`/`input_shingles` (hoje a policy de leitura é por linha; `input_shingles` já vem vazio após a promoção).
 - **Pré-existente:** fixtures de `account_lifecycle_*_local` não são idempotentes em base local reutilizada.
 - `ruff format --check .` limpo; o único arquivo que acusava era esta própria spec (bloco de código com `;`), reformatado.
+
+### Smoke real §6 e fechamento (coordenador, 2026-12-06)
+
+- **Job nunca agendado no staging.** `cron.job` não tinha `rpg-cron-shared-pool`; com a flag `on` desde 25/10
+  havia 186 NPCs `held`, 0 promovidos. `scripts/staging/schedule_cron.py` rodado em 06/12: 7 jobs ativos.
+- **Smoke:** 6 chamadas do job (200), 128 entradas vencidas: 9 promovidas (todas as que chegaram à LLM), 119
+  rejeitadas pelo validador determinístico (`schema_too_long` 62, `duplicate_curated` 40, `schema_bad_id` 17).
+  Conta B em Nova Arcádia: `pool.cast_offered`, `pool_used` = 2 no save, veto tira a entrada de `candidates()` e
+  a cópia materializada fica (D2). Detalhe, desvios e o que não rodou: `docs/spec297/README.md`.
+- **Seguimento (spec a reservar, risco `alto`):** (1) `persona` ≤ 600 e `appearance` ≤ 300 rejeitam o que o gerador
+  real escreve (medianas 1.168 e 622): decidir entre subir o teto, truncar na submissão ou limitar o gerador;
+  (2) `document.id` com hífen ou acento reprova em `^[a-z0-9_]{1,80}$` (68 entradas no pool); (3) pôr
+  `tests/test_spec297_shared_pool_local.py` no gate do `audit-local`; (4) os pendentes da re-revisão Sol (grant
+  por coluna para `rpg_api`, antes de `on` em produção). `RPG_SHARED_POOL` segue `off` por padrão na `main`.

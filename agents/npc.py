@@ -4,7 +4,6 @@ Gerador de NPCs com Persistência, Memória, RAG e Filtro de Ignorância.
 Contém tanto a fábrica de NPCs (generate_new_npc) quanto o ator (npc_actor_node).
 """
 
-import inspect
 import json
 import logging
 import os
@@ -17,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from agents.librarian import find_existing_entity
 from llm_setup import ModelTier, get_llm
 from observability.telemetry import log_event as _log_event
-from rag import add_npc_memory, query_npc_memory, query_rag
+from rag import query_npc_memory, query_rag
 from services import graph_resolver as gr
 from services import latency_flags, quest_log
 from services.ambient import ambient_block
@@ -27,9 +26,6 @@ from services.lore_query import compose_lore_query
 from services.memory_provenance import (
     MAX_MEMORY_PROMOTIONS,
     bounded_audit_rows,
-    commit_memory_facts,
-    make_memory_fact,
-    memory_metadata,
     normalize_memory_facts,
 )
 from services.memory_retry import (
@@ -1359,44 +1355,10 @@ def npc_actor_node(state: GameState):
             )
 
         # Memória de longo prazo: vetoriza o fato no índice deste npc (inerte sem chave).
-        rag_ok = True
-        record = None
         # SPEC-318 R2: o embedding sai do no. O fato entra na fila `pending_npc_memory` e o
         # arquivista (que roda em seguida, `pending_npc_memory` forca o gate) grava o vetor.
-        defer_memory = latency_flags.two_phase_on() and bool(RAG_AVAILABLE and game_id and npc_said)
-        if defer_memory:
-            rag_ok = False
-        elif RAG_AVAILABLE and game_id and npc_said:
-            try:
-                record = make_memory_fact(
-                    fato,
-                    provenance="npc_claim",
-                    source_id=f"npc:{npc_id}",
-                    source_turn=int(turn),
-                    canonical_entity_ids=[npc_id],
-                )
-                parameters = inspect.signature(add_npc_memory).parameters.values()
-                accepts_metadata = any(
-                    parameter.name == "metadatas" or parameter.kind == inspect.Parameter.VAR_KEYWORD
-                    for parameter in parameters
-                )
-                if accepts_metadata:
-                    rag_ok = (
-                        add_npc_memory(
-                            game_id,
-                            npc_id,
-                            [fato],
-                            metadatas=[memory_metadata(record)],
-                        )
-                        is not False
-                    )
-                else:
-                    rag_ok = add_npc_memory(game_id, npc_id, [fato]) is not False
-            except Exception as exc:
-                from observability.telemetry import log_fallback
-
-                log_fallback("npc", "rag_unavailable", exc)
-                rag_ok = False
+        defer_memory = bool(RAG_AVAILABLE and game_id and npc_said)
+        rag_ok = not defer_memory
         pending_npc_memory = normalize_pending_npc_memory(state.get("pending_npc_memory"))
         if not rag_ok:
             pending_npc_memory = enqueue_npc_memory(
@@ -1407,8 +1369,6 @@ def npc_actor_node(state: GameState):
         memory_error = state.get("rag_persistence_error")
         if defer_memory:
             pass  # pendente por desenho (nao e falha); o arquivista limpa ou sinaliza
-        elif not rag_ok:
-            memory_error = f"Falha ao persistir memória de {npc_id}."
         elif not pending_npc_memory:
             # Só uma interação bem-sucedida sem backlog pode limpar diretamente.
             # Backlog antigo precisa do retry operation-scoped no archivist.
@@ -1416,28 +1376,12 @@ def npc_actor_node(state: GameState):
         elif not memory_error:
             memory_error = "Há memórias de NPC aguardando persistência."
 
-        # A escrita vetorial direta e o ledger do save representam o MESMO fato.
-        # O merge ocorre somente depois do sucesso físico; falhas continuam
-        # exclusivamente na fila operation-scoped para o archivist tentar depois.
+        # O ledger do save so recebe o fato quando o archivist grava o vetor (fila acima).
         memory_facts = normalize_memory_facts(state.get("memory_facts"))
         memory_promotions = bounded_audit_rows(
             state.get("memory_promotions"),
             limit=MAX_MEMORY_PROMOTIONS,
         )
-        if rag_ok and record is not None:
-            memory_facts, promoted = commit_memory_facts(memory_facts, [record])
-            if promoted:
-                memory_promotions = bounded_audit_rows(
-                    [
-                        *memory_promotions,
-                        {
-                            "turn": int(turn),
-                            "count": promoted,
-                            "reason": "npc_claim_direct_write",
-                        },
-                    ],
-                    limit=MAX_MEMORY_PROMOTIONS,
-                )
 
         # Atualiza o estado global
         new_npcs = npcs_db.copy()

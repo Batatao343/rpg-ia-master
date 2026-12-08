@@ -41,6 +41,10 @@ CostBasis = Literal[
 # wallet reservation bound (``quote_attempt_ceiling``), never as a recorded spend fact.
 NO_SPEND_BASES = frozenset({"failed_no_usage", "definitive_no_charge"})
 FAILED_NO_USAGE_VERSION = "failed-no-usage-v1"
+# SPEC-429: a stream cut (or abandoned hedge) on a carded model is priced by the card, never
+# above the attempt reserve, under its own version so FinOps can tell it from the US$ 1 floor.
+STREAM_ESTIMATE_VERSION = "stream-estimate-v1:" + RATE_CARD_VERSION
+_CUT_OUTCOMES = frozenset({"stream_interrupted", "hedge_lost"})
 # Outcomes where the provider answered (and may have charged) even without a usage block.
 # ``stream_interrupted``: the stream broke after the first chunk, so the provider generated (and
 # billed) tokens although the final usage block never arrived -> conservative estimate.
@@ -165,6 +169,56 @@ def reserve_next_attempt(provider: str, model: str) -> Decimal | None:
     return _priced_cost(card, int(card["max_input_units"]), int(card["max_output_units"]), 0)
 
 
+def _llm_counts(
+    reading: Mapping[str, Any], category: str, outcome: str, card: object = None
+) -> tuple[int | None, int | None, int | None]:
+    """Input/output/cached units; a guessed count is only read for a stream cut on the card (SPEC-429 R4, P1-1)."""
+    if (
+        category == "llm"
+        and reading.get("units_estimated") == 1
+        and (outcome != "stream_interrupted" or card is None)
+    ):
+        return None, None, None
+    return (
+        _nonnegative_int(reading.get("input_tokens")),
+        _nonnegative_int(reading.get("output_tokens")),
+        _nonnegative_int(reading.get("cached_tokens")),
+    )
+
+
+def _stream_cut_cost(
+    card: Mapping[str, Any] | None,
+    reading: Mapping[str, Any],
+    outcome: str,
+    category: str,
+    counts: tuple[int | None, int | None],
+) -> tuple[Decimal, str, bool, str] | None:
+    """SPEC-429 R3/D-4: card price of the guessed counts, capped by the reserve bound.
+
+    ``None`` means "not this path": other outcomes, models off the card (US$ 1 floor stays)
+    and a complete reading from the provider (priced as usual).
+    """
+    if category != "llm" or card is None or outcome not in _CUT_OUTCOMES:
+        return None
+    guessed = outcome == "stream_interrupted" and reading.get("units_estimated") == 1
+    if not guessed and None not in counts:
+        return None
+    bound = _priced_cost(card, int(card["max_input_units"]), int(card["max_output_units"]), 0)
+    # A zero count is no measurement: the half without a reading enters at the card maximum.
+    inputs = (counts[0] if guessed else None) or int(card["max_input_units"])
+    outputs = (counts[1] if guessed else None) or int(card["max_output_units"])
+    cost = min(_priced_cost(card, inputs, outputs, 0), bound)
+    return cost, "estimated", False, STREAM_ESTIMATE_VERSION
+
+
+def _unknown_floor(inputs: int | None, outputs: int | None, audio: int | None, image: int | None):
+    """Model without a rate card: US$ 1 floor (or 100 US$/M of the measured units, if more)."""
+    measured = (inputs or 0) + (outputs or 0) + (audio or 0) + (image or 0)
+    by_units = Decimal(measured) * _UNKNOWN_PER_MILLION / Decimal(1_000_000)
+    cost = max(_UNKNOWN_MIN_USD, by_units).quantize(_MONEY_QUANTUM, rounding=ROUND_UP)
+    return cost, "estimated", False, "unknown-conservative-v1"
+
+
 def normalize_attempts(
     attempts: Sequence[Mapping[str, Any]],
     *,
@@ -189,16 +243,14 @@ def normalize_attempts(
         reading = safe_provider_usage(attempt.get("usage"), image_generated=category == "image")
         provider = str(attempt.get("provider") or "unknown")[:100]
         model = str(attempt.get("model") or "unknown")[:150]
-        inputs = _nonnegative_int(reading.get("input_tokens"))
-        outputs = _nonnegative_int(reading.get("output_tokens"))
-        cached = _nonnegative_int(reading.get("cached_tokens"))
+        outcome = str(attempt.get("outcome") or "unknown")[:40]
+        card = _MODELS.get(f"{provider}:{model}")
+        inputs, outputs, cached = _llm_counts(reading, category, outcome, card)
         audio = _nonnegative_int(reading.get("audio_units"))
         image = _nonnegative_int(reading.get("image_units"))
         if inputs is not None and cached is not None and cached > inputs:
             cached = None
-        card = _MODELS.get(f"{provider}:{model}")
         reported = _money(reading.get("provider_cost_usd"))
-        outcome = str(attempt.get("outcome") or "unknown")[:40]
         no_usage = reported is None and all(
             value is None for value in (inputs, outputs, audio, image)
         )
@@ -230,6 +282,8 @@ def normalize_attempts(
                 not guessed,
                 EMBEDDING_PRICING_VERSION,
             )
+        elif cut := _stream_cut_cost(card, reading, outcome, category, (inputs, outputs)):
+            cost, basis, exact, version = cut
         elif card and inputs is not None and outputs is not None:
             cost = _priced_cost(card, inputs, outputs, cached or 0)
             peak = card["pricing_mode"] == "conservative_peak"
@@ -239,13 +293,7 @@ def normalize_attempts(
                 RATE_CARD_VERSION,
             )
         else:
-            measured = (inputs or 0) + (outputs or 0) + (audio or 0) + (image or 0)
-            by_units = Decimal(measured) * _UNKNOWN_PER_MILLION / Decimal(1_000_000)
-            cost = max(_UNKNOWN_MIN_USD, by_units).quantize(
-                _MONEY_QUANTUM,
-                rounding=ROUND_UP,
-            )
-            basis, exact, version = "estimated", False, "unknown-conservative-v1"
+            cost, basis, exact, version = _unknown_floor(inputs, outputs, audio, image)
         events.append(
             UsageEvent(
                 event_id=uuid5(_EVENT_NAMESPACE, f"{operation_id}:{component}:{ordinal}"),

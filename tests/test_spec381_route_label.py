@@ -14,6 +14,7 @@ CASES = [
     ("/game/prologue", "/game/prologue"),
     ("/game/prologue/stream", "/game/prologue/stream"),
     ("/game/new", "/game/new"),
+    ("/game/new/stream", "/game/new/stream"),
     ("/game/equip", "/game/equip"),
     ("/game/saves", "/game/saves"),
     ("/game/abc123/art/quote", "/game/{id}/art/quote"),

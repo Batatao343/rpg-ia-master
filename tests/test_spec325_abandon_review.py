@@ -121,20 +121,6 @@ def test_sacrifice_emits_perceived_event_and_chronicle(monkeypatch):
     assert pf["resultado"] not in text and "morto" not in text
 
 
-def test_soul_off_refuses_abandon_and_unseals_recalled(monkeypatch):
-    monkeypatch.setenv("RPG_COMPANION_SOUL", "off")
-    state, out = _round1(monkeypatch)
-    out["combat"]["chase"]["last_luck"] = {BRUNNA_ID: -1}
-    _m, out2 = step(state, out, monkeypatch, "Fujo e deixo a Brunna para trás.")
-    assert "pending_fate" not in _brunna(out2)  # ninguém consumiria o selo
-    sealed = {
-        **state,
-        "party": [{**c, "pending_fate": {"fate": "morto", "day": 1}} for c in state["party"]],
-    }
-    freed = cs.apply_turn(sealed)  # active=True (rechamado): o selo não fica preso
-    assert freed and "pending_fate" not in freed["party"][0]
-
-
 def test_save_load_mid_seal_then_fate_applies(monkeypatch):
     import persistence
 

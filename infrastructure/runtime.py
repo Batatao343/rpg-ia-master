@@ -651,6 +651,16 @@ def kill_switch_fail_closed_default(profile: str) -> tuple[str, ...]:
     return KILL_SWITCH_HOSTED_FAIL_CLOSED if profile in HOSTED_PROFILES else ()
 
 
+def _warn_thin_routes(env: Mapping[str, str]) -> None:
+    """SPEC-429 R9: only a log; a hollow chain must never block boot."""
+    try:
+        from services.llm_route_health import warn_thin_routes
+
+        warn_thin_routes(env)
+    except Exception as exc:  # noqa: BLE001 - diagnostic only; never the key or the routes value
+        _log_event("llm", "route_health_failed", level="warning", error_type=type(exc).__name__)
+
+
 def assert_boot_policy(env: Mapping[str, str] | None = None) -> None:
     """Boot fail-closed: exposto nunca sobe em legacy; perfil DB valida config ja no import."""
     values = os.environ if env is None else env
@@ -674,6 +684,7 @@ def assert_boot_policy(env: Mapping[str, str] | None = None) -> None:
             + "; set RPG_RUNTIME_PROFILE=hosted-supabase"
         )
     RuntimeConfig.from_env(values)
+    _warn_thin_routes(values)
     if markers and profile == "portable" and not _flag(values, "RPG_ALLOW_INSECURE_HOSTED"):
         # Revisao Astra: `portable` exposto exige o mesmo hardening de hosted*.
         problems = hosted_security_problems(values)

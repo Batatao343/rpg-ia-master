@@ -1,0 +1,60 @@
+{
+ "at": "2026-12-06T17:27:45.364958+00:00",
+ "base": "https://rpg-ia-master-staging.vercel.app",
+ "deploy": "927d62fa",
+ "think_s": 3.0,
+ "script": "roteiro de 15 turnos de docs/auditorias/latencia-l0-2026-11-13/l0_measure.py, 3 sessoes",
+ "turns": 45,
+ "turns_ok": 45,
+ "delivery_joined": 45,
+ "sse_started": 45,
+ "sse_error": 0,
+ "sse_stream_risk_hold": 5,
+ "sse_token_replace": [
+  {
+   "reason": "tail",
+   "shown_len": 1234,
+   "final_len": 1037,
+   "common_prefix_len": 61
+  }
+ ],
+ "token_replace_rate": 0.0222,
+ "by_category": {
+  "cena": {
+   "n": 15,
+   "token_replace": 0,
+   "pseudo_streaming": 3
+  },
+  "npc_novo": {
+   "n": 6,
+   "token_replace": 1,
+   "pseudo_streaming": 0
+  },
+  "conversa": {
+   "n": 12,
+   "token_replace": 0,
+   "pseudo_streaming": 1
+  },
+  "descanso": {
+   "n": 6,
+   "token_replace": 0,
+   "pseudo_streaming": 0
+  },
+  "viagem": {
+   "n": 3,
+   "token_replace": 0,
+   "pseudo_streaming": 0
+  },
+  "combate": {
+   "n": 3,
+   "token_replace": 0,
+   "pseudo_streaming": 0
+  }
+ },
+ "client_ms_p50": {
+  "ack": 128.3,
+  "first_chunk": 1959.0,
+  "done": 4444.5,
+  "state": 7226.1
+ }
+}

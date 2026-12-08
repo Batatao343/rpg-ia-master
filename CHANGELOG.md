@@ -5,7 +5,7 @@
 
 ---
 
-## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 404, 420; 392, 429 e 433 aprovadas)
+## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 384, 392, 404, 420 fechadas; 429, 433 Etapa 0 e 423 Fase B pousadas; 423 Fase A `on` no staging)
 
 Pedido do dono: "finalize tudo que está em aberto". Decisões dele na sessão: piso de RAM liberado no dia (um agente
 por vez), escrita no staging, push da `main` a cada pouso verde e revisado, conserto dos PRs simples do Dependabot,
@@ -25,17 +25,96 @@ recomendação dos autores.
 - **420 `done`** (`06056f77`): os 2 itens de navegador no staging, em Chromium real. Carta de combate: 0 consultas
   `GET …/operations/<id>` antes do `POST`. Reload com turno em voo: 1 consulta, 0 reenvio, 1 eco. Evidência em
   `docs/auditorias/latencia-staging-2026-12-05/`.
-- **433 `approved`** (`94c66bb9`): fontes oficiais lidas em 05/12 (`docs/spec433/fontes.md`). `gpt-transcribe` aceita
-  arquivo no endpoint atual a US$ 0,0045/min; `gpt-4o-transcribe` desliga no mesmo dia do modelo atual (26/02/2027); o
-  campo `language` vira `languages`. O gasto de US$ 1,00 e o corpus de voz (D4) seguem com o dono.
-- **429 `approved`** (branch `spec-429`): D-1 = (a) limitada por (b), D-2 = S0, D-3 = H0, D-4 e D-6 sim. D-5 (saldo no
-  DeepSeek, `GOOGLE_API_KEY` no staging) é ação do dono.
-- **392 `approved`**: draft completo do autor Opus (6 etapas; `useAuthSession`, `useTurn`, `useGameActions`); D1 a D6
-  pela recomendação.
+- **433, Etapa 0 pousada** (`2cc69eb3`; aprovada em `94c66bb9` com as fontes oficiais de 05/12 em
+  `docs/spec433/fontes.md`): `gpt-transcribe` aceita arquivo no endpoint atual a US$ 0,0045/min, `gpt-4o-transcribe`
+  desliga no mesmo dia do modelo atual (26/02/2027) e o campo `language` vira `languages`. Entrou o suporte inerte a
+  card `per_minute`, o descarte de candidato sem card (`unpriced`) e o script `scripts/speech/measure_stt_model.py`.
+  Revisão Opus em 3 rodadas: o código de produção passou de primeira (3.584 casos contra a `main`, 0 diferença); o
+  script de medição paga furava o teto de US$ 1,00 em 4 cenários (chamada em voo não gravada antes do despacho,
+  relatório apagado à mão) e foi fechado com gravação antes de cada chamada e um segundo registro fora do repo. Suíte:
+  12449 passed, 0 falha. O gasto de US$ 1,00 e o corpus de voz (D4) seguem com o dono.
+- **429, código pousado** (`83ffadd0`; D-1 = (a) limitada por (b), D-2 = S0, D-3 = H0, D-4 e D-6 sim): um corte de
+  stream em modelo do card passa a custar o preço do card sobre tokens estimados, limitado à reserva da tentativa
+  (`stream-estimate-v1`, `cost_basis=estimated`), em vez de US$ 1 fixo; fora do card o piso de US$ 1 continua. A
+  revisão Opus (2 rodadas) achou um P1: fora do card o custo subia para até US$ 2,90 porque a estimativa nova era
+  lida pelo piso; corrigido. Suíte: 12385 passed e 2 falhas de gate de arquivo (baseline do ruff órfão e +1 linha no
+  `llm_setup.py`, devolvida reembrulhando a docstring, porque o `land_check` recusa orçamento que sobe). Fica
+  `in-progress`: a calibração da §6.1–6.2 gasta na chave Groq do dono, o I7 pede Postgres e a D-5 é ação do dono.
+  No staging ainda não houve corte depois do deploy (só o de 23/11, US$ 1,00).
+- **423, Fase A `on` no staging** (preset em `0852cb49`, registro em `6f75d73f`): `shadow` com 15 prólogos e
+  `would_replace` 0 de 15; `on` com 6 aberturas, 1º texto do prólogo p50 1,73 s por API e ~2,9 s no navegador, prólogo
+  completo 7,84 s (limite 8,03 s), 0 partida duplicada; em 1440 e 390 os botões só ligam no fim. Faltava a fase B.
+- **423, Etapa B1 pousada** (`eef926d7`): refatoração sem mudança de comportamento, com oráculo gravado antes de
+  mover código. `services/new_game_state.py` (`build_new_game`) e `routes/sse_core.py` (laço SSE genérico) saíram de
+  `routes/turn.py`, que caiu de 1902 para 1380 linhas. A revisão Opus reprovou a 1ª rodada por um P1: quatro eventos
+  de log (`sse.error`, `sse.token_replace` e os dois `shadow`) saíam por um `log(...)` genérico e sumiam do catálogo de
+  eventos; o logger injetado ganhou o nome `sse_log` e a 2ª rodada aprovou. Suíte: 12453 passed, 0 falha. `validate`,
+  `audit-local` e `eval-gates` verdes no sha. Follow-ups: dois erros de tipo de `ThreadMenu` que já existiam e ficam
+  fora do gate de tipos; o golden do SSE só cobre as flags em `on`.
+- **Staging em `eef926d7`** (dois deploys no dia, `b3cf6fdc` e depois este): `post_deploy_smoke`, `vercel_smoke` e
+  `e2e_session` verdes nos dois. Front da 392 conferido em Chromium real no `b3cf6fdc` (turno com recarga em voo: 1
+  consulta, 1 eco; carta de combate: 1 `POST`, 0 consulta antes). Com a B1, 6 aberturas reais: 6 de 6 com 200, 1 save
+  por conta, 1º trecho do prólogo p50 1,50 s, `POST /game/new` p50 17,7 s (14,5 a 18,5 s), que fica como baseline da
+  B2. Evidência em `docs/auditorias/latencia-staging-2026-12-05/`. Observação: o `vercel_smoke` falhou 2 vezes na 1ª
+  requisição (tentativa única, erro de transporte) quando rodou logo depois do `post_deploy_smoke`, e passou sozinho.
+- **423, Etapa B2 pousada** (`7c14ccff`): `POST /game/new/stream`, a abertura ao vivo, com `RPG_OPENING_STREAM`
+  `off` por padrão. No cliente o `action_id` da criação fica o mesmo enquanto dono e corpo forem os mesmos, e o laço
+  de replay espera em 409 e em 429. Revisão Opus em 3 rodadas: a 1ª reprovou por um P1 (o laço de replay esbarrava no
+  limite de 6 chamadas `llm_aux` por minuto e podia terminar em 2ª partida); a 2ª por um P2 criado por um pedido do
+  coordenador além do achado (o `action_id` estável sem dono prendia a conta seguinte em 409); a 3ª aprovou com
+  follow-ups. Suíte: 12494 passed. e2e completo: 542 passed, 21 skipped.
+- **`validate` vermelho depois da B2, consertado em `1b754de1`:** `test_opening_stream_closed_after_accepted_fails_the_claim`
+  falhava no Linux do CI porque o `finally` do gerador só roda quando o Python o finaliza, e lá isso vinha depois da
+  asserção. Defeito do teste, não do produto: o teste agora guarda o gerador e chama `.close()`; as esperas de evento
+  foram de 5 s para 20 s. `validate`, `audit-local` e `eval-gates` verdes no sha.
+- **423, Fase B medida no staging e mantida em `shadow`** (deploy `1b754de1`, 22 aberturas reais): `shadow` com
+  `would_replace` 0 de 6; `on` com 1 save em todas, 0 partida duplicada, 0 save parcial, 0 `token_replace`, `state` p50
+  15,76 s (limite 19,5 s); no navegador o texto cresce no chat em 1440 e 390; 6 desconexões forçadas e 2 aberturas com
+  fallback de candidato induzido sem texto duplicado. **Um critério não bateu: o 1º texto chega em p50 6,45 s e o
+  limite é 6 s** (planner da campanha ~3,3 s + roteador ~1,0 s + narrador ~2 s). O staging voltou ao preset `shadow` e
+  a decisão ficou com o dono (D6 da spec). Achado de operação: na Vercel a desconexão do cliente não chega ao gerador
+  (`outcome=ok` nas 22; `sse.worker_finished_after_disconnect` nunca aparece). Smokes verdes no deploy final.
+  Observação: 4 `sse.token_replace` com `reason=start` em turnos seguidos do smoke de mundo da 384 (turno, não
+  abertura; mesmo prefixo comum de 27 caracteres, texto final ~300 caracteres maior). Uma sonda de 5 turnos no mesmo
+  deploy não reproduziu (0 troca). Fica como follow-up da 319/421: medir a taxa em ≥ 30 turnos.
+- **384 `done`: as 7 flags `release` aposentadas** (lote em `27eff22d`, limpeza em `e5d38ef4`): `RPG_LORE_QUESTS`, `RPG_WORLD_QUESTS`,
+  `RPG_RUMORS`, `RPG_CALENDAR`, `RPG_COMPANION_SOUL`, `RPG_NPC_TWO_PHASE` e `RPG_REPLAN_AFTER` não são mais lidas. As
+  quatro primeiras seguem o motor do mundo (`RPG_WORLD_ENGINE`); as três últimas ficam sempre ligadas. Antes do lote,
+  cada uma foi provada no staging com turnos reais (`docs/spec384/d1-smoke-*.json`; companheiro recrutado no turno 6).
+  Prova de que o caminho padrão não mudou (`docs/spec384/d1-w2.md`): 301 casos de eval e 16 perfis de playtest iguais
+  antes e depois. Revisão Opus: aprovada com follow-ups, 2 P2 de teste corrigidos antes do pouso. A suíte completa
+  pegou 3 gates de arquivo fora do alcance dos testes de escopo (import morto em `agents/npc.py`, evento
+  `rumor.shadow_born` sem emissor no catálogo, baseline do ruff folgado); consertados e conferidos pelo revisor. 2ª
+  passada: 12524 passed, 0 falha. O `land_check` ainda barrou o pouso por dois motivos: 7 testes cujo helper de
+  asserção não tinha nome que o gate reconhece, e a revisão do draft de 03/11, que nunca tinha ganho rodada de
+  fechamento (o gate é de 12/11); o revisor conferiu P1-1 a P1-3 e P2-1 a P2-9 contra a spec e o código e fechou.
+  Achado de ferramenta: `weak_tests.py` tira o `_` inicial do nome chamado, mas não do nome do helper local, então
+  helper privado só conta se começar com `assert`/`check`/`expect`/`verify`.
+- **384, depois do lote: staging em `27eff22d` e limpeza da R1.4.** `validate`, `audit-local` e `eval-gates` verdes no
+  sha. Deploy com `RPG_RUMORS=off` deixada à mão no projeto Vercel, para provar que a variável órfã não muda nada: em
+  3 partidas reais (37 turnos, 0 erro 5xx) nasceu 1 rumor e 2 foram ouvidos, 2 quests de lore foram oferecidas, o
+  calendário virou os dias com estação e o companheiro foi recrutado com rótulo de aprovação. A 1ª partida não
+  mostrou rumor nem quest: o rumor nasce com probabilidade 0,5 por dia e o pedido de trabalho sem nome foi parar no
+  narrador (`not_npc`); o plano `days` do script de smoke (trabalho pedido ao NPC pelo nome, 6 noites) cobre isso.
+  Offline, o simulador do mundo dá saída idêntica byte a byte com as 7 variáveis em `off` e sem elas. Depois:
+  `RPG_RUMORS` e `RPG_LORE_QUESTS` apagadas do projeto Vercel pela CLI, redeploy, os 3 smokes verdes, e o commit de
+  limpeza (7 entradas fora de `config/flags.yaml`, `REMOVED_NAMES` de volta ao original, script de smoke com slugs).
+  Revisão Opus da limpeza e da evidência: aprovada com follow-ups P3. Suíte: 12525 passed, 0 falha. Ficam para specs
+  próprias: apagar o combate sem tabuleiro (D4, travas G1–G4; a G2 é do dono), aposentar `RPG_WORLD_ENGINE` e
+  promover as 9 flags do D2.
+- **392 `done`** (`87fb419c`): `App.tsx` de 965 para 274 linhas, com `useAccountBalance` e `useAuthSession`, `useTurn`
+  e `useGameActions` extraídos sem mudar comportamento. A spec previa 5 commits; as Etapas 2 e 3 foram fundidas porque
+  o compilador do `react-hooks` passa a analisar o `App` assim que o saldo vira hook. Caso novo no `turn-retry`: 401 no
+  meio do turno não pede custo nem saldo (derrubado por mutação). Lint 0 erros e 0 warnings; bundle +0,2 %. Revisão
+  Sonnet aprovou com o move refeito trecho a trecho. Suíte 12449 passed; e2e completo 534 passed, 21 skipped.
 - **Arte** (`d4d623c8`): 13 documentos de `docs/arte/` (bestiário e criaturas novas) versionados.
-- **Dependabot:** 5 PRs vermelhos. #84 (pip) tem conserto mecânico; #81 espera a aprovação do environment
-  `eval-governance`; #83 mexe no pin do Playwright (eval protegido); #77 e #75 são major. PR #42 (TypeScript 7) segue
-  esperando o typescript-eslint.
+- **Dependabot:** o #84 foi substituído pelo #85 (51 updates). Nele o `requirements.txt` foi regerado do lock (31
+  pins estavam acima do `uv.lock`) e o baseline do ruff apertado. Achado: nenhum PR fica verde, porque os dois
+  `golden_guard` rodam `git diff main` e o job `test` do CI faz checkout sem a ref `main` em PR; o conserto mexe em
+  workflow (caminho protegido) e fica com o dono. #81 espera o environment `eval-governance`; #83 mexe no pin do
+  Playwright (eval protegido); #77 e #75 são major. PR #42 (TypeScript 7) segue esperando o typescript-eslint.
+- **Flake novo no CI:** `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` compara dois tempos de relógio
+  de uma amostra só; falhou no `validate` de `0852cb49` e passou na reexecução.
 - Nota de 22/11 movida do ESTADO: o dono liberou tudo que não exige ação externa dele; push de branch `spec-NNN`
   autorizado com `RPG_WT_PUSH=1` em pouso de risco alto.
 

@@ -41,6 +41,7 @@ ART = "7f1c1c0e-5d0e-4e0e-9a3e-0b0e0e0e0e0e"
         ("POST", "/game/death", "turn"),
         ("POST", "/game/new", "llm_aux"),
         ("POST", "/game/prologue", "llm_aux"),
+        ("POST", "/game/new/stream", "llm_aux"),
         ("POST", "/game/prologue/stream", "llm_aux"),
         ("POST", "/game/art/brief", "llm_aux"),
         ("POST", "/game/combat-simulator", "llm_aux"),
@@ -406,7 +407,14 @@ def test_stream_and_post_share_the_single_per_turn_check():
         for name in functions
         if "_enforce_owner_budget" in calls(name) and name != "_enforce_owner_budget"
     )
-    assert owners == ["_execute_action", "game_prologue", "game_prologue_stream", "new_game"]
+    # SPEC-423 B2: `_charge_budget` e o unico ponto de cota do `/game/new/stream` (chamado 1 vez)
+    assert owners == [
+        "_charge_budget",
+        "_execute_action",
+        "game_prologue",
+        "game_prologue_stream",
+        "new_game",
+    ]
 
 
 def test_quota_error_reaches_sse_payload_with_retry():
@@ -506,6 +514,7 @@ def test_llm_aux_routes_are_an_exact_set():
     }
     assert found == {
         "/game/new",
+        "/game/new/stream",
         "/game/prologue",
         "/game/prologue/stream",
         "/game/art/brief",

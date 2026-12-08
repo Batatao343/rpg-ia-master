@@ -108,9 +108,15 @@ export class DeterministicBackend {
   prologueStreamMode?: "on" | "shadow";
   /** SPEC-423: servidor que desligou o stream depois de o cliente ler as opções (404 tardio). */
   prologueStreamGone = false;
+  /** SPEC-423 B2: o que `/data/options` anuncia da abertura ao vivo; ausente = `off`. */
+  openingStreamMode?: "on" | "shadow";
+  /** SPEC-423 B2: servidor que desligou a abertura ao vivo depois das opções (404 tardio). */
+  openingStreamGone = false;
+  /** SPEC-423 B2: quantos `POST /game/new` ainda respondem 409 `operation_in_progress` (o worker do stream ainda roda). */
+  newGameBusy = 0;
   operations = new Map<string, { signature: string; response: GameResponse; gameId: string; ownerId: string }>();
   failNextTurn = false;
-  /** SPEC-427: `/auth/config` anuncia `action_queue: true` (RPG_ACTION_QUEUE=on no servidor); outro valor simula resposta fora do contrato. */
+  /** SPEC-427: `/auth/config` anuncia `action_queue: true` (servidor com a fila ligada); outro valor simula resposta fora do contrato. `false` simula servidor com `RPG_ACTION_QUEUE=off` explícito; o default do servidor real é `on` desde a SPEC-436. */
   actionQueue: boolean | string | number = false;
   /** SPEC-205: ações estruturadas de combate ferem o alvo (-4 Vitalidade) em vez de encerrar o combate. */
   combatHits = false;
@@ -333,6 +339,7 @@ export class DeterministicBackend {
       races: ["Humano", "Elfo"], classes: ["Devoto do Abismo", "Médico do Véu"], regions: ["Porto Cinzento", "Brumalta"],
       races_full: [{ id: "humano", name: "Humano", desc: "Adaptável", traits: [{ id: "tenaz", name: "Tenaz", desc: "Resiste", effects: { defense_bonus: 1 } }] }], visuals: { races: {}, classes: {} },
       ...(this.prologueStreamMode ? { prologue_stream: this.prologueStreamMode } : {}),
+      ...(this.openingStreamMode ? { opening_stream: this.openingStreamMode } : {}),
     });
     if (path === "/data/onboarding") return this.json(route, {
       world_intro: { title: "Valoria aguarda", paragraphs: ["A névoa cerca os reinos."] },
@@ -351,6 +358,15 @@ export class DeterministicBackend {
       return this.json(route, { detail: "stream_disabled" }, 404);
     }
     if (path === "/game/prologue") return this.json(route, { mock: true, scenario: { prologue: "A névoa chama pelo seu nome.", opening_scene_brief: "No cais", arc_title: "O Chamado", beats: ["Ouvir o sino"], climax: "Encontrar a torre", seed_npcs: [{ name: "Borin", role: "barqueiro", attitude: "neutro", persona: "lacônico" }] } });
+    if (path === "/game/new/stream") {  // SPEC-423 B2: só chega aqui se `/data/options` anunciou; o corpo SSE vem do teste
+      if (this.openingStreamGone) this.expectedConsoleAt.push({ text: /status of 404/, url: /\/game\/new\/stream$/ });
+      return this.json(route, { detail: "stream_disabled" }, 404);
+    }
+    if (path === "/game/new" && this.newGameBusy > 0) {
+      this.newGameBusy -= 1;
+      this.expectedConsoleAt.push({ text: /status of 409/, url: /\/game\/new$/ });
+      return this.json(route, { detail: "operation_in_progress" }, 409);
+    }
     if (path === "/game/new") {
       const state = gameState("game-created", String(body?.name ?? "Herói"));
       state.player_stats.race = String(body?.race ?? "Humano"); state.player_stats.class_name = String(body?.class_name ?? "Devoto do Abismo");

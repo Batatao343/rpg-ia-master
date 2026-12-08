@@ -50,7 +50,8 @@ function traitEffectChips(t: RaceTrait): string[] {
 interface Props {
   busy: boolean;
   continueData: GameResponse | null;
-  onCreate: (payload: CreatePayload) => void;
+  /** `openingStream` = o que `/data/options` anunciou da abertura ao vivo (SPEC-423; ausente = off). */
+  onCreate: (payload: CreatePayload, openingStream?: string) => void;
   onContinue: () => void;
   onSimulate: () => void;
   onError: (msg: string, requestId?: string) => void;
@@ -152,7 +153,7 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
     if (wizard) {
       void requestPrologue();
     } else {
-      onCreate(payload());
+      onCreate(payload(), opts.opening_stream);
     }
   }
 
@@ -521,7 +522,7 @@ export function CreateScreen({ busy, continueData, onCreate, onContinue, onSimul
                     type="button"
                     className="btn btn--primary"
                     disabled={busy || !scenario || prologueBusy}
-                    onClick={() => scenario && onCreate({ ...payload(), scenario, scenario_token: scenarioToken })}
+                    onClick={() => scenario && onCreate({ ...payload(), scenario, scenario_token: scenarioToken }, opts.opening_stream)}
                   >
                     {busy ? "Forjando…" : "Começar a jornada"}
                   </button>

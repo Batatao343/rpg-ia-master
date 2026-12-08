@@ -1,0 +1,43 @@
+{
+  "base": "https://rpg-ia-master-staging.vercel.app",
+  "at": "2026-12-05T21:45:31.687049+00:00",
+  "rows": [
+    {
+      "viewport": "desktop_1440",
+      "samples": 138,
+      "first_text_ms": 6079,
+      "done_ms": 17737,
+      "growth_steps": 18,
+      "shrinks": 0,
+      "len_first": 118,
+      "len_final": 1265,
+      "unsaved_max": 0,
+      "msgs_final": 1,
+      "stream_posts": 1,
+      "new_posts": 0,
+      "ok": true,
+      "saves_after": 1,
+      "games_deleted": 1,
+      "user_delete_status": 200
+    },
+    {
+      "viewport": "mobile_390",
+      "samples": 122,
+      "first_text_ms": 6359,
+      "done_ms": 15749,
+      "growth_steps": 13,
+      "shrinks": 0,
+      "len_first": 57,
+      "len_final": 1347,
+      "unsaved_max": 0,
+      "msgs_final": 1,
+      "stream_posts": 1,
+      "new_posts": 0,
+      "ok": true,
+      "saves_after": 1,
+      "games_deleted": 1,
+      "user_delete_status": 200
+    }
+  ],
+  "ok": true
+}

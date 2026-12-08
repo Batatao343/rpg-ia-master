@@ -237,8 +237,6 @@ def _companion_labels(state: dict, comp: dict) -> dict[str, str]:
     """SPEC-300 R29: rótulos vagos do companheiro. NUNCA o número de aprovação nem os valores."""
     from services import companion_soul as cs
 
-    if cs.mode() != "on":
-        return {}
     soul = (state.get("companion_souls") or {}).get(cs.comp_id(comp)) or {}
     if not isinstance(soul, dict) or "approval" not in soul:
         return {}
@@ -251,10 +249,6 @@ def _companion_labels(state: dict, comp: dict) -> dict[str, str]:
 
 
 def _companion_feedback(state: dict) -> list[str]:
-    from services import companion_soul as cs
-
-    if cs.mode() != "on":
-        return []
     return [str(t) for t in (state.get("companion_feedback") or []) if isinstance(t, str)]
 
 

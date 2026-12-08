@@ -2673,7 +2673,7 @@ def _story_beat_and_npcs(t: _StoryTurn) -> None:
             pool_used_out=t._pool_used_new,
             player_inputs=_recent_player_inputs,
             state=t.state,
-            stub_only=latency_flags.two_phase_on(),
+            stub_only=True,
         )
     for gone_name in npcs_left_scene:
         key = next((k for k in t.new_npcs if k.lower() == str(gone_name).lower()), None)

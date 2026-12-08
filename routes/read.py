@@ -248,6 +248,7 @@ def new_combat_simulator(req: CombatSimulatorRequest):
 
 @router.get("/data/options")
 def get_creation_options():
+    from services.new_game_state import opening_stream_mode
     from services.prologue_stream import stream_mode
 
     origins = load_json_data("origins.json")
@@ -262,6 +263,9 @@ def get_creation_options():
     mode = stream_mode()
     if mode != "off":  # SPEC-423: aditivo; ausente = `off` (resposta identica a de antes da flag)
         options["prologue_stream"] = mode
+    opening = opening_stream_mode()
+    if opening != "off" and api_core._database_profile():  # a rota so existe no perfil com banco
+        options["opening_stream"] = opening
     return options
 
 

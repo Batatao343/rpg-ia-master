@@ -32,7 +32,6 @@ from agents.npc import npc_actor_node
 from agents.storyteller import storyteller_node
 from agents.turn_finalizer import turn_finalizer_node
 from observability.telemetry import with_node
-from services import latency_flags
 from services.turn_pipeline import dispatch_node, route_intent_node, turn_prepare_node
 from state import GameState
 
@@ -98,15 +97,11 @@ def build_game_graph():
         workflow.add_edge("turn_prepare", "dm_router")
         workflow.add_edge(["campaign_manager", "dm_router"], "dispatch")
     else:
-        # SPEC-318 R4: com `RPG_REPLAN_AFTER=on` so o 1o plano (sem plano nenhum) corre antes
-        # do router; os demais replans rodam no `enrich`, depois da entrega.
+        # SPEC-318 R4: so o 1o plano (sem plano nenhum) corre antes do router; os demais
+        # replans rodam no `enrich`, depois da entrega.
         workflow.add_conditional_edges(
             "turn_prepare",
-            lambda s: (
-                "campaign_manager"
-                if not latency_flags.replan_after_on() or needs_inline_plan(s)
-                else "dm_router"
-            ),
+            lambda s: "campaign_manager" if needs_inline_plan(s) else "dm_router",
             {"campaign_manager": "campaign_manager", "dm_router": "dm_router"},
         )
         workflow.add_edge("campaign_manager", "dm_router")

@@ -283,6 +283,7 @@ app.add_middleware(
         # > MAX_WEBHOOK_BYTES: o handler (stream cru) responde o proprio 413 antes do corte do middleware.
         "/payments/stripe/webhook": 256 * 1024 + 64 * 1024,
         "/game/new": 64 * 1024,
+        "/game/new/stream": 64 * 1024,
         "/game/prologue": 64 * 1024,
         "/game/prologue/stream": 64 * 1024,
         "/telemetry/client-error": 4 * 1024,  # SPEC-244 R3

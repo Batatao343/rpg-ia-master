@@ -14,9 +14,6 @@ routes/turn.py::_latency_log_fields::1
 routes/ops.py::_load_metrics_sql::1
 routes/turn.py::_log_turn_delivery::1
 routes/turn.py::_publish_timeline::1
-routes/turn.py::_run_turn_collected._timeline_progress::1
-routes/turn.py::_stream_turn_events._observe_delivery::1
-routes/turn.py::_stream_turn_events::1
 routes/auth.py::auth_config::1
 routes/ops.py::client_latency::1
 routes/read.py::game_history::1

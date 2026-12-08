@@ -486,7 +486,6 @@ def test_archivist_nao_confirma_retry_vazio_nem_apaga_erro_previo(monkeypatch):
 
 
 def test_archivist_retry_npc_falha_depois_confirma_e_limpa(monkeypatch):
-    monkeypatch.setenv("RPG_NPC_TWO_PHASE", "off")  # contrato legado da fila (sem `attempts`)
     succeeds = False
     attempts = []
 
@@ -529,7 +528,8 @@ def test_archivist_retry_npc_falha_depois_confirma_e_limpa(monkeypatch):
     }
 
     failed = archivist.archive_node(state)
-    assert failed["pending_npc_memory"] == state["pending_npc_memory"]
+    # SPEC-384: a falha da 1a tentativa marca `attempts` (fila de duas fases, sempre ligada)
+    assert failed["pending_npc_memory"] == [{**state["pending_npc_memory"][0], "attempts": 1}]
     assert failed["archive_due"] is True
     assert failed["rag_persistence_error"]
     assert failed["archivist_last_run"] == 9  # o resumo/turno NAO congelam

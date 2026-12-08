@@ -1,0 +1,107 @@
+{
+  "base": "https://rpg-ia-master-staging.vercel.app",
+  "mode": "disconnect",
+  "post_now": true,
+  "start": "2026-12-05T21:51:18.966039+00:00",
+  "rows": [
+    {
+      "i": 0,
+      "mode": "disconnect",
+      "login": 200,
+      "prologue_status": 200,
+      "prologue_ms": 7588,
+      "stream_status": 200,
+      "accepted_ms": 158,
+      "first_narrative_ms": 6006,
+      "live": true,
+      "disconnected_at_ms": 6006,
+      "chunks": 1,
+      "resets": 0,
+      "events": [
+        "accepted",
+        "phase",
+        "route",
+        "narrative"
+      ],
+      "game_id_before_state": false,
+      "post_statuses": [
+        409,
+        409,
+        409,
+        200
+      ],
+      "post_ms": 15842,
+      "post_simulated": false,
+      "saves_after": 1,
+      "saves_after_20s": 1,
+      "distinct_game_ids": 1,
+      "games_deleted": 1,
+      "user_delete_status": 200
+    },
+    {
+      "i": 1,
+      "mode": "disconnect",
+      "login": 200,
+      "prologue_status": 200,
+      "prologue_ms": 7404,
+      "stream_status": 200,
+      "accepted_ms": 156,
+      "first_narrative_ms": 6122,
+      "live": true,
+      "disconnected_at_ms": 6122,
+      "chunks": 1,
+      "resets": 0,
+      "events": [
+        "accepted",
+        "phase",
+        "route",
+        "narrative"
+      ],
+      "game_id_before_state": false,
+      "post_statuses": [
+        200
+      ],
+      "post_ms": 58674,
+      "post_simulated": false,
+      "saves_after": 1,
+      "saves_after_20s": 1,
+      "distinct_game_ids": 1,
+      "games_deleted": 1,
+      "user_delete_status": 200
+    },
+    {
+      "i": 2,
+      "mode": "disconnect",
+      "login": 200,
+      "prologue_status": 200,
+      "prologue_ms": 7891,
+      "stream_status": 200,
+      "accepted_ms": 166,
+      "first_narrative_ms": 5751,
+      "live": true,
+      "disconnected_at_ms": 5751,
+      "chunks": 1,
+      "resets": 0,
+      "events": [
+        "accepted",
+        "phase",
+        "route",
+        "narrative"
+      ],
+      "game_id_before_state": false,
+      "post_statuses": [
+        409,
+        409,
+        200
+      ],
+      "post_ms": 6500,
+      "post_simulated": false,
+      "saves_after": 1,
+      "saves_after_20s": 1,
+      "distinct_game_ids": 1,
+      "games_deleted": 1,
+      "user_delete_status": 200
+    }
+  ],
+  "end": "2026-12-05T21:55:09.184374+00:00"
+}

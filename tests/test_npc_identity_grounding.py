@@ -93,7 +93,6 @@ def test_npc_actor_resolve_id_sem_criar_segunda_chave(monkeypatch) -> None:
             memory_block="", lore_block="", world_state_block=""
         ),
     )
-    monkeypatch.setattr(npc, "add_npc_memory", lambda *_args, **_kwargs: True)
     state = {
         **_state(),
         "active_npc_name": "npc_skriit_mil_olhos",

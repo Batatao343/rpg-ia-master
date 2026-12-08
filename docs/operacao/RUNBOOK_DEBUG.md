@@ -164,7 +164,7 @@
 ## (k) Voz (STT), imagem ou embeddings falhando
 
 1. `--query provider.attempt` (falha em `warning`; sucesso em `debug`): `capability=stt|image|embedding`, `provider`,
-   `model`, `outcome` (`http_error|timeout|transport_error|invalid_response|refused|circuit_open|kill_switch`),
+   `model`, `outcome` (`http_error|timeout|transport_error|invalid_response|refused|circuit_open|kill_switch|unpriced`; `unpriced` = candidato sem entrada no card instalado, descartado antes do ticket, SPEC-433 R4),
    `http_status`, `latency_ms`, `attempt`, `fell_back`. Métricas `rpg_provider_attempts_total` e
    `rpg_provider_duration_seconds`.
 2. STT: `stt.circuit_opened` (3ª falha seguida abriu o circuito), `stt.switch_check_failed` (kill switch ilegível,

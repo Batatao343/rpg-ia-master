@@ -111,10 +111,7 @@ def test_every_route_fulfillable_and_profitable(route):
     valid = [p for p in periods if p is not None and p >= CFG["constants"]["DELIVERY_MIN_PERIODS"]]
     assert valid
     cost = route["qty"] * art["value_gold"] * min(m["price_mult"] for m in sellers)  # (c)
-    if route["id"] in LEGACY_IDS:
-        # R6: a rota atual de Vorr da prejuizo e nao pode mudar nesta spec; mantem o criterio antigo.
-        assert cost <= max(CFG["rewards"]["entregar_material"]), cost
-        return
+    # SPEC-404 F2 (06/12): as rotas antigas tambem fecham com lucro pela recompensa real.
     gold, _label = lq.reward_for("entregar_material", {"periods": min(valid)}, "npc")
     assert cost < gold, (cost, gold)
 

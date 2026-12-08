@@ -23,6 +23,31 @@ os.environ["RPG_WORLD_ENGINE"] = "on"
 os.environ.setdefault("RPG_FORCE_MOCK", "1")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+
+_CALENDAR_MODE = None  # `world_calendar.mode` original (segue o motor), guardado na 1a troca
+
+
+def _rumors_off(off: bool) -> None:
+    """SPEC-384: a flag dos rumores foi aposentada; a trajetoria "sem rumores" do S6 troca
+    `rumors.mode` por `off` e restaura o original ao fim."""
+    from services import rumors
+
+    if not hasattr(_rumors_off, "orig"):
+        _rumors_off.orig = rumors.mode  # type: ignore[attr-defined]
+    rumors.mode = (lambda: "off") if off else _rumors_off.orig  # type: ignore[attr-defined]
+
+
+def _set_calendar(value: str) -> None:
+    """SPEC-384: a flag do calendario foi aposentada (o calendario segue o motor); para comparar
+    `--calendar on|off` o simulador troca `world_calendar.mode` e `on` restaura o original."""
+    global _CALENDAR_MODE
+    from services import world_calendar as wcal
+
+    if _CALENDAR_MODE is None:
+        _CALENDAR_MODE = wcal.mode
+    wcal.mode = _CALENDAR_MODE if value == "on" else (lambda: value)  # type: ignore[assignment]
+
+
 EVAL_REGIONS = ("nova_arcadia", "brekmar", "pradaria_ruinas", "pantano_melancolia")
 
 
@@ -183,9 +208,9 @@ def evaluate_s303(seeds: int = 20, days: int = 120) -> dict:
     try:
         s2_extra = []
         for seed in range(1, seeds + 1):
-            os.environ["RPG_CALENDAR"] = "on"
+            _set_calendar("on")
             on = run_campaign(seed, days)
-            os.environ["RPG_CALENDAR"] = "off"
+            _set_calendar("off")
             off = run_campaign(seed, days)
             key = lambda c: (c["region_id"], c["kind"])  # noqa: E731
             base = {key(c) for c in off["crises"]}
@@ -196,7 +221,7 @@ def evaluate_s303(seeds: int = 20, days: int = 120) -> dict:
             ]
     finally:
         cfg["constants"]["surge_p"], cfg["causes"] = saved
-        os.environ["RPG_CALENDAR"] = "on"
+        _set_calendar("on")
     s3_ok, s3_days = True, []
     per_year: dict[tuple[str, str, int], int] = {}
     outcome: dict[str, dict[str, int]] = {}
@@ -299,14 +324,14 @@ def evaluate_s312(seeds: int = 60, days: int = 120) -> dict:
     """SPEC-312 S1-S6 (S7 informativo) para os dois perfis de heroi."""
     out: dict = {}
     base_bytes: dict[str, dict[int, int]] = {}
-    os.environ["RPG_RUMORS"] = (
-        "off"  # baseline POR PERFIL e POR SEED (mesma trajetoria sem rumores)
-    )
-    for name, route in PROFILES_S312.items():
-        base_bytes[name] = {
-            seed: run_s312(seed, days, route)["max_sim_bytes"] for seed in range(1, seeds + 1)
-        }
-    os.environ["RPG_RUMORS"] = "on"
+    _rumors_off(True)  # baseline POR PERFIL e POR SEED (mesma trajetoria sem rumores)
+    try:
+        for name, route in PROFILES_S312.items():
+            base_bytes[name] = {
+                seed: run_s312(seed, days, route)["max_sim_bytes"] for seed in range(1, seeds + 1)
+            }
+    finally:
+        _rumors_off(False)
     for name, route in PROFILES_S312.items():
         runs = [run_s312(seed, days, route) for seed in range(1, seeds + 1)]
         born = sum(r["born"] for r in runs)
@@ -353,7 +378,7 @@ if __name__ == "__main__":
         )
         raise SystemExit(0)
 
-    os.environ["RPG_CALENDAR"] = args.calendar
+    _set_calendar(args.calendar)
     result = evaluate(args.seeds, args.days)
     if args.s303:
         result = {"S1": result, **evaluate_s303(args.seeds, args.days)}

@@ -35,7 +35,7 @@ _DATA = Path(__file__).resolve().parent.parent / "data" / "world"
 
 
 def mode() -> str:
-    """`RPG_RUMORS_ADOPTED`; exige `RPG_RUMORS=on` e `RPG_RUMORS_PROPOSED=on` (senao `off`)."""
+    """`RPG_RUMORS_ADOPTED`; exige `rumors.mode()` `on` (motor `on`) e `RPG_RUMORS_PROPOSED=on` (senao `off`)."""
     m = env_choice("RPG_RUMORS_ADOPTED", MODES, DEFAULT_MODE)
     if m == "off":
         return "off"

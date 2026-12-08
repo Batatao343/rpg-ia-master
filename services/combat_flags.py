@@ -81,8 +81,6 @@ def is_resistance_entry(entry: object) -> bool:
 
 
 def abandon_mode() -> Mode:
-    """`chase_abandon` efetivo: sem a alma dos companheiros (`RPG_COMPANION_SOUL=off`) ninguém
-    consome o destino selado, então abandono/sacrificio ficam `off` (SPEC-325 B-P2-1)."""
-    from services import companion_soul
-
-    return "off" if companion_soul.mode() == "off" else mode("chase_abandon")
+    """`chase_abandon` efetivo. A alma dos companheiros e sempre `on` (SPEC-384), entao o
+    destino selado sempre e consumido e vale o modo da propria capacidade (SPEC-325 B-P2-1)."""
+    return mode("chase_abandon")

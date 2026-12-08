@@ -17,7 +17,6 @@ from tests.spec312_helpers import base_state, run_hook, walk
 @pytest.fixture(autouse=True)
 def _on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_RUMORS", "on")
     monkeypatch.setenv("RPG_NPC_KNOWLEDGE", "off")
 
 
@@ -197,23 +196,13 @@ def test_rumor_module_never_writes_event_log_projection_memory_quests():
     assert st == before and not res.events and not res.pressure_deltas and not res.state_patch
 
 
-def test_shadow_writes_nothing(monkeypatch):
-    monkeypatch.setenv("RPG_RUMORS", "shadow")
-    sim: dict = {}
-    for d in range(1, 40):
-        assert run_hook(sim, d).digest == []
-    assert not sim.get("rumors")  # nenhuma instancia, digest nem noticia
-    assert sim.get("rumor_seed_last_born")  # mas o cooldown e registrado (mesma taxa do `on`)
-
-
 def test_requires_world_engine_on(monkeypatch):
     monkeypatch.setenv("RPG_WORLD_ENGINE", "shadow")
     assert rumors.mode() == "off"
     sim: dict = {}
     assert run_hook(sim, 3).digest == [] and not sim
     monkeypatch.setenv("RPG_WORLD_ENGINE", "on")
-    monkeypatch.setenv("RPG_RUMORS", "off")
-    assert rumors.mode() == "off"
+    assert rumors.mode() == "on"
 
 
 def test_exhausted_region_gives_no_digest(monkeypatch):
