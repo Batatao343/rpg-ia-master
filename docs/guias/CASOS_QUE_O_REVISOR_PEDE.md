@@ -53,6 +53,7 @@ Regras:
 - Writer persistente novo: round-trip save/load e save antigo carregando (AGENTS.md § Operação)
 - Preço que muda no rate card: procurar também os custos **derivados** do card fixados em teste (soma de turno, custo de evento), não só o preço unitário e a data; recalcular cada um com o card novo (SPEC-431 P1-1, `tests/test_api_attempt_telemetry.py:121`)
 - Ramo de custo "inalterado" que passa a receber unidades novas (estimadas) de outro módulo: o teste de "comportamento atual" usa unidades acima do limiar em que a fórmula antiga muda de valor (ex.: piso `max(US$ 1, unidades × 100/M)` com > 10 mil tokens), senão passa vazio (SPEC-429 P1-1, `services/usage_metering.py:172`)
+- Regra de estado que muda de propósito (o oráculo em grade acha a linha, ex.: espólio com inimigo ainda ativo): `Grep` os testes antigos que montam a mesma situação (fixture com `ended: True` forçado e um inimigo vivo) e rode-os antes do hand-back; o teste antigo que fixava a regra velha só quebra na suíte completa (SPEC-438 P1-1, `tests/test_card_rewards.py:335`)
 
 ## llm-structured
 
