@@ -1,0 +1,106 @@
+# SPEC-437 — revisão sol (review)
+
+> **Veredito:** `CHANGES_REQUIRED`
+> **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082`
+
+## Escopo
+
+Branch `spec-437`, `main...8d85b082` (7 commits, 25 arquivos): `agents/npc.py`, `services/npc_speech.py`,
+`services/narration_unavailable.py`, `services/error_codes.py`, `routes/turn.py`, catálogo de erros (doc, JSON,
+`errorMessages.ts`), `web/src/hooks/useTurn.ts`, `ChatSurface.tsx`, `Banner.tsx`, `turnWait.ts`, e2e
+`turn-retry.spec.ts`, testes novos e os 5 antigos ajustados, `tests/size_budget.json`, `docs/spec437/smoke.md`.
+Fora: suíte completa, `api-fuzz` e Playwright (CI do PR, pelo coordenador); perfil DB (D-36).
+
+O lado servidor está correto: a falha do ator não grava nada por nenhum caminho (POST, SSE, erro depois da
+narração), a operação pode ser repetida com o mesmo `action_id`, a fala pura sai byte a byte como antes e a
+marcação conserva palavras. O bloqueio é um caso realista da marcação que reproduz o próprio sintoma do achado 6b.
+
+## Achados
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P1-1 | P1 | `services/npc_speech.py:21` (`_PREV_OPEN`), `:77` | Aspa ASCII logo depois de uma quebra **simples** de linha é classificada como fechamento (`\n` não está em `_PREV_OPEN`; parágrafo só separa em `\n\n`). Resultado, reproduzido: `'Ela fala.\n"Tu mandas em guarda?" ele pergunta.'` vira `'"Ela fala.\n""Tu mandas em guarda?" ele pergunta.'` e `'Irena ri.\n"Ouro." — ela diz.\nSilêncio.'` vira `'"Irena ri.\n""Ouro." — ...'`: aspa dobrada `""` (o sintoma do achado 6b) e narração marcada como fala. O mesmo texto vai para a memória do NPC (`speech` = markup sem `*`), violando o R12 ("não contém `""`"). Os testes de propriedade só afirmam conservação de palavras e idempotência, por isso o `hypothesis` não pegou. A spec §3.3 diz "depois de espaço"; quebra de linha é espaço em branco. | Incluir `\n` (ou usar `prev.isspace()`) na regra de abertura; conferido em processo que, com `_PREV_OPEN + "\n"`, os dois exemplos saem iguais à entrada e `'"Vem."\n"Agora."'` não muda. Teste: caso parametrizado com quebra simples antes de aspa e uma propriedade nova "markup não ganha `""` que a entrada não tinha" no mesmo alfabeto (que já tem `\n` e `"`). |
+| P2-1 | P2 | `web/src/hooks/useTurn.ts:298`, `:330-331`; `web/src/App.tsx:114-126` | Em `narration_unavailable` o texto volta ao campo, mas o pending local **não** é limpo: a caixa "Consultar / retomar ação pendente" + "Descartar" aparece junto com o texto restaurado. Se o jogador editar o texto e enviar, recebe "Resolva a ação pendente antes de enviar outra." (`useTurn.ts:215`); se clicar em "retomar" e depois apertar Enter no campo, manda a ação duas vezes. O servidor garante que nada foi gravado (legacy) ou que a operação está `failed` e reclamável (DB), então o pending não protege nada aqui. | No ramo `narration_unavailable` (`:298`), `clearOwnPending(); setPending(null);` antes do `throw`, deixando o campo como único caminho de repetição; e2e: depois do erro, `.pending-operation` ausente e editar+enviar funciona. Alternativa: não restaurar o campo e manter só o pending (escolha D3 seria revista). |
+| P3-1 | P3 | `tests/test_npc_actor_failure.py:167` | `assert '"..."' not in before[0]` olha o snapshot **anterior** à ação: vacuamente verdadeiro. A garantia real já vem de `_snapshot(...) == before`. | Remover, ou afirmar sobre o arquivo depois da ação. |
+| P3-2 | P3 | `tests/size_budget.json:20,86` | `--tighten` apertou `playtest/runner.py` (1908→1906) e `_offline_embeddings` (134→132), fora do escopo. Só encolhe; risco é conflito no rebase. | Nenhuma, ou devolver as duas linhas ao valor da `main` se conflitar no `wt.sh sync`. |
+| P3-3 | P3 | `docs/spec437/smoke.md:7-10` | Smoke em processo (`TestClient`), sem navegador nem o save da Ayla, e o passo 1 (provedor esgotado com chave real) rodou só pelo `POST`, não pelo stream. O stream está coberto offline (`test_npc_rotas_esgotadas_nao_gravam_turno[sse]`) e o R6 pelo e2e no CI. | Aceitável; se o coordenador repetir o smoke, rodar o passo 1 pelo `/game/action/stream`. |
+| P3-4 | P3 | evidência | No `red_green.sh`, 14 dos 15 testes ficam vermelhos na `main` por **import** (módulo novo), não pelo motivo declarado (save com `"..."`, `""Ouro`). O motivo é coerente com o código da `main` (`agents/npc.py` devolvia `AIMessage("...")`), mas o script não o prova. | Nenhuma; registrar. |
+
+### Desvios declarados pelo executor
+
+- **Regras extras da classificação (quebra de linha, ímpar de aspas, aspa depois de pontuação; reaplicar até
+  estabilizar; descartar fechamento solto):** aceitos. Sem a regra da pontuação o caso 11 perde a idempotência
+  (conferido: `"Fala um." "Fala dois."` reclassificado sem ela viraria pura com aspas simples). Efeito colateral
+  aceitável: fala com aspa colada a pontuação deixa de ganhar aspas externas. O descarte só remove aspas (I3 vale).
+  O defeito P1-1 é independente desses desvios.
+- **`NpcSpeech.quote` nas aspas da memória:** aceito; fala pura segue `respondeu "…"` byte a byte.
+- **`restoreInput` no estado de erro do turno:** aceito como mecanismo (não cria estado global; `mergeDraft` +
+  `includes` evita duplicar), com a ressalva do P2-1 sobre o pending.
+- **5 testes antigos com `pytest.raises(NarrationUnavailable)`:** nenhuma asserção perdida. Os 4 de prompt
+  (`spec310`, `spec311`, `spec314`, `spec350`) só capturam `spy.prompts`; o retorno do nó nunca era afirmado.
+  No `spec301`, a primeira metade (resposta válida não quebra) segue; a segunda travava o defeito.
+- **`size_budget.json` com `--tighten`:** aceito (P3-2).
+- **Smoke em processo:** aceito (P3-3).
+
+### Conferências pedidas
+
+- **Nada grava o `"..."` nem a ação:** `agents/npc.py:1546-1548` relança; o grafo não tem wrapper que engula
+  (`with_node` só abre escopo); `_commit_turn`, `_record_audit_trace` e a crônica só rodam no caminho feliz de
+  `_run_turn_collected` (`routes/turn.py:830-866`); o SSE passa pelo mesmo miolo e o `_start_worker` converte o
+  `HTTPException` (`routes/sse_core.py:202-213`). R7: testes do `_Presenter` (reset zera `narrative_shown`;
+  antecipada mantém).
+- **Reclamar de novo:** reproduzido no perfil legacy: falha pelo stream com `action_id` X e depois `POST` com o
+  mesmo X → 200 (teste descartável, não versionado). No DB, `turn_coordinator.fail` não mudou (SPEC-235 R1).
+- **Marcação não muda palavras e é idempotente:** testes da tabela + `hypothesis` 400×2 verdes. Ressalva P1-1.
+- **Fala pura byte a byte:** `test_render_fala_pura_igual_ao_formato_antigo` compara com a f-string antiga
+  (4 falas do mock + par externo × transição × `reveal_note`).
+- **CASOS (api, persistência, llm-structured):** status/código exatos afirmados (503 e 500); `npc.actor_failed`
+  sem campo novo (`test_log_event_registry` verde); exceção não vaza (`test_turno_falho_nao_vaza_texto_da_excecao`,
+  mensagem fixa `narration unavailable`); guard `isinstance` mantido (`agents/npc.py:1305`); sem writer novo;
+  `evals/` intocado; smoke com chave real feito.
+- **Qualidade:** funções novas ≤ 60 linhas; `dup_helpers` só acusa `quote` (método da dataclass × função de
+  `scripts/staging/incident_drill.py`, falso positivo).
+
+## Evidência verificada
+
+```text
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_error_envelope.py::test_sse_error_event_narration_unavailable | vermelho | verde | OK |
+| tests/test_npc_actor_failure.py::test_ator_levanta_narration_unavailable | vermelho (import) | verde | OK |
+| tests/test_npc_actor_failure.py::test_ator_nunca_devolve_reticencias | vermelho (import) | verde | OK |
+| tests/test_npc_actor_failure.py::test_ator_relanca_excecao_do_corpo | vermelho (import) | verde | OK |
+| tests/test_npc_actor_failure.py::test_narracao_antecipada_ja_emitida_marca_narrative_shown | vermelho (import) | verde | OK |
+| tests/test_npc_actor_failure.py::test_npc_rotas_esgotadas_nao_gravam_turno | vermelho (import) | verde | OK |
+| tests/test_npc_actor_failure.py::test_reset_depois_de_tokens_zera_narrative_shown | vermelho (import) | verde | OK |
+| tests/test_npc_actor_failure.py::test_turno_falho_nao_vaza_texto_da_excecao | vermelho (import) | verde | OK |
+| tests/test_npc_speech.py::test_classifica_e_marca_fala | vermelho (import) | verde | OK |
+| tests/test_npc_speech.py::test_fala_mista_irena_sem_aspa_dobrada | vermelho (import) | verde | OK |
+| tests/test_npc_speech.py::test_fala_mista_memoria_sem_marcacao_extra | vermelho (import) | verde | OK |
+| tests/test_npc_speech.py::test_marcacao_conserva_palavras | vermelho (import) | verde | OK |
+| tests/test_npc_speech.py::test_marcacao_idempotente | vermelho (import) | verde | OK |
+| tests/test_npc_speech.py::test_marcacao_nos_casos_da_tabela_conserva_e_e_idempotente | vermelho (import) | verde | OK |
+| tests/test_npc_speech.py::test_render_fala_pura_igual_ao_formato_antigo | vermelho (import) | verde | OK |
+red_green: 15/15 OK
+```
+
+## Correções aplicadas
+
+(nenhuma ainda)
+
+## Pendências
+
+- P1-1 e P2-1: executor, nesta spec, antes do pouso. Depois, nova rodada de revisão só do delta.
+- P3-1 a P3-4: opcionais.
+
+## Comandos rodados
+
+```text
+bash scripts/dev/red_green.sh 437 → red_green: 15/15 OK
+bash scripts/dev/pt.sh (10 arquivos do escopo: npc_speech, npc_actor_failure, error_envelope, spec301/310/311/314/350, size_budget, log_event_registry) → 144 passed
+bash scripts/dev/pt.sh (30 arquivos que chamam npc_actor_node) → 591 passed
+probe em processo (classify_npc_speech com quebra simples) → '"Ela fala.\n""Tu mandas…' (P1-1); com '\n' em _PREV_OPEN → texto igual à entrada
+teste descartável (falha SSE com action_id X, depois POST com X) → 1 passed (200), arquivo apagado
+bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → só `quote` (falso positivo)
+git diff main...HEAD --name-only | grep ^evals/ → vazio
+```
