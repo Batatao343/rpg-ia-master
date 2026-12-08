@@ -1,6 +1,6 @@
 # SPEC-437 — revisão sol (review)
 
-> **Veredito:** `APPROVED_WITH_FOLLOWUPS` (final, rodada 4; rodadas 1–3 foram `CHANGES_REQUIRED`, ver § Rodada 4 no fim)
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS` (final, rodada 4; as rodadas 1 a 3 pediram mudanças, ver § Rodada 4 no fim)
 > **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082` (rodada 1), `7a838afb` (rodada 2), `b5c5303b` (rodada 3), `c42390f4` (rodada 4)
 
 ## Escopo
