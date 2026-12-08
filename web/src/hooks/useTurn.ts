@@ -295,10 +295,7 @@ export function useTurn(core: AppCore, deps: {
           throw error;
         }
         // SPEC-437 R6: os provedores acabaram de esgotar; o fallback POST repetiria a rodada inteira.
-        if (error instanceof api.HttpError && error.code === "narration_unavailable") {
-          clearOwnPending(); setPending(null); // a ação volta ao campo; o pending guardado a duplicaria
-          throw error;
-        }
+        if (error instanceof api.HttpError && error.code === "narration_unavailable") throw error;
         if (error instanceof api.HttpError && error.status < 500) {
           // A definitive refusal can never be retried as-is: release the input (SPEC-235 R2).
           if (shouldClearPending(error.status, error.code)) {
@@ -328,6 +325,9 @@ export function useTurn(core: AppCore, deps: {
       const shown = error instanceof api.HttpError && error.narrativeShown;
       if (active() && echoId !== null && !shown && opId !== null && loadPending(user, gid)?.operation_id === opId) {
         const mine = echoId; setLog(prev => prev.filter(e => e.id !== mine));
+      }
+      if (active() && opId !== null && error instanceof api.HttpError && error.code === "narration_unavailable") {
+        clearPendingIfOwn(user, gid, opId); setPending(null); // a ação volta ao campo; o pending a duplicaria
       }
       if (active()) {
         const failure: BannerState = { msg: "Ação não confirmada: " + errMsg(error), kind: "error", requestId: errRequestId(error),

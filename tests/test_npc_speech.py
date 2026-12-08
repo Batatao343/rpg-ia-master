@@ -118,8 +118,8 @@ _ATOMS = st.sampled_from(
 
 
 _ATOMS_PROSA = st.sampled_from(
-    ["Ouro", "da", "cidade.", "sabes?", "—", '"', "\n", "\n\n", " ", " "]
-)  # sem aspas curvas nem parênteses
+    ["Ouro", "da", "cidade.", "sabes?", "—", ' "', '" ', '\n"', '"\n', "\n", "\n\n", " ", " "]
+)  # sem aspas curvas nem parênteses; aspa reta sempre com espaço/quebra de linha de um lado
 
 
 def test_aspa_depois_de_quebra_simples_abre_fala():

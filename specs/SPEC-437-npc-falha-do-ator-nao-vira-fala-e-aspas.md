@@ -343,6 +343,15 @@ nunca chave inválida (`llm_setup.py:39-40`). Formato do override: `_load_routes
   `test_spec350_npc_prompt` usavam um LLM espião que devolve `AIMessage`; o ator agora levanta
   `NarrationUnavailable` e eles esperam isso com `pytest.raises` (só capturam o prompt). `test_spec301_llm` idem.
 
+## Limites conhecidos (follow-ups)
+
+- Aspa reta colada a palavra dos dois lados, sem espaço (`Ouro"cidade."Ouro`), ainda pode sair com `""`; não apareceu em
+  nenhuma captura e corrigir a marcação quebra a idempotência (I4). A propriedade `test_saida_nao_ganha_aspa_dobrada`
+  só gera aspas com espaço ou quebra de linha de um lado.
+- O fechamento que a marcação insere é sempre aspa reta, mesmo quando a abertura da fala é curva (R2-P3-5).
+- `narration_unavailable` vindo do POST de fallback (stream caiu por outro motivo) também limpa a ação pendente,
+  no `catch` externo do `useTurn`; coberto por e2e.
+
 ## Não rodou e por quê
 
 - **Autoria (08/12):** nenhum teste rodou; a spec foi escrita só com leitura do source. As contagens da Etapa 0.2

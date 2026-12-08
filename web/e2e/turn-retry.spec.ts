@@ -197,6 +197,21 @@ test.describe("turno em voo: guarda de corrida e retry", () => {
     expect(intercepted).toBe(1);
   });
 
+  test("stream cai e o POST de fallback devolve narration_unavailable: limpa o pending e devolve a ação", async ({ page, backend }) => {
+    backend.allowFailure(/\/game\/action(?:\/stream)?$/);
+    backend.allowConsole(/.*/);
+    await openGame(page);
+    await page.route("**/game/action/stream", (route) => route.abort("failed"));
+    await page.route(/\/game\/action$/, (route) =>
+      route.fulfill({ status: 503, contentType: "application/json",
+        body: JSON.stringify({ detail: "A resposta do personagem não chegou: o serviço de IA falhou agora. Sua ação não foi registrada; tente de novo.", code: "narration_unavailable" }) }));
+    await send(page, "Brunna, você viu o barco?");
+    await expect(page.locator(".banner")).toContainText("Sua ação não foi registrada");
+    await expect(composer(page)).toHaveValue("Brunna, você viu o barco?");
+    expect(await hasPending(page)).toBe(false);
+    await expect(page.getByRole("button", { name: "Consultar / retomar ação pendente" })).toHaveCount(0);
+  });
+
   test("500 internal_turn_error continua caindo no fallback POST (comportamento de sempre)", async ({ page, backend }) => {
     backend.allowFailure(/\/game\/action(?:\/stream)?$/);
     backend.allowConsole(/.*/);
