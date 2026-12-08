@@ -241,6 +241,8 @@ job `infra-browser` 3 min 56 s (20:12:40 → 20:16:36 UTC), skips no JUnit do ar
 | Lote | Commit | Run | Passo do gate | Job | Testes (passed / failed / skipped / xfailed) |
 |---|---|---|---|---|---|
 | baseline | `183fba4f` | `48150977423` | 63 s | 3 min 56 s | 83 / 0 / 1 / 0 |
+| A | `3250297d` (antes do rebase `0c6a5214`) | `48153989035` | 60 s | 3 min 31 s | 118 / 0 / 1 / 0 |
+| B | (commit do lote B; run pendente) | | | | |
 
 Execução (executor, 08/12): Etapa 1 em `ee3fef97`; Lote A incluído no commit seguinte, run pendente
 (coordenador). Decisões: (1) o skip do baseline, `test_espolio_replay_with_same_action_id_pays_once`,
@@ -251,6 +253,9 @@ enquanto o lote não entra (a Etapa 1 manda os 40 para `EXCLUDED_TEST_FILES`, o 
 R5 proibiria; o R6 impede que sobre no `done`); (3) lote A: login contra a API do gate = 0 novos
 (total 3); env novo: `RPG_TEST_SUPABASE_URL/_PUBLISHABLE/_SERVICE` do `_supabase_status()` e
 `RPG_TEST_RUNTIME_DATABASE_URL`, com senha de teste dada ao `rpg_runtime` pelo gate.
+
+Lote A: 119 testes em 25 arquivos; 35 novos todos executados e sem skip (`test_rls_effective` 11, `test_spec297_shared_pool_local` 13, `test_runtime_role_local` 5, `test_session_hardening_local` 2, `test_owner_tables_inventory` 2, `test_account_auth_gotrue_local` 1, `test_hosted_supabase_local` 1); nenhuma falha a classificar.
+Lote B: arquivos mistos (`test_spec196_finops`, `test_spec197_daily_cap`, `test_spec195_followups`, `test_spec195_reconciliation`) entram inteiros (R13); logins novos na API do gate: 0 (total 3).
 
 | Arquivo | Teste | Classe (R9) | Evidência | Ação | Run |
 |---|---|---|---|---|---|

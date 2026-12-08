@@ -52,6 +52,22 @@ INFRA_TEST_FILES = (
     "tests/test_account_auth_gotrue_local.py",  # pede RPG_TEST_SUPABASE_* (`_stack_env`)
     "tests/test_hosted_supabase_local.py",
     "tests/test_owner_tables_inventory.py",
+    # SPEC-440 lote B (carteira, finops, cotas e cobrança), na ordem do lote; nenhum faz login na API do gate:
+    "tests/test_bug_finops_wallet_jobs_local.py",
+    "tests/test_spec194_196_postgres_local.py",
+    "tests/test_spec195_postgres_local.py",
+    "tests/test_spec195_followups.py",
+    "tests/test_spec195_reconciliation.py",
+    "tests/test_spec196_finops.py",
+    "tests/test_spec197_daily_cap.py",
+    "tests/test_daily_quota_postgres.py",
+    "tests/test_shard_pricing_local.py",
+    "tests/test_speech_finance_local.py",
+    "tests/test_image_quotes_local.py",
+    "tests/test_stripe_checkout_local.py",
+    "tests/test_stripe_checkout_concurrency_local.py",
+    "tests/test_spec235_reclaim_local.py",
+    "tests/test_spec236_races_local.py",
 )
 
 
@@ -79,26 +95,6 @@ EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
         _SINCE,
         "CSRF e cookies em memória; nenhum teste lê banco e todos passam na suíte default",
     ),
-    **{
-        f"tests/{name}.py": _pending("B")
-        for name in (
-            "test_bug_finops_wallet_jobs_local",
-            "test_spec194_196_postgres_local",
-            "test_spec195_postgres_local",
-            "test_spec195_followups",
-            "test_spec195_reconciliation",
-            "test_spec196_finops",
-            "test_spec197_daily_cap",
-            "test_daily_quota_postgres",
-            "test_shard_pricing_local",
-            "test_speech_finance_local",
-            "test_image_quotes_local",
-            "test_stripe_checkout_local",
-            "test_stripe_checkout_concurrency_local",
-            "test_spec235_reclaim_local",
-            "test_spec236_races_local",
-        )
-    },
     **{
         f"tests/{name}.py": _pending("C")
         for name in (
@@ -297,7 +293,7 @@ def main() -> int:
         # Hoje são 3 POST /auth/login (2 em test_http_idor_local, 1 em
         # test_mutation_api_local); o storage loga direto no GoTrue e não conta. SPEC-440
         # lote A soma 0: test_session_hardening_local usa TestClient em processo (outro IP,
-        # outras chaves), os demais não logam. Teto do R11: 15 por run. Arquivo
+        # outras chaves), os demais não logam; lote B soma 0 (TestClient em processo ou só SQL). Teto do R11: 15 por run. Arquivo
         # novo: login com escopo de módulo, nunca por teste. Nunca afrouxar o limiter de
         # produção para caber aqui.
         result_code = subprocess.run(
