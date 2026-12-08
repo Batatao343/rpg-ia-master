@@ -15,6 +15,7 @@ from infrastructure.stripe_payments import StripePayments
 from services.shard_pricing import INSTALLED_RATE_CARD_OBSERVED_AT, INSTALLED_RATE_CARD_SHA256
 from services.stripe_checkout import StripeError, StripeSettings
 from services.usage_metering import RATE_CARD_VERSION
+from tests.fakes.local_pricing import card_epoch
 
 
 class FakeStripe:
@@ -60,7 +61,8 @@ def payment_case():
                 def connection(self):
                     return nullcontext(db)
 
-            at = datetime(2026, 10, 13, 12, tzinfo=UTC)
+            # SPEC-440: relógio derivado do card instalado (o fixo de 13/10 ficava antes do card)
+            at = card_epoch()
             version, sku = "stripe-" + str(uuid4()), "stripe-" + str(uuid4())
             db.execute(
                 """insert into app.pricing_versions

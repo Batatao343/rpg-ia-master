@@ -21,7 +21,7 @@ from infrastructure.stripe_payments import StripePayments
 from services.shard_pricing import INSTALLED_RATE_CARD_OBSERVED_AT, INSTALLED_RATE_CARD_SHA256
 from services.stripe_checkout import StripeSettings
 from services.usage_metering import RATE_CARD_VERSION
-from tests.fakes.local_pricing import installed_card_max_age_seconds
+from tests.fakes.local_pricing import card_epoch, installed_card_max_age_seconds
 from tests.test_stripe_checkout_local import FakeStripe, checkout, deliver, event
 
 
@@ -67,7 +67,8 @@ def concurrent_payments():
                 sql = Path("supabase/migrations", filename).read_text(encoding="utf-8")
                 admin.execute(sql.replace("app.", schema + ".").replace("public.", schema + "."))
             db = Connection(admin)
-            at = datetime(2026, 10, 13, 12, tzinfo=UTC)
+            # SPEC-440: relógio derivado do card instalado (o fixo de 13/10 ficava antes do card)
+            at = card_epoch()
             version, sku = "race-v", "race-sku"
             db.execute(
                 """insert into app.pricing_versions
@@ -81,7 +82,7 @@ def concurrent_payments():
                     RATE_CARD_VERSION,
                     INSTALLED_RATE_CARD_SHA256,
                     INSTALLED_RATE_CARD_OBSERVED_AT,
-                    installed_card_max_age_seconds(),
+                    installed_card_max_age_seconds(at),
                     Jsonb({"web": {"percentage": "0.04", "fixed_brl": "0.20"}}),
                 ),
             )

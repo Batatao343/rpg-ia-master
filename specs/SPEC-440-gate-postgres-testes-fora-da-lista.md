@@ -242,7 +242,7 @@ job `infra-browser` 3 min 56 s (20:12:40 → 20:16:36 UTC), skips no JUnit do ar
 |---|---|---|---|---|---|
 | baseline | `183fba4f` | `48150977423` | 63 s | 3 min 56 s | 83 / 0 / 1 / 0 |
 | A | `3250297d` (antes do rebase `0c6a5214`) | `48153989035` | 60 s | 3 min 31 s | 118 / 0 / 1 / 0 |
-| B | (commit do lote B; run pendente) | | | | |
+| B | `ed4c1b99` | `48155111252` | 78 s | 3 min 45 s | 312 / 26 / 1 / 0 |
 
 Execução (executor, 08/12): Etapa 1 em `ee3fef97`; Lote A incluído no commit seguinte, run pendente
 (coordenador). Decisões: (1) o skip do baseline, `test_espolio_replay_with_same_action_id_pays_once`,
@@ -259,6 +259,7 @@ Lote B: arquivos mistos (`test_spec196_finops`, `test_spec197_daily_cap`, `test_
 
 | Arquivo | Teste | Classe (R9) | Evidência | Ação | Run |
 |---|---|---|---|---|---|
+| `test_stripe_checkout_local`, `test_stripe_checkout_concurrency_local` | 26 (23 + 3), todos na fixture | 1 teste podre (relógio fixo) | `PricingUnavailable: rate card ausente ou stale` em `shard_pricing.py:185`; a fixture fixava `at = datetime(2026, 10, 13, 12)` (`:63`/`:70`), anterior ao card instalado de 04/12 (`age < 0`) | `at = card_epoch()` (helper de `tests/fakes/local_pricing.py`, já coberto por `test_card_epoch_is_inside_every_installed_window`); concorrência passa a `installed_card_max_age_seconds(at)`; nenhuma asserção mudou | `48155111252` |
 
 ### 3.4 Arquivos
 
