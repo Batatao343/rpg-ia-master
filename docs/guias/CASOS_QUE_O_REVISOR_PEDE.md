@@ -22,6 +22,7 @@ Regras:
 - Envio automático do cliente (efeito React) contra envio manual no mesmo commit: o guarda `busy` do closure não basta; e2e com `MutationObserver` + `requestSubmit` no commit do `state` e trava síncrona (ref) no `handleAction` (SPEC-427 P1-1, `web/src/App.tsx:473`)
 - Chave de idempotência que o cliente guarda entre cliques (`action_id` reusado no mesmo corpo): amarrar ao dono e zerar em logout/expiração; reusada por outra conta, o servidor não acha recibo, o claim colide e vira 409 eterno (SPEC-423 B2-R2-P2-1, `web/src/hooks/useSaves.ts:58`)
 - Trava com liberação em vários ramos (retry `completed` × `unknown`): um teste por ramo com o fluxo antigo pendurado; fixture que responde `missing` só exercita um deles e a mutação do outro sobrevive (SPEC-427 R2-P1-1, `web/src/App.tsx:641`)
+- Limpeza de pending movida para o `catch` externo do turno: o ramo `narrativeShown` também relança para lá, e o "Tentar de novo" lê o pending; e2e do código novo **com** `narrative_shown: true` clicando no retry (SPEC-437 R3-P1-1, `web/src/hooks/useTurn.ts:329`)
 
 ## sql-rls
 

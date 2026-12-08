@@ -1,7 +1,7 @@
 # SPEC-437 — revisão sol (review)
 
-> **Veredito:** `CHANGES_REQUIRED` (rodada 1 e rodada 2; ver § Rodada 2 no fim)
-> **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082` (rodada 1), `7a838afb` (rodada 2)
+> **Veredito:** `CHANGES_REQUIRED` (rodadas 1, 2 e 3; ver § Rodada 3 no fim)
+> **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082` (rodada 1), `7a838afb` (rodada 2), `b5c5303b` (rodada 3)
 
 ## Escopo
 
@@ -185,3 +185,51 @@ devolvida ao lugar.
   vermelho) e "`uv run pytest` verde".
 - Depois da correção do teste, basta conferir a propriedade com as 3 sementes; não precisa de nova rodada de
   revisão de código.
+
+---
+
+## Rodada 3 (delta `5842088f..b5c5303b`)
+
+### 1. Propriedade `test_saida_nao_ganha_aspa_dobrada`: aceita
+
+- Com a pasta `.hypothesis` limpa a cada rodada e `--hypothesis-seed` 1, 2 e 3, `tests/test_npc_speech.py` passa
+  nas três (50 passed). Confirmado.
+- **Não ficou fraca.** O gerador ainda produz o átomo `'\n"'`, que é o caso que a propriedade existe para pegar.
+  Medição em memória com 20 buscas independentes de 400 exemplos (`database=None`): com o `_PREV_OPEN` antigo
+  (sem `\n`) ela falha em **19 de 20**; com o atual, em 0 de 20. Ela pega a regressão da rodada 1 e não
+  esbarra mais na classe degenerada.
+- "Limites conhecidos" na spec: as duas primeiras linhas batem com o julgamento da rodada 2. A terceira (POST de
+  fallback limpa a pendente) precisa da ressalva do R3-P1-1 abaixo.
+
+### 2. `useTurn.ts`: limpeza da pendente no `catch` externo
+
+O R6 direto e o caso do POST de fallback funcionam: o e2e `turn-retry.spec.ts` rodou local com 11 de 11
+verdes, incluindo os 2 casos de `narration_unavailable` e o "500 `internal_turn_error` continua no fallback
+POST". Nenhum outro **código** limpa a pendente, porque a condição é `error.code === "narration_unavailable"`.
+Mas a mudança pegou um caminho que a rodada 2 não pegava:
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| R3-P1-1 | P1 | `web/src/hooks/useTurn.ts:329-331` (e `:285-296`) | O `catch` externo recebe também o erro do ramo `narrativeShown` (`:295` relança). Com `narration_unavailable` **depois de a narração já ter aparecido**, a pendente agora é apagada. O "Tentar de novo" da linha de status (`retryTurnInner`, `:361-364`) começa com `loadPending(...)` e, sem pendente, **retorna sem fazer nada**. Isso quebra o R7 ("vale o fluxo 'não salvo' + 'Tentar de novo' de hoje, sem mudança"). O caso é real: `narrative_shown` com esse código é exatamente o que `test_narracao_antecipada_ja_emitida_marca_narrative_shown` prova que o servidor manda (narração antecipada já emitida e depois o ator falha). Reproduzido com um e2e descartável, removido depois: stream com narração + `error` `narrative_shown: true`, depois clique em "Tentar de novo". Com `commit_failed` saem 2 envios do stream; com `narration_unavailable` sai **1** (o retry não faz nada). Na rodada 2 a limpeza ficava no ramo interno, depois do ramo `narrativeShown`, e não tinha esse efeito. | Acrescentar `&& !shown` à condição da `:329` (`shown` já existe na `:325`). Pela mesma razão, `restoreInput` (`:331`) também deveria exigir `!shown`: com o retry valendo, devolver o texto ao campo convida a um segundo envio da mesma ação. E2E: o caso da sonda acima (`narration_unavailable` + `narrative_shown` → "Tentar de novo" reenvia o mesmo `action_id`, pendente mantida). |
+
+### Evidência verificada (rodada 3)
+
+```text
+pt.sh tests/test_npc_speech.py --hypothesis-seed=1|2|3 (.hypothesis limpa a cada rodada) → 50 passed (×3)
+sensibilidade do gerador novo (20×400, database=None): _PREV_OPEN antigo → 19/20 falham; atual → 0/20
+npx playwright test e2e/turn-retry.spec.ts --workers=1 → 11 passed
+e2e descartável (narração mostrada + error narrative_shown → "Tentar de novo"):
+  commit_failed → sse_reqs=2 (retry reenvia)
+  narration_unavailable → sse_reqs=1 (retry não faz nada)  ← R3-P1-1
+```
+
+O worktree ficou sem alteração: a sonda e2e e o `test-results/` foram apagados, e a pasta `.hypothesis` foi devolvida.
+
+### §5 depois da rodada 3
+
+- Pode marcar, além do que as rodadas 1 e 2 liberaram: "R1–R13 e I1–I5 verdes" no lado do servidor e da marcação
+  (a propriedade está verde e sensível).
+- Segue aberto: R6/R7 no cliente até o R3-P1-1 (uma condição, mais um e2e) e "`uv run pytest` verde" (CI).
+- A rodada 4 só precisa olhar o delta do `useTurn.ts` e o e2e novo.
+
+> **Veredito final (rodada 3):** `CHANGES_REQUIRED` — só o R3-P1-1 (`web/src/hooks/useTurn.ts:329`, `&& !shown`, mais um e2e); o resto da spec está aprovado.
