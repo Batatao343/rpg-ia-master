@@ -316,7 +316,7 @@ def test_public_pending_traz_texto_gerado_e_some_com_flag_off(monkeypatch, rewar
 
 
 # ------------------------------------------------------------------ nó de combate (integração)
-def _victory(monkeypatch, mode):
+def _victory(monkeypatch, mode, fled_other=True):
     from tests.test_combat_xp_outside_prose import _kill_state
 
     monkeypatch.setenv("RPG_CARD_REWARDS", mode)
@@ -329,6 +329,10 @@ def _victory(monkeypatch, mode):
     )
     state["player"].update({"class_name": "Sangromante", "level": 6, "known_cards": []})
     state["player"]["prepared_cards"] = []
+    if (
+        fled_other
+    ):  # SPEC-438: vitória real = o outro inimigo fugiu (senão é a linha V5, sem espólio)
+        state["enemies"][1].update({"fled": True, "status": "fugiu"})
     return cbt, state
 
 
@@ -344,6 +348,15 @@ def test_no_de_combate_off_identico_e_on_oferece(monkeypatch):
     for key in ("xp", "gold"):
         assert on["player"].get(key) == off["player"].get(key)
     assert on["next"] == off["next"] == "loot"
+
+
+def test_v5_inimigo_ativo_com_abate_nao_da_espolio_nem_loot(monkeypatch):
+    """SPEC-438 R4: 1 abate + outro inimigo ainda ativo (linha V5) = sem espólio, sem loot; XP do abate fica."""
+    cbt, state = _victory(monkeypatch, "on", fled_other=False)
+    out = cbt.combat_node(state)
+    assert "espolio_pendente" not in out["player"]
+    assert out["next"] is None
+    assert out["player"]["xp"] == 50
 
 
 # ------------------------------------------------------------------ harness: tamanho médio do baralho

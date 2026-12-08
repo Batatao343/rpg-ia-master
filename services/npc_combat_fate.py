@@ -118,3 +118,26 @@ def apply_enemy_fates(
             if key is not None and _spared(enemy) and npc_alive(out[key]):
                 out[key] = _reflect_survivor(out[key], enemy)
     return out, new_party
+
+
+def apply_fates_to_result(
+    result: dict,
+    state: dict,
+    enemies: list[dict],
+    newly_dead: list[dict],
+    *,
+    combat_over: bool,
+    turn: int,
+) -> None:
+    """Grava `npcs`/`party` no resultado do nó só quando o destino mudou alguma ficha."""
+    base = result.get("npcs", state.get("npcs") or {})
+    npcs, party = apply_enemy_fates(
+        base,
+        result.get("party", []),
+        enemies,
+        newly_dead=newly_dead,
+        combat_over=combat_over,
+        turn=turn,
+    )
+    if npcs != base:
+        result["npcs"], result["party"] = npcs, party

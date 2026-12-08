@@ -92,7 +92,32 @@ def test_evento_de_abate_e_aceito_pelo_event_processor(monkeypatch):
         for e in after.get("event_log") or []
         if e.get("type") == "npc_killed"
     ]
-    assert kinds and all(k[1] != "npc_mina_sete-taxas" for k in kinds)
+    assert kinds == [("npc_killed", "npc_mv_mina_sete_taxas")]
+
+
+def test_companheiro_e_aliado_de_cena_nao_entram_na_regra_do_poupado():
+    ally = {
+        "id": "npc_aliado",
+        "name": "Aliado",
+        "status": "ativo",
+        "in_scene": True,
+        "relationship": 9,
+    }
+    comp = {
+        "id": "npc_comp",
+        "name": "Comp",
+        "status": "ativo",
+        "in_scene": True,
+        "relationship": 8,
+    }
+    party = [{"name": "Comp", "active": True}]
+    npcs = {MINA: _mina(), "Aliado": ally, "Comp": comp}
+    out, party_out = fate.apply_enemy_fates(
+        npcs, party, [_enemy(fled=True, status="fugiu")], newly_dead=[], combat_over=True, turn=3
+    )
+    assert out["Aliado"] == ally and out["Comp"] == comp
+    assert party_out == party
+    assert out[MINA]["in_scene"] is False and out[MINA]["relationship"] <= 2
 
 
 def test_npc_so_de_runtime_morre_sem_evento():

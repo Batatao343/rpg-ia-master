@@ -45,7 +45,7 @@ from services import outcome_reason as _orr
 from services import scene_cards as _scene_cards
 from services.conflict_turn import _SUPPORT_EFFECTS, TurnDeclaration, TurnStep
 from services.context_builder import build_context_pack
-from services.npc_combat_fate import apply_enemy_fates, canonical_kill_id
+from services.npc_combat_fate import apply_fates_to_result, canonical_kill_id
 from services.npc_combat_fate import reflect_scene_allies as _reflect_scene_allies
 from services.prompt_guard import PLAYER_INPUT_RULE, guard_messages, wrap_player_input
 from state import GameState
@@ -2883,17 +2883,9 @@ def _combat_result_events(t: _CombatTurn) -> None:
 
     # ---- Eventos de mundo (kills canônicas + level up + morte do jogador) ----
     if not t.is_simulation:  # SPEC-438 R11/R13: destino do NPC inimigo na ficha
-        _base = t.result.get("npcs", t.state.get("npcs") or {})
-        _npcs, _party = apply_enemy_fates(
-            _base,
-            t.result.get("party", []),
-            t.enemies,
-            newly_dead=t.newly_dead,
-            combat_over=t.combat_over,
-            turn=t.turn,
+        apply_fates_to_result(
+            t.result, t.state, t.enemies, t.newly_dead, combat_over=t.combat_over, turn=t.turn
         )
-        if _npcs != _base:
-            t.result["npcs"], t.result["party"] = _npcs, _party
     engine_events = (
         []
         if t.is_simulation

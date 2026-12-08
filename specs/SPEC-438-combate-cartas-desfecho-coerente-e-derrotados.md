@@ -285,4 +285,7 @@ Aprovação por delegação (08/12): a recomendação do autor vale, salvo veto.
   (os testes antigos o importam). (4) Helper de teste `force_round_kills` em `tests/spec364_board_helpers.py`.
   (5) A fixture do e2e (`web/e2e/fixtures.ts`) fecha a ação `flee` como `combat_result.outcome = "fled"` (Etapa 0.3) e o
   `combat-outcome.spec.ts` passou a esperar "morreu". (6) O estado da ficha poupada usa `SPARED_RELATIONSHIP_CAP = 2` (D3).
-- **Orçamento:** `agents/combat.py` 3.944 -> 3.921 linhas (`size_budget.py --tighten`, que também apertou `playtest/runner.py` 1.908 -> 1.906).
+- **Orçamento:** `agents/combat.py` 3.944 -> 3.921 linhas (`size_budget.py --tighten`); depois da revisão, 3.921 -> 3.913 (bloco do destino do NPC extraído para `npc_combat_fate.apply_fates_to_result`).
+- **Rodada 2 (revisão Opus):** a fixture de `tests/test_card_rewards.py::_victory` virou vitória real (o outro inimigo fugiu) e ganhou o caso V5 sem espólio; o teste do evento afirma o id canônico; novo teste de que companheiro e aliado de cena ficam intactos.
+- **Consumidor novo do veredito (§7):** `services/companion_tags.py` (`poupou_inimigo` com `victory`) passa a ver `victory` também com herói caído.
+- **Follow-ups:** (a) o caminho de saída antecipada (`_combat_no_active_result`) não grava o motivo `hero_fell` nem o destino do NPC; (b) a prosa de `fled_fell` com LLM real não foi vista (só o lead determinístico, testado).
