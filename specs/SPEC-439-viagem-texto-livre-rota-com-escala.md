@@ -1,6 +1,6 @@
 # SPEC-439 — Viagem em texto livre: rota com escala em vez de recusa seca, e "pego a estrada" reconhecido
 
-> **Status:** `implemented` (08/12, executor; aguarda revisão `Sol`) · antes `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (08/12: revisão Opus `APPROVED_WITH_FOLLOWUPS` na rodada 3, `handoffs/SPEC-439-sol-review.md`; suíte completa, `api-fuzz`, tipos e Postgres verdes no CI do PR #89; smoke real em `docs/spec439/smoke.md`; seguimentos listados no handoff: nome próprio que é NPC ou ponto cardeal, "já está em <cidade>" e "rumo ao/à" no atalho do router) · antes `implemented` (08/12) · antes `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Origem:** `docs/descricao_projeto/achados-produto-2026-11.md` §4 (sessão de captura ep08, 12/11)
 > **Depende de:** nenhuma spec pendente. Contratos que esta spec preserva: SPEC-229 R1–R4 (parsers de intenção,
@@ -284,7 +284,8 @@ A suíte completa é do coordenador no pouso.
 - [x] Nenhum `with_structured_output` novo (o guard de FallbackLLM não se aplica).
 - [x] Saves antigos continuam carregando (nenhuma chave nova; I6).
 - [x] Smoke real da §6 registrado em `docs/spec439/smoke.md`.
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador).
+- [x] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador).
+      (08/12: rodou no CI do GitHub e não nesta máquina, por decisão do dono no dia: PR #89, cabeça `b1df1f13`, `validate` run `48150690501` com `test`, `api-fuzz` e `types` verdes; `audit-local` run `48150690578` e `eval-gates` run `48150690638` verdes. Uma rodada anterior do PR falhou só em `types` (`agents/router.py:484`, `WorldState` contra `dict`), corrigida no commit `94451c11`.)
 
 ## 6. Smoke test com LLM real
 
