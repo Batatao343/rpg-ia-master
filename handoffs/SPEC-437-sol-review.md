@@ -1,7 +1,7 @@
 # SPEC-437 — revisão sol (review)
 
-> **Veredito:** `CHANGES_REQUIRED` (rodadas 1, 2 e 3; ver § Rodada 3 no fim)
-> **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082` (rodada 1), `7a838afb` (rodada 2), `b5c5303b` (rodada 3)
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS` (final, rodada 4; rodadas 1–3 foram `CHANGES_REQUIRED`, ver § Rodada 4 no fim)
+> **Revisor:** Opus / Sol (spec-reviewer) · **Data:** 2026-12-08 · **Commit revisado:** `8d85b082` (rodada 1), `7a838afb` (rodada 2), `b5c5303b` (rodada 3), `c42390f4` (rodada 4)
 
 ## Escopo
 
@@ -233,3 +233,44 @@ O worktree ficou sem alteração: a sonda e2e e o `test-results/` foram apagados
 - A rodada 4 só precisa olhar o delta do `useTurn.ts` e o e2e novo.
 
 > **Veredito final (rodada 3):** `CHANGES_REQUIRED` — só o R3-P1-1 (`web/src/hooks/useTurn.ts:329`, `&& !shown`, mais um e2e); o resto da spec está aprovado.
+
+---
+
+## Rodada 4 (delta `58776bc3..c42390f4`)
+
+- **R3-P1-1: corrigido.** `web/src/hooks/useTurn.ts:329` agora exige `!shown` para limpar a ação pendente, e
+  `:334` exige `!shown` para devolver o texto ao campo. Com a narração já mostrada vale o R7 sem mudança
+  (pendente mantida, campo vazio, "Tentar de novo" reenvia o mesmo `action_id`). Sem a narração, o R6 direto e o
+  POST de fallback seguem limpando a pendente e devolvendo o texto. A condição continua presa a
+  `code === "narration_unavailable"`, então nenhum outro erro passa a limpar a pendente.
+- **E2E novo** (`web/e2e/turn-retry.spec.ts:216`): vermelho confirmado com o `useTurn.ts` de `b5c5303b`
+  (`hasPending` falha em `:229`: esperado `true`, recebido `false`) e verde na cabeça.
+- **Spec:** a terceira linha de "Limites conhecidos" ganhou a ressalva da narração já mostrada. Correto.
+- Nenhum achado novo.
+
+### Evidência verificada (rodada 4)
+
+```text
+npx playwright test e2e/turn-retry.spec.ts --workers=1 (cabeça c42390f4)                 → 12 passed
+mesmo e2e, -g "depois da narração", com web/src/hooks/useTurn.ts de b5c5303b (temporário) → 1 failed
+  turn-retry.spec.ts:229  expect(hasPending).toBe(true) → Received: false
+  (arquivo restaurado; cmp com a cabeça idêntico; test-results/ apagado)
+npx eslint src/hooks/useTurn.ts e2e/turn-retry.spec.ts → limpo
+npx tsc -p tsconfig.json --noEmit / -p tsconfig.e2e.json --noEmit → rc=0 / rc=0
+```
+
+Tabela `red_green` do servidor: a da rodada 1 (15/15 OK) segue válida; o servidor não mudou desde então, a não
+ser pela linha de `services/npc_speech.py:21` (rodada 2), cujo vermelho foi confirmado em memória.
+
+### Pendências (follow-ups aceitos, sem bloquear o pouso)
+
+- R2-P3-5: fechamento inserido sempre como aspa reta, mesmo com abertura curva (registrado em "Limites conhecidos").
+- Aspa reta colada a palavra dos dois lados pode sair com `""` (entrada degenerada; registrado em "Limites conhecidos").
+- P3-2: as linhas de `playtest/runner.py` no `size_budget.json` podem conflitar no rebase.
+
+### §5 depois da rodada 4
+
+Pode marcar tudo, menos "`uv run pytest` verde (suíte completa)", que depende do `validate` do PR #87 na cabeça
+`c42390f4`.
+
+> **Veredito final (rodada 4):** `APPROVED_WITH_FOLLOWUPS`
