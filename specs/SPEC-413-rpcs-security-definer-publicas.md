@@ -1,6 +1,6 @@
 # SPEC-413 — rpcs-security-definer-publicas
 
-> **Status:** `in-progress` (22/11: migração aplicada no staging, `to_regprocedure` nulo, `anon` 3× `404 PGRST202`, advisor sem o lint, pgTAP verde no `audit-local` do CI (run 45069467628); **faltam dois critérios sem como rodar nesta máquina**: as 3 RPCs com JWT de usuário (`smoke_ab.py` não loga com Turnstile real) e `rollback.sql` num Postgres local; evidência em `docs/spec413/README.md`) · antes (11/11: migração, rollback, pgTAP e consumidores na `main`; revisão Sol APPROVED_WITH_FOLLOWUPS em `handoffs/SPEC-413-sol-review.md`, P2-1 aplicado (smoke exige 404 `PGRST202`); SQL novo ainda NÃO executado em Postgres: falta aplicar no staging com as pré-checagens PC-1..PC-4 e registrar a evidência R6) · antes `in-review` (11/11: código e SQL entregues; aplicação no staging, advisor e smoke pendentes do coordenador) · antes `approved` (11/11: aprovada pelo coordenador por delegação do dono, "o resto é nois"; decisões do §8 = recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (08/12: os dois critérios que faltavam foram provados em 06/12, a sonda `docs/spec413/evidence/jwt_rpc_probe.py` com JWT de usuário no staging e o `rollback.sql` com pgTAP verde antes e vermelho depois no Postgres do `audit-local`; revisão Opus `APPROVED_WITH_FOLLOWUPS` na rodada 3; suíte completa no CI do PR #86. Seguimentos sem spec ainda: `smoke_ab.setup_users` usar `s192.Admin` (R2-P3-3) e a sonda gravar o JSON parcial quando `rpc_checks` falha (R3-P3-1)) · antes `in-progress` (22/11: migração aplicada no staging, `to_regprocedure` nulo, `anon` 3× `404 PGRST202`, advisor sem o lint, pgTAP verde no `audit-local` do CI (run 45069467628); **faltam dois critérios sem como rodar nesta máquina**: as 3 RPCs com JWT de usuário (`smoke_ab.py` não loga com Turnstile real) e `rollback.sql` num Postgres local; evidência em `docs/spec413/README.md`) · antes (11/11: migração, rollback, pgTAP e consumidores na `main`; revisão Sol APPROVED_WITH_FOLLOWUPS em `handoffs/SPEC-413-sol-review.md`, P2-1 aplicado (smoke exige 404 `PGRST202`); SQL novo ainda NÃO executado em Postgres: falta aplicar no staging com as pré-checagens PC-1..PC-4 e registrar a evidência R6) · antes `in-review` (11/11: código e SQL entregues; aplicação no staging, advisor e smoke pendentes do coordenador) · antes `approved` (11/11: aprovada pelo coordenador por delegação do dono, "o resto é nois"; decisões do §8 = recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-11-11 · **Atualizada:** 2026-11-11
 > **Depende de:** nenhuma (independente da SPEC-410; ordem de timestamps em §3)
 > **Desbloqueia:** nada
@@ -90,7 +90,11 @@ Aplicar no staging, rodar `smoke_ab.py` atualizado e `get_advisors` (R6). Revis�
       `check_wallet` no staging deixaria uma compra sintética imutável.)
 - [x] `get_advisors(security)` no staging sem `authenticated_security_definer_function_executable` (evidência em `docs/spec413/README.md`).
 - [x] `docs/spec413/rollback.sql` testado no local. (06/12, "local" = Postgres do `audit-local`: `tests/test_spec413_rollback_local.py` aplica o arquivo numa transação, confere as 3 funções, `EXECUTE` só para `authenticated`, `SECURITY DEFINER` e `search_path`, e desfaz; executado e verde no run `47677278780`.)
-- [ ] `uv run pytest` verde (suíte completa, 1× no pouso); revisão `spec-reviewer` APPROVED.
+- [x] `uv run pytest` verde (suíte completa, 1× no pouso); revisão `spec-reviewer` APPROVED.
+      (08/12: a suíte completa rodou no CI e não nesta máquina, que estava com a RAM livre no piso de 3 GB:
+      PR #86, run `48111598600`, jobs `test`, `api-fuzz` e `infra-browser` verdes sobre a `main` `1508cb1a`.
+      Os testes de Postgres rodaram no `audit-local`, run `47685251993`. Revisão Opus, rodada 3:
+      `APPROVED_WITH_FOLLOWUPS`, em `handoffs/SPEC-413-sol-review.md`.)
 
 ## 6. Smoke test com LLM real
 

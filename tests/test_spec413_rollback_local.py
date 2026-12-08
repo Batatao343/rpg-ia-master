@@ -51,7 +51,9 @@ def test_pgtap_file_has_the_three_checks():
 
 
 def test_rollback_sql_restores_the_three_rpcs_with_original_grants():
-    psycopg = pytest.importorskip("psycopg")
+    psycopg = pytest.importorskip(
+        "psycopg", reason="driver do Postgres (extra de infra); o teste roda no audit-local"
+    )
     dsn = os.getenv("RPG_TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("RPG_TEST_DATABASE_URL ausente")
