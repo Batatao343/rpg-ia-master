@@ -1,6 +1,6 @@
 # SPEC-438 — Combate de cartas: desfecho único e coerente, e o destino do NPC derrotado
 
-> **Status:** `in-progress` (08/12: implementada na branch `spec-438`, aguarda revisão independente e suíte completa no CI) · antes `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (08/12: revisão Opus `APPROVED_WITH_FOLLOWUPS` na rodada 2, `handoffs/SPEC-438-sol-review.md`; suíte completa, `api-fuzz`, navegador e Postgres verdes no CI do PR #88; smoke parcial em `docs/spec438/smoke.md`, cenários 2 e 3 ficam como seguimento) · antes `in-progress` (08/12) · antes `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Origem:** `docs/descricao_projeto/achados-produto-2026-11.md` §2 e §3 (sessões de captura de 11–12/11, save do Kael `42a87e4b-…`).
 > **Depende de:** SPEC-203 (desfecho do encontro), SPEC-226 (XP por abate), SPEC-230 (ciclo de vida do NPC), SPEC-325 (não-letal), SPEC-347 R19 (faixa da fuga), SPEC-363 R22 (veredito da fuga), SPEC-398 R3 (`outcome_reason`). Todas `done`.
@@ -218,9 +218,15 @@ Antes do primeiro teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`
 - [x] R16: `tests/test_size_budget.py` verde sem `--update`; `agents/combat.py` ≤ 3.944 linhas.
 - [x] Nenhum `with_structured_output` novo (a narração reaproveita `_narrate_outcome`).
 - [x] Saves antigos carregam (I4) e a ficha `morto` sobrevive ao round-trip.
-- [ ] `uv run pytest` verde (suíte completa offline, coordenador).
+- [x] `uv run pytest` verde (suíte completa offline, coordenador).
+      (08/12: rodou no CI do GitHub e não nesta máquina, por decisão do dono no dia: PR #88, cabeça `2b8cb40d`,
+      `validate` run `48141036326` com `test`, `api-fuzz` e `types` verdes; `infra-browser` e `audit-local` verdes
+      (runs `48141036012` e `48141025977`); `eval-gates` run `48141036049`: `frontend-selective` verde na 3ª tentativa. As duas primeiras falharam em `e2e/deck-combat-342.spec.ts:293` (corrida do próprio teste: o Escape aborta a prévia `/game/combat/preview` em voo e a fixture conta o aborto; o mesmo código web passou no run `48137077633`) e, na 1ª, também em `e2e/effects.spec.ts:569` (orçamento de frame sob carga). O conserto do teste fica na SPEC-443.
+      A primeira rodada do PR falhou em `tests/test_card_rewards.py` (fixture caía na linha V5 do veredito),
+      corrigida no commit `2b8cb40d`.)
 - [~] Smoke da §6 registrado em `docs/spec438/smoke.md` (cenários 1 e 4; 2 e 3 não rodaram, ver o arquivo).
-- [ ] `spec-reviewer` `APPROVED` (ou `APPROVED_WITH_FOLLOWUPS` com os follow-ups listados).
+- [x] `spec-reviewer` `APPROVED` (ou `APPROVED_WITH_FOLLOWUPS` com os follow-ups listados).
+      (08/12: revisão Opus `APPROVED_WITH_FOLLOWUPS` na rodada 2, `handoffs/SPEC-438-sol-review.md`.)
 
 ## 6. Smoke test com LLM real
 
