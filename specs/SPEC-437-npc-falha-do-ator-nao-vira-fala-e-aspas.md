@@ -1,6 +1,6 @@
 # SPEC-437 — Falha do ator de NPC não vira fala; aspas da fala normalizadas em Python
 
-> **Status:** `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (08/12: código e testes na branch `spec-437`, aguardando revisão independente e a suíte completa no CI; antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Origem:** `docs/descricao_projeto/achados-produto-2026-11.md` §1 e §6b (sessões de captura de 11–12/11)
 > **Depende de:** nenhuma spec pendente. Contratos que esta spec preserva: SPEC-202 R9 (speaker canônico),
@@ -296,15 +296,15 @@ já trata `HTTPException`; esta spec só muda o status e o código que chegam ne
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R13 com os testes nomeados verdes; I1–I5 verdes.
-- [ ] Os dois testes de evidência falharam antes da Etapa 2/3 (registrar a saída vermelha no hand-back).
-- [ ] `tests/test_size_budget.py` verde sem `--update` (§3.5).
-- [ ] `docs/operacao/CODIGOS_DE_ERRO.md` e `web/src/lib/errorCodes.json` regenerados; teste Node de catálogo verde.
-- [ ] Nenhum arquivo de `evals/` alterado.
-- [ ] `uv run pytest` verde (suíte completa offline, pelo coordenador no pouso).
-- [ ] Guard de FallbackLLM: o único `with_structured_output` tocado (o do ator) continua com `isinstance` antes de ler campo.
-- [ ] Saves antigos continuam carregando (nenhum campo de save novo; o par `"..."` antigo segue exibido como está).
-- [ ] Smoke da §6 registrado em `docs/spec437/smoke.md`.
+- [x] R1–R13 com os testes nomeados verdes; I1–I5 verdes.
+- [x] Os dois testes de evidência falharam antes da Etapa 2/3 (R3: `message: "..."` e `npc.actor_failed error=TypeError` no log; Irena: parágrafo com número ímpar de aspas).
+- [x] `tests/test_size_budget.py` verde sem `--update` (§3.5); só `--tighten` (npc.py 1548, `npc_actor_node` 725, turn.py 1379, `_run_turn_collected` 182).
+- [x] `docs/operacao/CODIGOS_DE_ERRO.md` e `web/src/lib/errorCodes.json` regenerados; teste Node de catálogo verde (356 testes).
+- [x] Nenhum arquivo de `evals/` alterado.
+- [ ] `uv run pytest` verde (suíte completa offline, pelo coordenador no pouso; não rodou no worktree por regra do brief).
+- [x] Guard de FallbackLLM: o único `with_structured_output` tocado (o do ator) continua com `isinstance` antes de ler campo.
+- [x] Saves antigos continuam carregando (nenhum campo de save novo; o par `"..."` antigo segue exibido como está).
+- [x] Smoke da §6 registrado em `docs/spec437/smoke.md`.
 
 ## 6. Smoke test com LLM real
 
@@ -325,6 +325,23 @@ nunca chave inválida (`llm_setup.py:39-40`). Formato do override: `_load_routes
    duplas, parêntese de cena dentro da fala aparece como `*( … )*`. Conferir por script sobre `GET /game/history`.
 4. **Medir, sem gate:** quantos dos 5 turnos tiveram `token_replace` no log `rpg.sse` (o `_stream_view` não muda;
    ver Fora de escopo). Registrar o número em `docs/spec437/smoke.md`.
+
+## Desvios do plano (execução, 08/12)
+
+- **Classificação (R8):** além das regras listadas, a fala é mista quando o `text` saneado tem quebra de linha
+  (mesmo que só dentro do par externo), quando o `core` tem número ímpar de aspas ASCII (ou `“`≠`”`) e quando uma
+  aspa vem logo depois de `. ! ? … , ; :`. Sem isso o caso 11 virava fala pura e a marcação não era idempotente (I4).
+  `classify_npc_speech` reaplica a marcação até estabilizar (no máximo 2 vezes) e, no balanceamento, descarta
+  fechamento solto sem palavra antes dele; o `hypothesis` (400 casos por propriedade) cobre I3 e I4.
+- **R12:** `NpcSpeech.quote()` decide as aspas do fato de memória (fala mista já traz as dela; fala pura segue
+  `respondeu "…"`, byte a byte igual).
+- **R6:** o texto volta ao campo por `restoreInput` no estado de erro do turno (`TurnWait.error`) e um `useEffect`
+  no `Composer` (`mergeDraft`, sem duplicar), porque `useTurn` não tem acesso ao `setInput`.
+- **§6 smoke:** em processo (`TestClient`) com jogo novo e NPCs injetados, não uvicorn + navegador nem cópia do save
+  da Ayla; ver `docs/spec437/smoke.md`.
+- **Testes de outras specs:** `test_spec310_npc_prompt`, `test_spec311_integration`, `test_spec314_no_leak` e
+  `test_spec350_npc_prompt` usavam um LLM espião que devolve `AIMessage`; o ator agora levanta
+  `NarrationUnavailable` e eles esperam isso com `pytest.raises` (só capturam o prompt). `test_spec301_llm` idem.
 
 ## Não rodou e por quê
 
