@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import heapq
 import re
+from collections.abc import Mapping
+from typing import Any
 
 import gamedata
 from services import text as _text
@@ -59,9 +61,9 @@ def _rests(text: str) -> list[tuple[int, str]]:
     return sorted(found)
 
 
-def is_travel_request(text: str, world: dict | None = None) -> bool:
+def is_travel_request(text: str, world: Mapping[str, Any] | None = None) -> bool:
     """`is_travel_intent` OU "pego/tomo a estrada (trilha, caminho, rota) para <lugar>"."""
-    if is_travel_intent(text, world):
+    if is_travel_intent(text, dict(world) if world is not None else None):
         return True
     orig, folded = _words(text)
     if not folded or _QUESTION_RE.match(folded):

@@ -196,6 +196,10 @@ def test_pego_a_estrada_brekmar_zhur(monkeypatch):
 def test_pego_a_estrada_vizinho_move(monkeypatch):
     st = _state(ACHADO, "nova_arcadia")
     assert find_travel_destination(st["world"], ACHADO)["id"] == "deserto_zhur"
+    import world_utils
+
+    # clima determinístico nas duas viagens (o atraso de clima ruim entra no relógio)
+    monkeypatch.setattr(world_utils, "advance_weather", lambda world, *a, **k: world)
     out = _run_node(monkeypatch, st, llm_ok=True)
     assert out["world"]["current_location_id"] == "deserto_zhur"
     ref = _run_node(monkeypatch, _state("Viajo para Deserto de Zhur", "nova_arcadia"), llm_ok=True)

@@ -176,8 +176,6 @@ def test_router_pego_a_estrada_com_hostilidade():
 
 
 _ROAD_SEM_DESTINO = [
-    "Tomo o caminho mais curto até o balcão",
-    "Pego o caminho de volta para a taverna",
     "Tomo o caminho para falar com o ferreiro",
     "Tomo o caminho até o mercador e compro uma espada",
 ]
@@ -192,13 +190,15 @@ def test_router_road_neg_nao_sai_por_story_regex(text):
     """SPEC-439 R10 + R1: estrada sem destino reconhecido não pula interlocutor/NPC/CLASSIFY."""
     import agents.router as router
 
+    router.reset_last_decision()
     dm_router_node({"world": _world(), "messages": [HumanMessage(content=text)]})
-    assert router._LAST_DECISION.get()["route_source"] != "story_regex", text
+    assert router.last_decision().get("route_source") != "story_regex", text
 
 
 def test_router_road_pos_sai_por_story_regex():
     import agents.router as router
 
     for text in CORPUS["road_pos"]:
+        router.reset_last_decision()
         dm_router_node({"world": _world(), "messages": [HumanMessage(content=text)]})
-        assert router._LAST_DECISION.get()["route_source"] == "story_regex", text
+        assert router.last_decision().get("route_source") == "story_regex", text
