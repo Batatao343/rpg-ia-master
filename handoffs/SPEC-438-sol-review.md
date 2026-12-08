@@ -102,4 +102,37 @@ dup_helpers --diff main...HEAD → _is_dead/decide/outcome_label homônimos priv
 size_budget.py → sem violação
 ```
 
-> **Veredito:** `CHANGES_REQUIRED`
+Veredito da rodada 1: CHANGES_REQUIRED.
+
+---
+
+## Rodada 2 (delta `2b8cb40d`)
+
+Revisado só o commit `2b8cb40d` (`fix(combat): align reward fixtures with verdict V5 and extract NPC fate wiring`), sobre a
+branch rebaseada.
+
+| ID | Estado | Conferência |
+|---|---|---|
+| P1-1 | resolvido | `tests/test_card_rewards.py::_victory` ganhou `fled_other=True`: o 2º inimigo foge, e a luta vira V7 (vitória real com abate). As asserções originais do teste ficaram intactas (`espolio_pendente` ausente em `off`, 3 ofertas com `origem == "vitoria"` em `on`, XP e ouro iguais, `next == "loot"`), então nada foi afrouxado. A fixture compartilhada `tests/test_combat_xp_outside_prose.py` não mudou e segue verde: a vitória é feita no próprio arquivo de teste, o que é o certo, porque a fixture compartilhada serve a outros testes de XP. Caso V5 novo, `test_v5_inimigo_ativo_com_abate_nao_da_espolio_nem_loot`: sem `espolio_pendente`, `next is None`, `xp == 50`. Ele é **vermelho comportamental na `main`** (não de import), o que prova R4 e R5 juntos. `_victory` só é usado nesse arquivo. |
+| P2-1 | resolvido | `kinds == [("npc_killed", "npc_mv_mina_sete_taxas")]` (igualdade exata). Novo `test_companheiro_e_aliado_de_cena_nao_entram_na_regra_do_poupado`: um aliado de cena e um companheiro (com a party) ficam idênticos, e só a Mina fugida sai de cena com relação ≤ 2. |
+| P2-2 | resolvido | `apply_fates_to_result` em `services/npc_combat_fate.py` é o bloco antigo, linha por linha (mesma base `result.get("npcs", state.npcs)`, mesma party `result.get("party", [])`, mesma condição `npcs != base`). `_combat_result_events` caiu para 83 linhas; `agents/combat.py` está com 3.913 linhas, e `size_budget.json` foi apertado de acordo. |
+| P3-1/2/3 | registrados | Registro da spec: a frase do `playtest/runner.py` foi corrigida; `companion_tags` entrou como consumidor novo; a saída antecipada e a prosa `fled_fell` com LLM real ficaram listadas como follow-ups. |
+
+### Evidência verificada (rodada 2)
+
+```text
+bash scripts/dev/red_green.sh 438 → red_green: 26/26 OK
+  | tests/test_card_rewards.py::test_v5_inimigo_ativo_com_abate_nao_da_espolio_nem_loot | vermelho | verde | OK |
+  | tests/test_npc_combat_fate.py::test_companheiro_e_aliado_de_cena_nao_entram_na_regra_do_poupado | vermelho (import) | verde | OK |
+  (as outras 24 linhas são as da rodada 1, todas OK)
+bash scripts/dev/pt.sh test_card_rewards test_combat_xp_outside_prose test_npc_combat_fate test_combat_verdict test_outcome_reason test_size_budget test_aliados_combate test_bug_combate_morte_aliados test_flee_alert_wiring → 110 passed
+ruff check (npc_combat_fate, combat.py, os dois testes) → All checks passed
+_combat_result_events → 83 linhas; agents/combat.py → 3913 linhas
+```
+
+### Pendências (follow-ups aceitos)
+
+- Saída antecipada (`_combat_no_active_result`, `agents/combat.py` ~`:2467`) sem `outcome_reason` e sem destino do NPC: spec de combate futura.
+- Smoke com LLM real da prosa `fled_fell` (cenário 3 da §6): coordenador, quando houver sessão de smoke.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
