@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from scripts import audit_local_gate as gate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +59,222 @@ def test_gate_script_imports_when_run_as_script(tmp_path):
         [sys.executable, "-I", "-c", code], cwd=tmp_path, capture_output=True, text=True
     )
     assert result.returncode == 0 and "ok" in result.stdout, result.stderr[-500:]
+
+
+# SPEC-440: inventário. Estes testes leem código-fonte (caso (c) de docs/guias/TESTES.md,
+# segurança/RLS e contrato de CI): provam que nenhum arquivo de teste que depende da stack fica
+# fora do `audit-local`. Os arquivos sintéticos são montados com strings concatenadas para este
+# arquivo não casar o próprio oráculo (R1).
+
+_MARK = "pytest.mark."
+_VAR_DB = "RPG_TEST_" + "DATABASE_URL"
+_GATED = {*gate.SECURITY_TEST_FILES, *gate.INFRA_TEST_FILES}
+
+
+def test_every_stack_test_file_is_gated_or_excluded():
+    """R2: vermelho antes da Etapa 1 com 40 caminhos; hoje cada um está numa lista ou exclusão."""
+    uncovered = sorted(set(gate.stack_test_files(ROOT)) - _GATED - set(gate.EXCLUDED_TEST_FILES))
+    assert not uncovered, f"{len(uncovered)} arquivo(s) de stack fora do gate: {uncovered}"
+
+
+def test_stack_inventory_reads_text_only(tmp_path):
+    """I3 + R1: só lê texto; `test_e.py` levantaria erro se fosse importado."""
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_a.py").write_text(f"pytestmark = {_MARK}infra_local\n", encoding="utf-8")
+    (tests / "test_b.py").write_text(
+        f"@{_MARK}security_local\ndef test_x():\n    pass\n", encoding="utf-8"
+    )
+    (tests / "test_c.py").write_text(f"import os\nos.getenv('{_VAR_DB}')\n", encoding="utf-8")
+    (tests / "test_d.py").write_text('"""rode com `-m infra_local`."""\n', encoding="utf-8")
+    (tests / "test_e.py").write_text(
+        f"raise SystemExit('importado')\n{_MARK}chaos_local\n", encoding="utf-8"
+    )
+    found = gate.stack_test_files(tmp_path)
+    assert found == {
+        "tests/test_a.py": frozenset({"infra_local"}),
+        "tests/test_b.py": frozenset({"security_local"}),
+        "tests/test_c.py": frozenset({_VAR_DB}),
+        "tests/test_e.py": frozenset({"chaos_local"}),
+    }
+
+
+def _exclusion_problems(excluded, gated, root=ROOT) -> list[str]:
+    import re
+
+    problems = []
+    for path, exc in excluded.items():
+        if not (root / path).exists():
+            problems.append(f"{path}: arquivo inexistente")
+        if path in gated:
+            problems.append(f"{path}: também está numa das tuplas")
+        if exc.kind not in gate.EXCLUSION_KINDS:
+            problems.append(f"{path}: kind inválido {exc.kind!r}")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", exc.since):
+            problems.append(f"{path}: data inválida {exc.since!r}")
+        else:
+            import datetime
+
+            try:
+                datetime.date.fromisoformat(exc.since)
+            except ValueError:
+                problems.append(f"{path}: data inválida {exc.since!r}")
+        if len(exc.reason) < 20:
+            problems.append(f"{path}: motivo curto")
+    return problems
+
+
+def test_exclusions_are_well_formed():
+    assert _exclusion_problems(gate.EXCLUDED_TEST_FILES, _GATED) == []
+
+
+def test_exclusion_checker_rejects_bad_entries():
+    good = gate.Exclusion("ambiente", "2026-12-08", "falta o serviço X no job do gate")
+    ok = "tests/test_audit_local_gate_contract.py"
+    gated = {"tests/test_rls_local.py"}
+    assert _exclusion_problems({ok: good}, gated) == []
+    cases = {
+        "tests/test_nao_existe_local.py": good,
+        "tests/test_rls_local.py": good,
+        ok: good._replace(kind="bug-real"),
+    }
+    assert len(_exclusion_problems(cases, gated)) == 3
+    assert _exclusion_problems({ok: good._replace(since="08/12/2026")}, gated)
+    assert _exclusion_problems({ok: good._replace(since="2026-13-45")}, gated)
+    assert _exclusion_problems({ok: good._replace(reason="curto")}, gated)
+
+
+def test_gate_lists_point_to_existing_stack_files():
+    """R4: caminho das tuplas existe e é "de stack" pelo R1."""
+    stack = gate.stack_test_files(ROOT)
+    bad = [p for p in sorted(_GATED) if p not in stack]
+    assert not bad, f"fora do oráculo ou inexistentes: {bad}"
+
+
+def test_security_marked_files_are_security_gated():
+    """R5: `security_local` só em SECURITY_TEST_FILES ou exclusão `sem-stack`.
+
+    `pendente-lote` é aceito só enquanto o lote não entra; o R6 (`test_no_pending_batch_exclusions`)
+    impede que sobre no `done`."""
+    for path, reasons in gate.stack_test_files(ROOT).items():
+        if "security_local" not in reasons:
+            continue
+        exc = gate.EXCLUDED_TEST_FILES.get(path)
+        ok_kinds = {"sem-stack", "pendente-lote"}
+        assert path in gate.SECURITY_TEST_FILES or (exc and exc.kind in ok_kinds), path
+
+
+@pytest.mark.xfail(strict=True, reason="SPEC-440: some quando o último lote entrar")
+def test_no_pending_batch_exclusions():
+    """R6: nada `pendente-lote` no `done`."""
+    pending = [p for p, e in gate.EXCLUDED_TEST_FILES.items() if e.kind == "pendente-lote"]
+    assert not pending, pending
+
+
+def _junit_file(tmp_path, cases: dict[str, str]) -> Path:
+    """`cases`: `classname::name` -> `""` (passou) ou o XML interno (`<skipped .../>`)."""
+    body = ""
+    for case_id, inner in cases.items():
+        classname, name = case_id.split("::")
+        body += f'<testcase classname="{classname}" name="{name}">{inner}</testcase>'
+    path = tmp_path / "results.xml"
+    path.write_text(f"<testsuites><testsuite>{body}</testsuite></testsuites>", encoding="utf-8")
+    return path
+
+
+_FILES = ("tests/test_wallet_local.py",)
+_WALLET = "tests.test_wallet_local::test_a"
+
+
+def test_unexpected_skips_allowed_skip_is_clean(tmp_path):
+    junit = _junit_file(tmp_path, {_WALLET: "<skipped/>"})
+    assert gate.unexpected_skips(junit, _FILES, {_WALLET: "motivo"}) == ([], [])
+
+
+def test_unexpected_skips_reports_skip_without_permission(tmp_path):
+    junit = _junit_file(tmp_path, {_WALLET: "<skipped/>"})
+    assert gate.unexpected_skips(junit, _FILES, {}) == ([_WALLET], [])
+
+
+def test_unexpected_skips_reports_allowed_that_ran_or_vanished(tmp_path):
+    ran = _junit_file(tmp_path, {_WALLET: ""})
+    assert gate.unexpected_skips(ran, _FILES, {_WALLET: "motivo"}) == ([], [_WALLET])
+    gone = _junit_file(tmp_path, {"tests.test_wallet_local::test_b": ""})
+    assert gate.unexpected_skips(gone, _FILES, {_WALLET: "motivo"}) == ([], [_WALLET])
+
+
+def test_unexpected_skips_counts_xfail(tmp_path):
+    junit = _junit_file(tmp_path, {_WALLET: '<skipped type="pytest.xfail" message="x"/>'})
+    assert gate.unexpected_skips(junit, _FILES, {}) == ([_WALLET], [])
+    assert gate.unexpected_skips(junit, _FILES, {_WALLET: "SPEC-999"}) == ([], [])
+
+
+def test_unexpected_skips_ignores_files_outside_the_gate(tmp_path):
+    other = "tests.test_other_local::test_x"
+    junit = _junit_file(tmp_path, {other: "<skipped/>", _WALLET: ""})
+    assert gate.unexpected_skips(junit, _FILES, {}) == ([], [])
+    assert gate.unexpected_skips(tmp_path / "missing.xml", _FILES, {_WALLET: "m"}) == ([], [])
+
+
+def test_allowed_skips_never_cover_security_files():
+    """I2: a lista permitida não cobre nenhum arquivo de segurança."""
+    stems = {Path(name).stem for name in gate.SECURITY_TEST_FILES}
+    for case_id, reason in gate.ALLOWED_SKIPS.items():
+        classname = case_id.split("::", 1)[0]
+        assert classname.rsplit(".", 1)[-1] not in stems, case_id
+        assert reason.strip()
+
+
+def test_allowed_skips_point_to_gated_files():
+    gated_stems = {Path(name).stem for name in _GATED}
+    for case_id in gate.ALLOWED_SKIPS:
+        assert case_id.split("::", 1)[0].rsplit(".", 1)[-1] in gated_stems, case_id
+
+
+def _xfail_violations(source: str) -> list[int]:
+    """Linhas de `xfail` sem `strict=True` ou sem `SPEC-NNN` no `reason` (I5)."""
+    import ast
+    import re
+
+    tree = ast.parse(source)
+    calls = {id(n.func): n for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    bad = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Attribute) and node.attr == "xfail"):
+            continue
+        parent_call = calls.get(id(node))
+        if parent_call is None:
+            bad.append(node.lineno)
+            continue
+        kw = {k.arg: k.value for k in parent_call.keywords}
+        strict = isinstance(kw.get("strict"), ast.Constant) and kw["strict"].value is True
+        reason = kw.get("reason")
+        cites = (
+            isinstance(reason, ast.Constant)
+            and isinstance(reason.value, str)
+            and re.search(r"SPEC-\d+", reason.value)
+        )
+        if not (strict and cites):
+            bad.append(node.lineno)
+    return bad
+
+
+def test_xfail_checker_flags_loose_xfails():
+    good = "@pytest.mark.xfail(strict=True, reason='SPEC-999: defeito')\ndef test_x(): ...\n"
+    assert _xfail_violations(good) == []
+    for loose in (
+        "@pytest.mark.xfail\ndef test_x(): ...\n",
+        "@pytest.mark.xfail(reason='SPEC-999: d')\ndef test_x(): ...\n",
+        "@pytest.mark.xfail(strict=True, reason='sem id')\ndef test_x(): ...\n",
+    ):
+        assert _xfail_violations(loose) == [1]
+
+
+def test_gate_xfails_are_strict_and_cite_a_spec():
+    """I5: bug real não some; todo xfail de arquivo do gate é strict e cita a spec de follow-up."""
+    for name in sorted(_GATED):
+        source = (ROOT / name).read_text(encoding="utf-8")
+        assert _xfail_violations(source) == [], name
 
 
 def test_gate_runs_spec413_proofs():

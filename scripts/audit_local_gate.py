@@ -8,7 +8,9 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import NamedTuple
 from uuid import uuid4
 
 import httpx
@@ -43,6 +45,165 @@ INFRA_TEST_FILES = (
     "tests/test_process_crash_local.py",
     "tests/test_mutation_api_local.py",
 )
+
+
+class Exclusion(NamedTuple):
+    """SPEC-440 R3: arquivo de stack fora do gate, com tipo, data e motivo."""
+
+    kind: str  # "sem-stack" | "ambiente" | "pendente-lote"
+    since: str  # AAAA-MM-DD
+    reason: str  # >= 20 caracteres
+
+
+EXCLUSION_KINDS = frozenset({"sem-stack", "ambiente", "pendente-lote"})
+_SINCE = "2026-12-08"
+
+
+def _pending(batch: str) -> Exclusion:
+    return Exclusion("pendente-lote", _SINCE, f"SPEC-440 lote {batch}: ainda não incluído")
+
+
+# SPEC-440: todo arquivo de stack (ver `stack_test_files`) está numa das tuplas acima ou aqui.
+# Bug real nunca vira exclusão (R9.2): vira `xfail(strict=True)` + `ALLOWED_SKIPS`.
+EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
+    "tests/test_auth_sessions.py": Exclusion(
+        "sem-stack",
+        _SINCE,
+        "CSRF e cookies em memória; nenhum teste lê banco e todos passam na suíte default",
+    ),
+    **{
+        f"tests/{name}.py": _pending("A")
+        for name in (
+            "test_rls_effective",
+            "test_spec297_shared_pool_local",
+            "test_session_hardening_local",
+            "test_runtime_role_local",
+            "test_account_auth_gotrue_local",
+            "test_hosted_supabase_local",
+            "test_owner_tables_inventory",
+        )
+    },
+    **{
+        f"tests/{name}.py": _pending("B")
+        for name in (
+            "test_bug_finops_wallet_jobs_local",
+            "test_spec194_196_postgres_local",
+            "test_spec195_postgres_local",
+            "test_spec195_followups",
+            "test_spec195_reconciliation",
+            "test_spec196_finops",
+            "test_spec197_daily_cap",
+            "test_daily_quota_postgres",
+            "test_shard_pricing_local",
+            "test_speech_finance_local",
+            "test_image_quotes_local",
+            "test_stripe_checkout_local",
+            "test_stripe_checkout_concurrency_local",
+            "test_spec235_reclaim_local",
+            "test_spec236_races_local",
+        )
+    },
+    **{
+        f"tests/{name}.py": _pending("C")
+        for name in (
+            "test_account_read_model_local",
+            "test_audit_export_local",
+            "test_game_delete_purges_blobs",
+            "test_game_transfer_local",
+            "test_operation_recovery_local",
+            "test_pgvector_memory_local",
+            "test_postgres_migration_local",
+            "test_projection_db_local",
+            "test_spec222_privacy_local",
+            "test_spec222_retention_local",
+            "test_spec234_pgvector_profile_local",
+            "test_spec279_usage_retention_local",
+            "test_spec280_orphan_games_local",
+            "test_spec352_creature_portraits_db",
+        )
+    },
+    **{
+        f"tests/{name}.py": _pending("D")
+        for name in ("test_multiworker_local", "test_chaos_local", "test_browser_local")
+    },
+}
+
+# SPEC-440 R7/R8: skip ou xfail em arquivo do gate só passa se o id (`classname::name`) está aqui,
+# com motivo e data. Arquivo de SECURITY_TEST_FILES nunca entra (I2). Entrada que não pulou é erro.
+ALLOWED_SKIPS: dict[str, str] = {
+    "tests.test_mutation_api_local::test_espolio_replay_with_same_action_id_pays_once": (
+        "2026-12-08: campanha local sem espólio pendente / flag RPG_CARD_REWARDS desligada "
+        "(baseline run 48150977423); o teste se auto-pula por pré-condição de dados"
+    ),
+}
+
+# SPEC-440 R1: o que faz um arquivo de teste depender da stack local (lido como texto, sem import).
+STACK_MARKERS = ("infra_local", "security_local", "browser_local", "chaos_local")
+STACK_ENV_VARS = (
+    "RPG_TEST_DATABASE_URL",
+    "RPG_TEST_RUNTIME_DATABASE_URL",
+    "RPG_TEST_SUPABASE_URL",
+    "RPG_BROWSER_BASE_URL",
+    "RPG_AUDIT_BROWSER_URL",
+)
+
+
+def stack_test_files(root: Path) -> dict[str, frozenset[str]]:
+    """Caminho relativo -> motivos (marcas `pytest.mark.X` e variáveis da stack achadas no texto)."""
+    found: dict[str, frozenset[str]] = {}
+    for path in sorted((root / "tests").rglob("test_*.py")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        reasons = {m for m in STACK_MARKERS if f"pytest.mark.{m}" in text}
+        reasons |= {v for v in STACK_ENV_VARS if v in text}
+        if reasons:
+            found[path.relative_to(root).as_posix()] = frozenset(reasons)
+    return found
+
+
+def _case_in_files(classname: str, stems: set[str]) -> bool:
+    return any(classname.endswith(f".{stem}") or classname == stem for stem in stems)
+
+
+def unexpected_skips(
+    junit_path: Path, files: Iterable[str], allowed: Mapping[str, str]
+) -> tuple[list[str], list[str]]:
+    """`(pulados sem permissão, permitidos que não pularam)` nos arquivos dados (R7/R8).
+
+    `xfail` aparece como `<skipped type="pytest.xfail">` e entra na mesma conta.
+    """
+    if not junit_path.exists():
+        return [], []
+    stems = {Path(name).stem for name in files}
+    skipped: set[str] = set()
+    seen: set[str] = set()
+    for case in ET.parse(junit_path).getroot().iter("testcase"):
+        classname = case.get("classname", "")
+        if not _case_in_files(classname, stems):
+            continue
+        case_id = f"{classname}::{case.get('name')}"
+        seen.add(case_id)
+        if case.find("skipped") is not None:
+            skipped.add(case_id)
+    forbidden = sorted(skipped - set(allowed))
+    stale = sorted(
+        case_id
+        for case_id in allowed
+        if _case_in_files(case_id.split("::", 1)[0], stems) and case_id not in skipped
+    )
+    return forbidden, stale
+
+
+def _check_skips(junit_path: Path) -> int:
+    forbidden, stale = unexpected_skips(
+        junit_path, (*SECURITY_TEST_FILES, *INFRA_TEST_FILES), ALLOWED_SKIPS
+    )
+    if forbidden:
+        print(f"audit gate: testes pulados sem permissão (proibido): {forbidden}", file=sys.stderr)
+    if stale:
+        print(
+            f"audit gate: ALLOWED_SKIPS que não pulou (remova a entrada): {stale}", file=sys.stderr
+        )
+    return 1 if forbidden or stale else 0
 
 
 def _skipped_security_tests(junit_path: Path) -> list[str]:
@@ -123,11 +284,7 @@ def main() -> int:
             env=env,
             check=False,
         ).returncode
-        skipped = _skipped_security_tests(artifacts / "results.xml")
-        if skipped:
-            print(f"audit gate: testes de segurança pulados (proibido): {skipped}", file=sys.stderr)
-            result_code = result_code or 1
-        return result_code
+        return result_code or _check_skips(artifacts / "results.xml")
     finally:
         # Only the child created above, never another developer's server.
         server.terminate()

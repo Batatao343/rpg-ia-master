@@ -33,7 +33,10 @@ Regras: executor **não** roda a camada 2; comando > 2 min vai para background c
 - Teste que grava em diretório fixo precisa de `tmp_path`/monkeypatch (o
   `conftest.py` já isola saves, memória, cache de runtime e `saves_playtest/`).
 - Markers `infra_local`/`security_local`/`browser_local`/`chaos_local` pulam sem a
-  stack local; com stack, rode-os **sem** `-n` (compartilham Postgres/porta).
+  stack local; com stack, rode-os **sem** `-n` (compartilham Postgres/porta). Arquivo novo que
+  dependa da stack (marca ou variável `RPG_TEST_*`/`RPG_AUDIT_BROWSER_URL`) entra em
+  `INFRA_TEST_FILES`/`SECURITY_TEST_FILES` ou em `EXCLUDED_TEST_FILES` (com motivo) em
+  `scripts/audit_local_gate.py`; o gate de inventário (`test_every_stack_test_file_is_gated_or_excluded`) cobra (SPEC-440).
 - Fuzz da API (SPEC-338, `api_fuzz`, fora do default): `uv sync --all-extras --group fuzz` e `bash scripts/dev/py.sh -m pytest tests/test_api_fuzz_schemathesis.py -m api_fuzz -p no:cacheprovider` (~20 s; `RPG_API_FUZZ_MAX_EXAMPLES=5` para iterar). Job `api-fuzz` do CI é bloqueante.
 - `project_index/repo_graph.json`/`manifest.json` são artefatos locais não versionados;
   `python -m project_index check` acusa "stale" com arquivo **rastreado** editado (rode

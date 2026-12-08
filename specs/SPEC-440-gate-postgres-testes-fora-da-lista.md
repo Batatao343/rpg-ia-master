@@ -1,6 +1,6 @@
 # SPEC-440 — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
 
-> **Status:** `approved` (08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (Etapa 1 e Lote A em execução; antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Depende de:** SPEC-337, SPEC-413, SPEC-416 e SPEC-435 (todas `done`; definem o gate atual, a regra de "sem skip" e o pgTAP no mesmo job)
 > **Desbloqueia:** I7 da SPEC-429 (`test_legacy_stream_interrupted_row_round_trips`, hoje sem lugar para rodar); a afirmação "coberto pelo CI" de qualquer spec que tenha teste `infra_local`
