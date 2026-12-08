@@ -106,4 +106,79 @@ sonda (scratchpad) "Pego a estrada para Ophidia" × "Viajo para Ophidia" → mes
 git diff main...HEAD --stat -- tests/fixtures evals → vazio
 ```
 
+Resultado da rodada 1 (commit `8e9aa6b6`): mudanças pedidas (P1-1).
+
+---
+
+# Rodada 2 — delta `6a23c6ac..b621ad69`
+
+## Escopo (rodada 2)
+
+`agents/router.py`, `tests/test_bug_intencao_parsers.py`, `tests/test_travel_route.py`, desvio na spec.
+
+## Conferido (rodada 2)
+
+- **P1-1 corrigido.** `_EXPLICIT_STORY_RE` é byte a byte o da `main` (`git diff main -- agents/router.py` só
+  acrescenta o import, `_ROAD_STORY_RE` e o `or` da linha 483). O ramo de estrada exige
+  `_ROAD_STORY_RE.search(...) and is_travel_request(last_human, world)`; `world` é o `state["world"]` já lido na
+  linha 443; `is_travel_request` é puro (regex + varredura de ~35 nomes) e só roda quando a regex de estrada casa
+  (o `or` faz curto-circuito). A hostilidade continua vencendo.
+- **Teste do `road_neg` no router.** Rodei `test_router_road_neg_nao_sai_por_story_regex` com o `router.py` de
+  `6a23c6ac` no lugar: vermelho ("Tomo o caminho mais curto até o balcão", "Pego o caminho de volta para a
+  taverna"); verde com o de `b621ad69`. Na `main` é verde (lá a estrada nem passava pelo atalho), por isso o
+  `red_green` o marca "não prova a mudança": é guarda contra a regressão da rodada 1, aceito. Afirma a tag da
+  decisão (`route_source`), não só ausência de exceção.
+- **Desvio 1 procede.** "Pego a espada e vou para a porta" casa `vou\s+para` do `_EXPLICIT_STORY_RE` da `main`
+  (SPEC-229), logo já saía por `story_regex` antes desta spec. O filtro `"vou para" not in t.lower()` só exclui
+  essa frase do `road_neg` (as outras 6 não têm "vou para").
+- **Desvio 2 procede como follow-up, mas o relato está impreciso.** `is_travel_request` **aceita** "rumo ao"
+  ("rumo" entra como palavra de enchimento e "ao" está em `_TRAVEL_PREPS`; sonda da rodada 1: `req=True`); quem
+  não aceita é `ROAD_ROUTER_PATTERN` (`rumo\s+a\b`). Efeito: "Tomo a estrada rumo ao Deserto de Zhur" vai ao
+  CLASSIFY em vez do atalho; se o CLASSIFY escolher `story`, a resposta de rota sai igual. P3, não bloqueia.
+- Golden da 382, `tests/fixtures/` e `evals/` sem diff; `size_budget.json` só o `--tighten` da rodada 1
+  (storyteller 3012 → 3008); router sem teto de arquivo; `ruff check` limpo.
+
+## Achados (rodada 2)
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| R2-P1-1 | P1 | `tests/test_travel_route.py:201-204` | O assert novo compara `world_clock` de duas viagens com clima sorteado. `apply_travel` soma `weather_effects(...)["travel_cost_extra"]` ao relógio (`world_utils.py:234-236`) e `advance_weather` é aleatório, então o relógio de "Pego a estrada…" e o de "Viajo para…" divergem quando só um dos sorteios dá clima bravo. Medido: 1 falha em 6 execuções isoladas (`{'day': 1, 'period': 'Noite'} == {… 'Anoitecer'}`), e falhou também dentro do `red_green.sh`. Teste instável na suíte barra o pouso ao acaso. | Fixar o sorteio igual nas duas viagens: `random.seed(439)` imediatamente antes de cada `_run_node` (então dá para comparar também `weather`), ou `monkeypatch.setattr(world_utils, "advance_weather", lambda w: None)` nos dois. Confirmar com 10 execuções seguidas do teste. |
+| R2-P3-1 | P3 | `tests/test_bug_intencao_parsers.py:194,203` | Os testes leem `_LAST_DECISION` sem `router.reset_last_decision()` antes; um caminho que não chame `_tag` deixaria o valor do teste anterior. Hoje não dá falso verde no sentido que importa (regressão para `story_regex` chama `_tag`). | Chamar `router.reset_last_decision()` antes de cada `dm_router_node` (ou usar `router.last_decision()`). Opcional. |
+| R2-P3-2 | P3 | `tests/test_bug_intencao_parsers.py:178-190` | Duas frases do `_ROAD_SEM_DESTINO` já estão no `road_neg` (ids com sufixo `0`/`1`). | Tirar as duplicadas. Opcional. |
+
+## Evidência verificada (rodada 2)
+
+`bash scripts/dev/red_green.sh 439` em `b621ad69` (linhas do router e a falha; as 22 linhas de
+`tests/test_travel_route.py` restantes seguem `vermelho (import) | verde | OK` como na rodada 1):
+
+| teste | main | branch | veredito |
+|---|---|---|---|
+| tests/test_bug_intencao_parsers.py::test_router_pego_a_estrada_com_hostilidade | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_bug_intencao_parsers.py::test_router_pego_a_estrada_vai_para_story | vermelho | verde | OK |
+| tests/test_bug_intencao_parsers.py::test_router_road_neg_nao_sai_por_story_regex | verde | verde | FAIL: nao prova a mudanca |
+| tests/test_bug_intencao_parsers.py::test_router_road_pos_sai_por_story_regex | vermelho | verde | OK |
+| tests/test_travel_route.py::test_pego_a_estrada_vizinho_move | vermelho (import) | fail | FAIL: nao passa na branch |
+
+`red_green: 25/27 OK`. As duas guardas verdes na `main` são aceitas (precedência de hostilidade; regressão da
+rodada 1, vermelha contra o router de `6a23c6ac`). A falha de `test_pego_a_estrada_vizinho_move` é o R2-P1-1
+(instável: 5 de 6 execuções isoladas passam).
+
+## Pendências (follow-ups, se aprovada depois do R2-P1-1)
+
+- P2-1: topônimo capitalizado que é NPC ou ponto cardeal ("Pego a trilha até o Dorn", "Tomo a rota para o
+  Norte") vira recusa seca; vem do contrato da SPEC-229.
+- P3-2 (R7): "já está em <cidade>" engole movimento na cena ("Pego o caminho para a taverna de Nova Arcádia").
+- P3-1: "rumo ao/à" no `ROAD_ROUTER_PATTERN` (o parser já aceita).
+
+## Comandos rodados (rodada 2)
+
+```text
+git diff 6a23c6ac..b621ad69 ; git diff main -- agents/router.py → regex original intacto
+router.py de 6a23c6ac + test_router_road_neg_nao_sai_por_story_regex → 2 failed (vermelho), restaurado
+bash scripts/dev/pt.sh <6 arquivos focados> → 249 passed
+bash scripts/dev/red_green.sh 439 → 25/27 OK (vizinho_move falhou na branch)
+6× pt.sh test_pego_a_estrada_vizinho_move → 5 passed, 1 failed (world_clock)
+ruff check router + 2 testes → limpo
+```
+
 > **Veredito:** `CHANGES_REQUIRED`
