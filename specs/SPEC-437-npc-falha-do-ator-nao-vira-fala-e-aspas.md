@@ -1,6 +1,6 @@
 # SPEC-437 — Falha do ator de NPC não vira fala; aspas da fala normalizadas em Python
 
-> **Status:** `implemented` (08/12: código e testes na branch `spec-437`, aguardando revisão independente e a suíte completa no CI; antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (08/12: revisão Opus `APPROVED_WITH_FOLLOWUPS` na rodada 4, `handoffs/SPEC-437-sol-review.md`; suíte completa, `api-fuzz` e navegador verdes no CI do PR #87; smoke real em `docs/spec437/smoke.md`; seguimentos em "Limites conhecidos") · antes `implemented` (08/12) · antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Origem:** `docs/descricao_projeto/achados-produto-2026-11.md` §1 e §6b (sessões de captura de 11–12/11)
 > **Depende de:** nenhuma spec pendente. Contratos que esta spec preserva: SPEC-202 R9 (speaker canônico),
@@ -301,7 +301,11 @@ já trata `HTTPException`; esta spec só muda o status e o código que chegam ne
 - [x] `tests/test_size_budget.py` verde sem `--update` (§3.5); só `--tighten` (npc.py 1548, `npc_actor_node` 725, turn.py 1379, `_run_turn_collected` 182).
 - [x] `docs/operacao/CODIGOS_DE_ERRO.md` e `web/src/lib/errorCodes.json` regenerados; teste Node de catálogo verde (356 testes).
 - [x] Nenhum arquivo de `evals/` alterado.
-- [ ] `uv run pytest` verde (suíte completa offline, pelo coordenador no pouso; não rodou no worktree por regra do brief).
+- [x] `uv run pytest` verde (suíte completa offline, pelo coordenador no pouso; não rodou no worktree por regra do brief).
+      (08/12: rodou no CI do GitHub e não nesta máquina, por decisão do dono no dia: PR #87, cabeça `c42390f4`,
+      `validate` run `48130707400` com `test`, `api-fuzz` e `infra-browser` verdes, e `eval-gates` run
+      `48130707996` com `frontend-selective` verde. A primeira rodada do PR falhou só em `test_ruff_counts`
+      (`agents/npc.py×BLE001 16 → 15`), resolvida com `ruff_baseline.py --tighten`.)
 - [x] Guard de FallbackLLM: o único `with_structured_output` tocado (o do ator) continua com `isinstance` antes de ler campo.
 - [x] Saves antigos continuam carregando (nenhum campo de save novo; o par `"..."` antigo segue exibido como está).
 - [x] Smoke da §6 registrado em `docs/spec437/smoke.md`.
