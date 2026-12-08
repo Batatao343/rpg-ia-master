@@ -16,7 +16,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
-from observability.telemetry import log_event as _log_event
+from observability.telemetry import log_event as _log_event, safe_stack
+from services.error_codes import turn_http_error
 import persistence as persistence_module
 from llm_setup import is_simulated
 from main import app as game_graph
@@ -946,10 +947,8 @@ def _run_turn_collected(
                 input_text=input_text,
             ),
         )
-        from observability.telemetry import safe_stack
-
         _log_event("api", "turn_failed", level="error", error=type(e).__name__, stack=safe_stack(e))
-        raise HTTPException(status_code=500, detail="Erro interno ao processar o turno.")
+        raise turn_http_error(e)
     finally:
         if sink_token is not None:
             _nsink.unbind(sink_token)

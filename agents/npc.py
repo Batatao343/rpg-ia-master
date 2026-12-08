@@ -32,6 +32,8 @@ from services.memory_retry import (
     enqueue_npc_memory,
     normalize_pending_npc_memory,
 )
+from services.narration_unavailable import NarrationUnavailable
+from services.npc_speech import classify_npc_speech, render_npc_line
 from services.perceived_world import perceived_world_block
 from services.prompt_guard import PLAYER_INPUT_RULE, guard_messages
 from services.prompt_layout import compose as compose_prompt
@@ -40,7 +42,6 @@ from services.prose_guard import (
     openings_clause,
     sanitize_meta_preamble,
     semantic_opening,
-    strip_outer_quotes,
     vary_repeated_opening,
 )
 from services.structured_outputs import CrimeClaim, ProposedQuest, coerce_crime_claims
@@ -1302,16 +1303,12 @@ def npc_actor_node(state: GameState):
             min_words=8 if aberturas_recentes else 0,
         )
         if not isinstance(res, NPCResponse):
-            raise TypeError(f"structured output inválido: {type(res).__name__}")
-        dialogue = strip_outer_quotes(sanitize_meta_preamble(res.dialogue))
+            raise NarrationUnavailable("npc")  # SPEC-437: provedor esgotado nunca vira fala
+        dialogue = (speech := classify_npc_speech(res.dialogue)).speech
         if aberturas_recentes:
             log_if_repeats(dialogue, aberturas_recentes[0], where="npc")
-        varied_dialogue = vary_repeated_opening(
-            dialogue,
-            aberturas_recentes,
-            salt=_vary_salt,
-        )
-        dialogue_transition = (
+        varied_dialogue = vary_repeated_opening(dialogue, aberturas_recentes, salt=_vary_salt)
+        opening = (
             varied_dialogue[: -len(dialogue)]
             if dialogue and varied_dialogue.endswith(dialogue)
             else ""
@@ -1340,7 +1337,7 @@ def npc_actor_node(state: GameState):
         npc_said = str(dialogue).strip().replace("\n", " ")[:240]
         fato = (
             f'Turno {turn}: o jogador disse "{player_said}"; '
-            f'{npc_data.get("name", npc_name)} respondeu "{npc_said}".'
+            f"{npc_data.get('name', npc_name)} respondeu {speech.quote(npc_said)}."
         )
         npc_data["memory"].append(fato)
         npc_data["memory"] = npc_data["memory"][-20:]  # SPEC-234 R11
@@ -1413,9 +1410,12 @@ def npc_actor_node(state: GameState):
         updates = {
             "messages": [
                 AIMessage(
-                    content=(
-                        f"**{npc_data['name']}:** {dialogue_transition}"
-                        f'"{dialogue}"\n*({action_description})*{reveal_note}'
+                    content=render_npc_line(
+                        npc_data["name"],
+                        opening,
+                        speech.markup,
+                        action_description,
+                        reveal_note,
                     )
                 )
             ],
@@ -1545,4 +1545,4 @@ def npc_actor_node(state: GameState):
         return updates
     except Exception as e:
         _log_event("npc", "actor_failed", level="error", error=type(e).__name__)
-        return {"messages": [AIMessage(content="...")]}
+        raise  # SPEC-437: falha do ator nunca vira fala; o turno falha inteiro

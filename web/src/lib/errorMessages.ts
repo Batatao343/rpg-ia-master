@@ -57,6 +57,8 @@ export const MESSAGES: Record<string, string> = {
   no_restore_point: "Sem ponto de retorno válido; aceite o memorial ou inicie uma nova jornada.",
   save_schema_newer: "Este save é de uma versão mais nova do jogo. Atualize antes de continuar.",
   internal_turn_error: "Houve um erro interno ao processar o turno. Tente de novo.",
+  narration_unavailable:
+    "A resposta do personagem não chegou: o serviço de IA falhou agora. Sua ação não foi registrada; tente de novo.",
   internal_new_game_error: "Houve um erro interno ao criar o jogo. Tente de novo.",
   lab_create_failed: "Não foi possível criar o laboratório.",
   action_id_required: "A ação não pôde ser identificada. Recarregue a página.",

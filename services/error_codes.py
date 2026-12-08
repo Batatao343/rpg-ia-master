@@ -13,6 +13,12 @@ from fastapi import HTTPException
 
 _CODE_RE = re.compile(r"^[a-z][a-z0-9_.]{1,63}$")
 
+# SPEC-437 R4: texto honesto do turno que falhou sem gravar nada (o front espelha em errorMessages.ts).
+NARRATION_UNAVAILABLE_DETAIL = (
+    "A resposta do personagem não chegou: o serviço de IA falhou agora. "
+    "Sua ação não foi registrada; tente de novo."
+)
+
 # código -> descrição curta (documentada em docs/operacao/CODIGOS_DE_ERRO.md)
 CODE_DOCS: dict[str, str] = {
     # genéricos
@@ -60,6 +66,7 @@ CODE_DOCS: dict[str, str] = {
     "no_restore_point": "Morte sem ponto de retorno válido.",
     "save_schema_newer": "Save de schema mais novo que o servidor.",
     "internal_turn_error": "Falha interna ao processar o turno.",
+    "narration_unavailable": "Provedores de IA esgotados no turno: nada foi gravado (503).",
     "stream_disabled": "Rota de stream desligada (flag off); use a rota comum (404).",
     "internal_new_game_error": "Falha interna ao criar o jogo.",
     "lab_create_failed": "Falha ao criar o laboratório de combate.",
@@ -170,6 +177,7 @@ PROSE_CODES: dict[str, str] = {
     "action_id é obrigatório neste perfil.": "action_id_required",
     "action_id inválido.": "action_id_invalid",
     "Erro interno ao processar o turno.": "internal_turn_error",
+    NARRATION_UNAVAILABLE_DETAIL: "narration_unavailable",
     "Você tombou. Resolva a tela de morte.": "death_pending",
     "Nenhuma queda pendente para resolver.": "no_pending_death",
     "Resolva a queda antes desta alteração.": "death_pending",
@@ -241,6 +249,15 @@ class ApiError(HTTPException):
 def api_error(status: int, code: str, detail: Any = None, **extra: Any) -> ApiError:
     """``raise api_error(409, "x", detail="texto", operation_id=...)``."""
     return ApiError(status, code, detail, **extra)
+
+
+def turn_http_error(exc: BaseException) -> HTTPException:
+    """Erro HTTP do turno que falhou: 503 honesto se o provedor esgotou, senão o 500 de sempre."""
+    from services.narration_unavailable import NarrationUnavailable
+
+    if isinstance(exc, NarrationUnavailable):
+        return api_error(503, "narration_unavailable", detail=NARRATION_UNAVAILABLE_DETAIL)
+    return HTTPException(status_code=500, detail="Erro interno ao processar o turno.")
 
 
 def envelope(

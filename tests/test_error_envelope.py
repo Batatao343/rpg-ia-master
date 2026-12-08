@@ -179,3 +179,36 @@ def test_error_responses_never_echo_exception_text(client, monkeypatch):
 def test_web_code_list_is_fresh():
     raw = (ROOT / "web/src/lib/errorCodes.json").read_text(encoding="utf-8")
     assert json.loads(raw) == sorted(ec.CODES), "rode: uv run python scripts/gen_error_codes_doc.py"
+
+
+def test_sse_error_event_narration_unavailable(client, monkeypatch):
+    """SPEC-437 R4: provedor esgotado -> 503 `narration_unavailable`, texto honesto, sem a exceção."""
+    import routes.turn
+    from services.narration_unavailable import NarrationUnavailable
+
+    gid = client.post(
+        "/game/new",
+        json={
+            "name": "Esgotado",
+            "race": "Humano",
+            "class_name": "Sangromante",
+            "region": "Nova Arcádia",
+            "level": 1,
+        },
+    ).json()["game_id"]
+
+    def boom(*a, **k):
+        raise ec.turn_http_error(NarrationUnavailable("npc"))
+
+    monkeypatch.setattr(routes.turn, "_execute_action", boom)
+    with client.stream(
+        "POST",
+        "/game/action/stream",
+        json={"input_text": "olho", "game_id": gid, "action_id": str(uuid.uuid4())},
+    ) as r:
+        text = "".join(r.iter_text())
+    blocks = [b for b in text.split("\n\n") if b.startswith("event: error")]
+    payload = json.loads(blocks[0].split("data: ", 1)[1])
+    assert payload["error_code"] == "narration_unavailable" and payload["code"] == 503
+    assert payload["detail"] == ec.NARRATION_UNAVAILABLE_DETAIL
+    assert "narration unavailable" not in text

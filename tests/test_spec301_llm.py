@@ -14,6 +14,7 @@ import mock_llm
 import world_utils as wu
 from services import faction_membership as fm
 from services.chronicle import render_milestone
+from services.narration_unavailable import NarrationUnavailable
 from tests.fakes.scripted_llm import ScriptedLLM
 from tests.spec301_support import add_npc, at, joined, make_state, merge, mission_quest
 
@@ -221,8 +222,8 @@ def test_npc_recrutador_presente_habilita_join(monkeypatch):
 def test_npc_sem_campo_ou_fallback_nao_quebra(monkeypatch):
     out = _run_npc(monkeypatch, _npc_response(), _npc_state())
     assert "faction_membership" not in out and out["messages"]
-    out = _run_npc(monkeypatch, AIMessage(content="erro"), _npc_state())
-    assert out["messages"][0].content == "..."
+    with pytest.raises(NarrationUnavailable):  # SPEC-437: falha do ator não vira "..."
+        _run_npc(monkeypatch, AIMessage(content="erro"), _npc_state())
 
 
 def test_milestone_cronica_por_acao():

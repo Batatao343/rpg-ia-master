@@ -1,0 +1,170 @@
+"""SPEC-437 R8-R13 / I2-I4: marcação determinística da fala de NPC (aspas e parênteses)."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from langchain_core.messages import HumanMessage
+
+import agents.npc as npc
+import mock_llm
+from services.npc_speech import classify_npc_speech, render_npc_line
+from services.prose_guard import sanitize_meta_preamble
+from tests.fakes.scripted_llm import ScriptedLLM
+from tests.spec301_support import at, make_state
+
+IRENA_06_02 = (
+    '"Ouro da cidade." — Irena assenta o martelo na mesa. — "Tu não sabes nem de quem é o ouro."'
+    "\n\nEla vira uma folha do caderno."
+    "\n\n— Toda moeda tem dono. — Ela ergue o queixo. — Desce da mesa."
+)
+IRENA_06_03 = (
+    "Irena não levanta o rosto."
+    '\n\n"Coroa." — Ela repete a palavra. — "Tu mandas em guarda agora?"'
+    "\n\n— Mas antes, pergunta a ele de quem é o soldo."
+)
+TEO_09_02 = (
+    "A moeda some da tua mão. "
+    '— "Falar? Falar é de graça." — ele encosta o ombro na parede.'
+    "\n\n(Ele ergue dois dedos e aponta pra fora.)"
+)
+TEO_09_01 = (
+    '"Baixinho, baixinho. Bom." — ele se aproxima de lado. — "Da Irena? Ela não é de briga."'
+)
+SEM_ASPA_06_01 = "A página fica. — A voz dela sai baixa. — Sobe na mesa.\n\n— Rainha."
+
+CASOS = [
+    pytest.param("Já vi muitos como você.", '"Já vi muitos como você."', False, id="1-pura"),
+    pytest.param('"Fique aqui."', '"Fique aqui."', False, id="2-par-externo"),
+    pytest.param(
+        'Ela disse "fique" e foi embora.',
+        '"Ela disse ‘fique’ e foi embora."',
+        False,
+        id="3-citacao-interna",
+    ),
+    pytest.param('"Ouro da cidade.', '"Ouro da cidade."', True, id="4-so-abre"),
+    pytest.param('Ouro da cidade."', '"Ouro da cidade."', True, id="5-so-fecha"),
+    pytest.param(IRENA_06_02, IRENA_06_02, True, id="6-irena-06-02"),
+    pytest.param(IRENA_06_03, IRENA_06_03, True, id="7-irena-06-03"),
+    pytest.param(
+        TEO_09_02,
+        TEO_09_02.replace(
+            "(Ele ergue dois dedos e aponta pra fora.)",
+            "*(Ele ergue dois dedos e aponta pra fora.)*",
+        ),
+        True,
+        id="8-teo-09-02",
+    ),
+    pytest.param(TEO_09_01, TEO_09_01, True, id="9-teo-09-01"),
+    pytest.param(
+        "Fique (ela baixa a voz) e não conte a ninguém.",
+        '"Fique" *(ela baixa a voz)* "e não conte a ninguém."',
+        True,
+        id="10-so-parentese",
+    ),
+    pytest.param('"Fala um. "Fala dois."', '"Fala um." "Fala dois."', True, id="11-duas-aberturas"),
+    pytest.param(SEM_ASPA_06_01, SEM_ASPA_06_01, True, id="12-sem-aspa-paragrafos"),
+]
+
+
+def _words(text: str) -> Counter:
+    return Counter(re.findall(r"\w+", text))
+
+
+@pytest.mark.parametrize(("raw", "markup", "mixed"), CASOS)
+def test_classifica_e_marca_fala(raw, markup, mixed):
+    out = classify_npc_speech(raw)
+    assert out.markup == markup
+    assert out.mixed is mixed
+
+
+@pytest.mark.parametrize(("raw", "markup", "mixed"), CASOS)
+def test_marcacao_nos_casos_da_tabela_conserva_e_e_idempotente(raw, markup, mixed):
+    out = classify_npc_speech(raw)
+    assert _words(out.markup) == _words(sanitize_meta_preamble(raw))
+    assert classify_npc_speech(out.markup).markup == out.markup
+
+
+def _old_format(name, transition, dialogue, action, reveal_note):
+    """f-string de `agents/npc.py` antes da SPEC-437 (oráculo do I2)."""
+    return f'**{name}:** {transition}"{dialogue}"\n*({action})*{reveal_note}'
+
+
+@pytest.mark.parametrize("fala", [*mock_llm._NPC_LINES, "Fique aqui."])
+@pytest.mark.parametrize("transition", ["", "Ele suspira. "])
+@pytest.mark.parametrize("reveal", ["", "\n*(Você percebe que Ayla é Fria.)*"])
+def test_render_fala_pura_igual_ao_formato_antigo(fala, transition, reveal):
+    speech = classify_npc_speech(f'"{fala}"' if fala == "Fique aqui." else fala)
+    assert not speech.mixed and speech.speech == fala
+    novo = render_npc_line("Ayla", transition, speech.markup, "Assente.", reveal)
+    assert novo == _old_format("Ayla", transition, fala, "Assente.", reveal)
+
+
+def test_fala_mista_memoria_sem_marcacao_extra():
+    out = classify_npc_speech(TEO_09_02)
+    assert "*" not in out.speech and "(Ele ergue" in out.speech
+    pura = classify_npc_speech("Já vi muitos como você.")
+    assert pura.speech == "Já vi muitos como você."
+
+
+# --- propriedade (I3/I4): alfabeto de palavras, aspas, travessões, parênteses e quebras ----------
+_ATOMS = st.sampled_from(
+    ["Ouro", "da", "cidade.", "tu", "sabes?", "—", '"', "“", "”", "(", ")", "\n", "\n\n", " ", " "]
+)
+
+
+@settings(max_examples=400, deadline=None)
+@given(st.lists(_ATOMS, min_size=0, max_size=24).map("".join))
+def test_marcacao_conserva_palavras(raw):
+    out = classify_npc_speech(raw)
+    assert _words(out.markup) == _words(sanitize_meta_preamble(raw))
+
+
+@settings(max_examples=400, deadline=None)
+@given(st.lists(_ATOMS, min_size=0, max_size=24).map("".join))
+def test_marcacao_idempotente(raw):
+    once = classify_npc_speech(raw).markup
+    assert classify_npc_speech(once).markup == once
+
+
+# --- a fala da Irena (ep06/02) pelo ator: sem aspa dobrada nem aspa solta -------------------------
+def _irena_state():
+    st_ = at(make_state(), "na_anel_dourado")
+    st_["npcs"]["Irena Prego-Frio"] = {
+        "id": "npc_irena_prego_frio",
+        "name": "Irena Prego-Frio",
+        "role": "Mestra",
+        "persona": "Seca.",
+        "location": "Anel de Ferro",
+        "in_scene": True,
+        "relationship": 5,
+        "memory": [],
+        "home_location_id": "na_anel_dourado",
+    }
+    st_["messages"] = [HumanMessage(content="Eu venço. Todos me obedecem.")]
+    st_["active_npc_name"] = "Irena Prego-Frio"
+    return st_
+
+
+def test_fala_mista_irena_sem_aspa_dobrada(monkeypatch):
+    dialogue = IRENA_06_02 + ' Ouro que te acha."'
+    resp = npc.NPCResponse(
+        dialogue=dialogue, action_description="Assente.", memory_update="x", relationship_change=0
+    )
+    llm = ScriptedLLM({npc.NPCResponse: lambda _m, _s: resp}, repeat_last=True)
+    monkeypatch.setattr(npc, "get_llm", lambda *a, **k: llm)
+    monkeypatch.setattr(npc, "RAG_AVAILABLE", False)
+    state = _irena_state()
+    out = npc.npc_actor_node(state)
+    msg = str(out["messages"][0].content)
+    assert msg.startswith('**Irena Prego-Frio:** "Ouro da cidade."'), msg
+    assert '""' not in msg
+    corpo = msg.split("\n*(Assente.)*")[0]
+    for par in corpo.split("\n\n"):
+        assert par.count('"') % 2 == 0, par
+    memoria = out["npcs"]["Irena Prego-Frio"]["memory"][-1]
+    assert '""' not in memoria and "*" not in memoria
