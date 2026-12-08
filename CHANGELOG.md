@@ -5,6 +5,48 @@
 
 ---
 
+## 2026-12-06 — Decisões delegadas executadas (297, 423, 427, 428, 435 e 436 fechadas; 404 F2; Dependabot #85; achados no pool compartilhado e no gate de Postgres)
+
+Pedido do dono, depois do relatório de 05/12: "pode tomar todas as decisões com base no que já temos concluido".
+Leitura do coordenador: vale para as decisões da tabela de bloqueios; não libera gasto em provider pago fora do
+DeepSeek (425, 433 D4, calibração Groq da 429), nem aprovar por ele o environment `eval-governance`. Gasto do dia:
+centavos de DeepSeek (pacote de pares da 428, aberturas da 423, 45 turnos de medição, smokes da 297 e da 436).
+
+- **423 `done`** (`a8b2edfd`, `b6906df5`): D6 = sim. `RPG_OPENING_STREAM` em `on` no staging; o critério do 1º texto
+  passou de 6 s para 7 s. Medição com `on`: 1º texto p50 6,13 s, `state` p50 15,91 s, 0 reset, 1 save por conta.
+- **404 F2** (`e4c81176`): a rota `minerio_skallgard_brekmar` passou a pedir 2 lingotes (custo 22, recompensa 25); o
+  teste de lucro deixou de isentar as rotas antigas.
+- **428 `done`, NO_GO por medição** (`678270ac`): o pacote de 60 chamadas reais reprovou o tamanho-alvo (as opções
+  somem com `on`: 0 de 12 em cena e 0 de 6 em descanso; descanso com 17 % na faixa). `RPG_NARRATION_SIZE` saiu do
+  staging; a flag vence em 22/02/2027 e o código dela sai em spec de poda.
+- **435 `done`** (`1f38c576`): em PR, o job `test` ganhou a ref `main` (os guardas de golden falhavam com 128 em todo
+  PR), o `docs-only` foi de 10 para 20 minutos e `test_opening_stream_local.py` entrou no `audit-local`. Prova: o PR
+  #85, atualizado sobre a `main` nova, passou no job `test`.
+- **PR #85 do Dependabot mesclado** (`1508cb1a`, 51 pacotes Python minor/patch): `validate`, `audit-local` e
+  `eval-gates` verdes na `main`; `.venv` local sincronizado. #81, #83, #77 e #75 seguem com o dono.
+- **427 `done` e 436 `done`** (`eb5fbdac`): D6 da 427 = a fila de uma ação vai para todos. A 436 virou o default de
+  `RPG_ACTION_QUEUE` para `on` (presente, só `on` liga) e tirou a variável do staging. Revisão Sonnet `APPROVED`;
+  suíte 12538 passed; e2e completo 541 passed e 1 estouro de tempo sob carga (passou sozinho). Smoke no staging em
+  Chromium real: chip "Na fila", o 2º envio só começa depois do fim do 1º, 1 eco.
+- **297 `done`** (`8f585a17`): smoke real §6 rodado. Dois achados. (1) O job `rpg-cron-shared-pool` nunca tinha sido
+  agendado no staging: com a flag `on` desde 25/10 havia 186 NPCs retidos e 0 promovidos; agendado em 06/12 (7 jobs,
+  respostas 200). (2) De 128 entradas vencidas, 9 foram promovidas e 119 rejeitadas pelo validador determinístico:
+  62 por `persona`/`appearance` acima do teto (600 e 300 caracteres; o gerador real escreve medianas de 1.168 e
+  622), 40 por nome de NPC curado (correto) e 17 por id com hífen ou acento. Sem as duplicatas de curado, 90 % dos
+  candidatos legítimos caem por formato. O resto do fluxo funciona: elenco oferecido, 2 NPCs do pool usados no jogo
+  B, veto tira do elenco e a cópia já materializada fica. Seguimento obrigatório antes de `on` em produção:
+  `docs/spec297/README.md`.
+- **319, seguimento:** `sse.token_replace` em 45 turnos reais: 1 troca (2,2 %), dentro do alvo de 5 %. As 4 trocas
+  seguidas de 05/12 não se repetiram.
+- **413:** os dois critérios que faltavam foram provados: as 3 RPCs respondem `404 PGRST202` para o JWT de um usuário real do staging, e o `rollback.sql` roda no Postgres do `audit-local` com os 3 testes pgTAP verdes antes e vermelhos depois. Revisão Opus em 3 rodadas (`APPROVED_WITH_FOLLOWUPS`). O pouso ficou para 08/12 (entrada acima).
+- **Decididas, com spec a escrever:** 422 D4 = (b), gravar sem IA o NPC apresentado no descanso (ainda pede o eval
+  R12(b), que depende do `eval-governance`); 384 G2 = default de `RPG_CARD_DECK` vira `on` em spec própria.
+- **Achado de cobertura:** 35 arquivos de teste com marca `infra_local`/`security_local` estão fora da lista do
+  `scripts/audit_local_gate.py` e não rodam em nenhum workflow (o gate roda só os arquivos listados). Entre eles
+  o I7 da 429 e os testes de RLS do pool (297). Fica como spec própria.
+- **Não feito:** apagar/arquivar `spec-214`, `spec-383-etapa4-wip`, o stash da 349 e as remotas antigas (o
+  classificador de permissões negou; comandos entregues ao dono); gastos de 425, 433 e 429; 380.
+
 ## 2026-12-05 — Fechamento do que estava em aberto (359, 379, 384, 392, 404, 420 fechadas; 429, 433 Etapa 0 e 423 Fase B pousadas; 423 Fase A `on` no staging)
 
 Pedido do dono: "finalize tudo que está em aberto". Decisões dele na sessão: piso de RAM liberado no dia (um agente
