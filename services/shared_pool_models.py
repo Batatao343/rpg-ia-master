@@ -85,6 +85,9 @@ TEXT_LIMITS: dict[str, int] = {
     "role": 60,
     "description": 600,
 }
+# SPEC-441 R1: só `npc_template`; o gerador real escreve acima de `TEXT_LIMITS` (máx. medido
+# 2.296/1.062/113). Criatura, item e local seguem com `TEXT_LIMITS`.
+NPC_TEXT_LIMITS: dict[str, int] = {"persona": 2400, "appearance": 1100, "role": 120}
 
 
 class SharedPoolEntry(BaseModel):

@@ -18,6 +18,7 @@ from functools import lru_cache
 from gamedata import DATA_DIR
 from services.shared_pool_models import (
     DOCUMENT_ALLOWLIST,
+    NPC_TEXT_LIMITS,
     TEXT_LIMITS,
     PoolNamespace,
     SharedPoolEntry,
@@ -292,6 +293,24 @@ def _validate_typed_fields(entry: SharedPoolEntry) -> list[Finding]:
     return findings
 
 
+def legacy_npc_id(name: str) -> str:
+    """Id que o motor monta para NPC gerado (`agents/npc.py`, SPEC-441 R6)."""
+    return "npc_" + str(name).lower().replace(" ", "_")
+
+
+def _id_ok(entry: SharedPoolEntry, key: str, value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    if _ID_RE.match(value):
+        return True
+    return (
+        key == "id"
+        and entry.namespace == PoolNamespace.NPC
+        and len(value) <= 80
+        and value == legacy_npc_id(str(entry.document.get("name", "")))
+    )
+
+
 def validate_schema(entry: SharedPoolEntry) -> list[Finding]:
     findings: list[Finding] = []
     allowed = DOCUMENT_ALLOWLIST[entry.namespace]
@@ -309,9 +328,12 @@ def validate_schema(entry: SharedPoolEntry) -> list[Finding]:
     findings += _validate_creature_enums(entry)
     for key in _ID_FIELDS:
         value = entry.document.get(key)
-        if value is not None and not (isinstance(value, str) and _ID_RE.match(value)):
+        if value is not None and not _id_ok(entry, key, value):
             findings.append(Finding("schema_bad_id", key))
-    for key, limit in TEXT_LIMITS.items():
+    limits = TEXT_LIMITS
+    if entry.namespace == PoolNamespace.NPC:
+        limits = {**TEXT_LIMITS, **NPC_TEXT_LIMITS}
+    for key, limit in limits.items():
         value = entry.document.get(key)
         if key == "name":
             value = entry.name
