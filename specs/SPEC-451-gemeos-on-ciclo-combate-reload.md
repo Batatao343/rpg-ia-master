@@ -1,6 +1,6 @@
 # SPEC-451 — Gêmeos `on` do ciclo de combate com reload
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executor concluiu; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-446 (`done`: default de `RPG_CARD_DECK` = `on`, `services/card_piles.py:81-86`); SPEC-346 (`done`: tabuleiro abre pela história, rodada por declaração estruturada, texto livre recusado, R3/D5); SPEC-203 (`done`: ciclo do encontro com reload que os testes `off` fixam).
 > **Desbloqueia:** fecha o follow-up P2-1 da revisão da 446 (`handoffs/SPEC-446-sol-review.md:33,107`; `specs/SPEC-446-cartas-default-on-corte-combate-sem-tabuleiro.md:207`). A spec do corte (R4.2 da SPEC-384) pode apagar os três testes `off` sabendo que o `on` tem gêmeo. **Prazo:** pousar antes de 16/12 (fim dos 7 dias da G2, que contam de 09/12).
@@ -145,14 +145,14 @@ Idem, `test_replay_action_id_nao_duplica_resultado_on`.
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R4: helpers no fim de `tests/test_encounter_lifecycle_reload.py`, funções ≤ 60 linhas.
-- [ ] R5, R6, R7 verdes; cada um asserta os três sinais do `on` da linha **Evidência**.
-- [ ] R8 verde (o canário prova que o helper reprova em `off`).
-- [ ] R9: tabela de mutação com os 3 gêmeos vermelhos em `off`; `git diff` limpo depois.
-- [ ] I1/I2: diff só no arquivo de teste (acréscimo) e na spec; os testes `off` sem alteração e verdes.
-- [ ] I4: 10 rodadas seguidas verdes dos 4 testes novos.
-- [ ] R10: `pt.sh --gates` verde, `dup_helpers` sem repetição, nenhum `skip`/`xfail` novo.
-- [ ] Nenhum achado de produto aberto (R0) ou, se houve, registrado em "Desvios" com reprodução e devolvido ao coordenador.
+- [x] R1–R4: helpers no fim de `tests/test_encounter_lifecycle_reload.py`, funções ≤ 60 linhas.
+- [x] R5, R6, R7 verdes; cada um asserta os três sinais do `on` da linha **Evidência**.
+- [x] R8 verde (o canário prova que o helper reprova em `off`).
+- [x] R9: tabela de mutação com os 3 gêmeos vermelhos em `off`; `git diff` limpo depois.
+- [x] I1/I2: diff só no arquivo de teste (acréscimo) e na spec; os testes `off` sem alteração e verdes.
+- [x] I4: 10 rodadas seguidas verdes dos 4 testes novos.
+- [x] R10: `pt.sh --gates` verde, `dup_helpers` sem repetição, nenhum `skip`/`xfail` novo.
+- [x] Nenhum achado de produto aberto (R0) ou, se houve, registrado em "Desvios" com reprodução e devolvido ao coordenador.
 - [ ] `uv run pytest` verde (suíte completa, coordenador no pouso).
 - [ ] Revisão Sonnet `APPROVED`/`APPROVED_WITH_FOLLOWUPS`.
 - [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
@@ -184,7 +184,12 @@ Não se aplica: só testes offline, nenhum caminho novo de LLM nem de structured
 
 ## Desvios
 
-(vazio: preenchido pelo executor)
+Nenhum defeito de produto (R0 não disparou). Registros da execução:
+
+- **Etapa 0.** (a) a abertura `on` funciona só com `combat_encounter_hint` + `_install_llm`, sem `scan`. (b) A Carta jogada vai para o `descarte`: no fim da rodada a mão inteira é descartada e uma mão nova é distribuída (`compra` encolhe), então o sinal (c) é "Carta declarada estava na mão antes e a contagem em `descarte`+`exaurida` subiu"; `combat.pilhas` **some** depois de `ended` (vitória e morte), por isso as pilhas só são comparadas/exigidas nas fases não terminais. (c) não foi preciso olhar `combat_declaration`: cada passo reatribui a declaração.
+- **Desenho.** O espião guarda o `run_round` original em constante de módulo (`_REAL_ROUND`); guardar `orch.run_round` dentro de cada espião encadeava o espião do replay no da 1ª chamada. A `jogadas` chega ao `run_round` como `TurnDeclaration` (pydantic), não dict; o espião lê por `getattr`. O helper `_open_on` ganhou `plan`/`calls`/`mode` (canário R8 passa `mode="off"`).
+- **R9 (mutação, `mode` do `_open_on` trocado para `off`, revertido):** `test_fluxo_completo_ate_exploracao_on` falhou em `SPEC-451 caminho on: _deck_mode=None`; `test_fluxo_derrota_morte_mantem_death_pending_on` idem; `test_replay_action_id_nao_duplica_resultado_on` idem. Reverter deixou o diff igual ao anterior.
+- **I4:** 10 rodadas seguidas de `-k _on`, 4 passed em todas.
 
 ## Histórico
 
