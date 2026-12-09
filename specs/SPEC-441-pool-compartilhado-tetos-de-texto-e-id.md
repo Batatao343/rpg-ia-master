@@ -334,7 +334,7 @@ Sem thread, `asyncio`, timeout nem retry novos. Os eventos de ordem são de depl
 
 | Evento | Estado no momento | Resultado esperado | Teste |
 |---|---|---|---|
-| Contração aplicada com código antigo no ar (lê a tabela base como `rpg_api`) | flag `on` no staging | leituras de request falham com `permission denied` e caem nos `warning` de `npc.pool_own_read_failed` | evitado pela ordem do §6 (contração só depois do deploy e da parte A); rollback do R12 (a) |
+| Contração aplicada com código antigo no ar (lê a tabela base como `rpg_api`) | flag `on` no staging | leituras de request falham com `permission denied` e caem nos `warning` de `npc.pool_own_read_failed` | evitado pela ordem do §6 **e pelo `push --through 20261209100000`** do passo 1, que segura a contração (sem ele o `push` aplica as duas juntas; P1-1 da revisão); rollback do R12 (a) |
 | `reprocess --apply` durante uma rodada do cron | cron com lease em outras linhas `held` | `admin_restore` usa `update` com `for update` (`infrastructure/postgres_shared_pool.py:122-126`); `due()` usa `skip locked` (`:193-206`); a linha restaurada entra na rodada seguinte | `test_reprocess_is_idempotent` + lease já provado em `test_skip_locked_two_workers_no_double_eval` |
 | Dois `reprocess --apply` ao mesmo tempo | mesma entrada `rejected` | as duas restauram para o mesmo estado (`held`, `attempts=0`); log duplicado, nenhum efeito duplo | `test_reprocess_is_idempotent` |
 | Produção com flag `off` e migrações aplicadas fora de ordem | nenhuma leitura de request no pool (todas atrás de `enabled()`/`pool_mode()`: `agents/npc.py:292`, `agents/bestiary.py:269`, `services/shared_pool.py:249`, `:841`) | sem efeito | I1 |
@@ -486,7 +486,10 @@ folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.opera
 
 **Parte A — expansão e código novo**
 
-1. Aplicar a expansão no staging (`scripts/staging/migrations.py push --apply`) e conferir o dono da view:
+1. Aplicar **só a expansão** no staging: `scripts/staging/migrations.py push --through 20261209100000`
+   (plano: `plan` = a expansão, `held_back` = a contração), depois o mesmo comando com `--apply`. Sem o
+   `--through`, o `push` aplicaria as duas migrações de uma vez, com o código antigo ainda no ar (P1-1 da
+   revisão). Conferir o dono da view:
    `select r.rolsuper, r.rolbypassrls from pg_views v join pg_roles r on r.rolname = v.viewowner where
    v.schemaname = 'app' and v.viewname = 'shared_pool_tenant'` → um dos dois verdadeiro.
 2. Deploy da branch no staging (`RPG_SHARED_POOL=on` já está no preset).
@@ -500,7 +503,9 @@ folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.opera
 
 **Parte B — contração**
 
-7. Aplicar a contração; conferir `has_table_privilege('rpg_api', 'app.shared_pool', 'SELECT')` = falso.
+7. Aplicar a contração (`scripts/staging/migrations.py push`, agora sem `--through`: o plano mostra só
+   `20261209100100`; depois `--apply`); conferir `has_table_privilege('rpg_api', 'app.shared_pool', 'SELECT')` =
+   falso.
 8. Conta B: 4 turnos mais `GET /game/state`; conta A: jogo novo com 4 turnos (passa por `count_submissions`
    e `own_entries` pela view). Logs da janela sem os eventos do R15 (c).
 9. 24 h depois do `--apply`, medir o R15 e gravar o README (contagens, códigos, ids de entrada; nada de nome,
@@ -608,3 +613,16 @@ folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.opera
   `reprocess` imprime o resumo JSON na última linha do stdout (o `log_event` pode escrever antes); (5) o
   corte e o `legacy_npc_id` usam `document["name"]` como pede o R6; (6) 7 asserts novos no pgTAP
   (`plan(28)`), com duas linhas semeadas (`spec441-p2`, `spec441-h1`) antes do `set local role`.
+- **2026-12-09 (revisão Opus, rodada 1, `CHANGES_REQUIRED`; correção do coordenador):** P1-1: o §6 passo 1
+  mandava `migrations.py push --apply`, que aplica toda migração pendente; como a expansão e a contração estão
+  na mesma branch, as duas entrariam juntas, com o código antigo no ar e `RPG_SHARED_POOL=on` no staging
+  (leituras do pool com `permission denied` até o deploy, e a parte A do smoke deixaria de existir). Correção:
+  `scripts/staging/migrations.py` ganhou `push --through <versão>` (função pura `cut_pending`; recusa versão
+  que não é de migração local e recusa `--through` fora do `push`; a evidência traz `held_back`), com 4 testes
+  em `tests/test_spec191_staging_tools.py` vistos vermelhos antes (`AttributeError` em `cut_pending` e
+  `parse_args`, `TypeError` em `run(through=…)`). O §6 passo 1 usa `--through 20261209100000`, o passo 7 aplica
+  a contração, e a linha da tabela de concorrência (§3) cita o corte. O código de produto da 441 não mudou.
+  Follow-ups da revisão que ficam fora desta spec: P3-1 (`action` é redigido pelo logger, defeito da 297: na
+  medição do R15 contar reprocessos por `old_code`), P3-2 (`admin_restore` não confere o status: um veto entre
+  a seleção e o restore seria desfeito; o `reprocess --apply` do smoke roda sem moderação concorrente), P3-3
+  (o teste da I1 não compara o prompt inteiro).

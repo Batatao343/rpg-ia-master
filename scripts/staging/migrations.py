@@ -113,7 +113,29 @@ def apply_push(conn: Any, local: list[dict], pending: list[str]) -> list[str]:
     return done
 
 
-def run(mode: str, dsn: str, apply: bool = False, directory: Path = MIGRATIONS_DIR) -> dict:
+def cut_pending(
+    local: list[dict], pending: list[str], through: str | None
+) -> tuple[list[str], list[str]]:
+    """SPEC-441: split `pending` into (apply now, held back) at the `through` version, inclusive.
+
+    Expand and contract migrations can ship in the same branch; the contract must wait for the
+    deploy of the code that no longer needs what it removes. `through` has to name a local
+    migration, so a typo fails instead of silently applying nothing (or everything).
+    """
+    if through is None:
+        return list(pending), []
+    if through not in {r["version"] for r in local}:
+        raise common.GuardError(f"--through {through}: nao e a versao de nenhuma migracao local")
+    return [v for v in pending if v <= through], [v for v in pending if v > through]
+
+
+def run(
+    mode: str,
+    dsn: str,
+    apply: bool = False,
+    directory: Path = MIGRATIONS_DIR,
+    through: str | None = None,
+) -> dict:
     import psycopg
 
     local = local_migrations(directory)
@@ -143,27 +165,40 @@ def run(mode: str, dsn: str, apply: bool = False, directory: Path = MIGRATIONS_D
                 raise common.GuardError(
                     "versoes divergentes: rode `repair --apply` antes de `push`"
                 )
-            result["plan"] = plan["pending"]
-            if apply and plan["pending"]:
-                result["pushed"] = apply_push(conn, local, plan["pending"])
+            pending, result["held_back"] = cut_pending(local, plan["pending"], through)
+            result["plan"] = pending
+            if apply and pending:
+                result["pushed"] = apply_push(conn, local, pending)
                 result["applied"] = True
                 result["status_after"] = plan_status(local, fetch_remote(conn))
     return result
 
 
-def main(argv: list[str] | None = None) -> int:
-    common.load_dotenv_quietly()
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Staging migration history tools")
     p.add_argument("mode", choices=["status", "repair", "push"])
     common.add_guard_args(p)
     p.add_argument("--apply", action="store_true", help="execute (default: print plan only)")
+    p.add_argument(
+        "--through",
+        metavar="VERSION",
+        help="push only: apply pending migrations up to this version (inclusive) and hold the rest",
+    )
     p.add_argument("--out")
     a = p.parse_args(argv)
+    if a.through and a.mode != "push":
+        raise common.GuardError("--through so vale com `push`")
+    return a
+
+
+def main(argv: list[str] | None = None) -> int:
+    common.load_dotenv_quietly()
+    a = parse_args(argv)
     common.require_staging(a.confirm_staging)
     dsn = common.env_required("RPG_STAGING_DB_URL")
     if common.require_staging(a.confirm_staging) not in dsn:
         raise common.GuardError("RPG_STAGING_DB_URL nao contem o ref de staging")
-    result = run(a.mode, dsn, apply=a.apply)
+    result = run(a.mode, dsn, apply=a.apply, through=a.through)
     print(common.write_evidence(f"migrations_{a.mode}", result, a.out))
     return 0
 
