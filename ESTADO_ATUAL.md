@@ -8,22 +8,21 @@
 
 ## Estado em 10 linhas
 
-- **staging = `e8168ade` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` fora do preset e da Vercel (vale o default `on`). 7 crons.
+- **staging = `2ef19e6b` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` no default `on`. 7 crons.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
-- **Fechadas de 06 a 09/12:** 297, 413, 423, 427, 428 (NO_GO), 435 a 440 e 442 a 451.
-- **441 (`in-progress`): não ligar o pool compartilhado em produção.** O R15(b) deu 41,8 % de promoção contra o piso de 70 % (51 rejeições `eval_lore`; `docs/spec441/README.md`). Diagnosticar exige ler o motivo das rejeições (texto gerado): decisão do dono.
+- **441 (`in-progress`): não ligar o pool compartilhado em produção.** R15(b): 41,8 % de promoção contra o piso de 70 %; 50 das 55 rejeições `eval_lore` são "região não reconhecida" (`docs/spec441/README.md`): conserto na SPEC-464.
 - **446: Baralho ligado por default; os 7 dias da G2 vão de 09 a 16/12.** Interruptor: `--flag RPG_CARD_DECK=off` + redeploy.
-- **422:** `shadow` de 09/12: 13 de 24 descansos (54 %) pulariam o arquivista (36 % em 04/12; `docs/auditorias/archive-record-shadow-staging-2026-12-09.md`). Promover a `on` depende do A/B e do R12(b).
-- **Por delegação, veto do dono possível** (§8 de cada spec): 437 a 451. Destaques: 438, golpe letal mata NPC canônico; 446, baralho `on` por default.
+- **422:** `shadow` depois da 453: 11 de 24 descansos (46 %) pulariam o arquivista (números na 422 § Não rodou). Promover a `on` depende do A/B e do R12(b).
+- **Por delegação, veto do dono possível** (§8 de cada spec): 437 a 454, 457 e 460.
 - **Pouso:** `wt.sh ci NNN --pr`; `validate` e `audit-local` verdes na cabeça do PR.
-- Suíte: completa no CI dos PRs desde 08/12 (09/12: 12897 passed). Flakes: `test_spec361_gate`, `test_spec361_integracao`, `test_eval_baseline`; e2e "F17 workspace_modes", `a11y-label-in-name`, `effects.spec.ts:569`.
+- Suíte completa no CI dos PRs desde 08/12. Flakes: itens 31 a 35 do inventário (458 e 459).
 
 ## Próximos passos
 
 1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
-2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte (os gêmeos `on` do ciclo com reload pousaram na 451).
-3. **Onda de follow-ups (452 a 463, `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** 39 itens abertos viraram specs: 452 viagem, 453 arquivista, 454 pool admin, 455 cerca de conta, 456 mutações `stale_version`, 457 combate sem inimigo, 458 tooling e flakes de relógio, 459 flakes e2e, 460 polimento, 461 e 462 aposentar `RPG_NARRATION_SIZE` e `RPG_ACTION_QUEUE`, 463 persona do pool como dado. Depois: eval do arquivista (422 R12b), `eval_lore` do pool (441 R15b), flags que vencem em 25/01.
-4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging (7 dias do deploy de 05/12).
+2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte.
+3. **Onda de follow-ups (452 a 466; o que é cada uma: `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452 e 453; em revisão Opus 457; aprovadas 460 e 454; em `draft` 455, 456, 458, 459 e 461 a 466. Depois: eval do arquivista (422 R12b) e flags de 25/01.
+4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging.
 
 ## Bloqueios no dono
 
@@ -36,23 +35,33 @@ Só ação externa do dono; 3ª coluna = o que o coordenador executa na hora.
 | **SPEC-433 D4** | liberar até US$ 1,00 na OpenAI e gravar o corpus de 12 frases | "pode medir" → Etapa 1 (prazo: 26/02/2027) |
 | **SPEC-429** | liberar ~US$ 0,01 na chave Groq (§6.1–6.2); saldo no DeepSeek e `GOOGLE_API_KEY` no staging | "pode calibrar" → `done` |
 | **SPEC-380** | aprovar o lote no `eval-governance` (D6) e criar o environment `llm-playtest` com as 3 chaves (D2) | "feito" → smoke e playtest semanal |
-| **Dependabot** | #99 (actions) pede `protected-evaluator-review`; #77 e #105 são major; #102 a #104 estão com `test` vermelho | resposta por PR |
-| **Branches** | apagar `spec-214`, `spec-383-etapa4-wip`, o stash da 349 e as remotas antigas já contidas na `main` (negado ao coordenador) | comandos no relatório de 08/12 |
-| **Vídeos** | assistir os shorts; confirmar que as artes do pacote foram feitas com IA | — |
-| Supabase Auth | ligar proteção contra senha vazada no painel | — |
-| Conta no staging (R-01) | entrar no staging e confirmar o e-mail | "confirmei" → fechar R-01 |
+| **Dependabot** | #99 pede `protected-evaluator-review`; #77 e #105 são major; #102 a #104 com `test` vermelho | resposta por PR |
+| **Branches** | apagar `spec-214`, `spec-383-etapa4-wip`, o stash da 349 e as remotas antigas (negado ao coordenador) | comandos no relatório de 08/12 |
 | SPEC-222 | Stripe teste (chave + webhook secret no `.env.staging`); comprar domínio e apontar DNS | "colei" / "comprei X" → fechar 222 |
 | SPEC-197 | contas pagas, Stripe live, go/no-go ([lista](docs/spec197/decision-request.md)) | "go" → checklist e release |
 | SPEC-198 | Play Console (taxa), package ID, service account | "criei" → upload interno |
-| Logs externos (Axiom) | token Axiom no `.env.staging` | "faz" → envio do app |
-| SPEC-104 (cloud Railway) | conta Railway + orçamento | "libera" → certificação |
-| Auth staging/prod (343) | confirmar e-mail obrigatório + captcha na Vercel | "confirmei" → fechar enumeração |
+| Menores | assistir os shorts (artes do pacote são de IA?); senha vazada no Supabase Auth; e-mail da conta no staging (R-01); token Axiom; conta Railway (104); captcha + e-mail obrigatório na Vercel (343) | avisar qual → fecha |
 
 ## Decisões recentes (≤ 1 dia)
 
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
+- 2026-12-09 · SPEC-466 `draft` — pool-guarda-de-veto-em-promote-due-e-curadoria
+- 2026-12-09 · SPEC-465 `draft` — npc-speech-idempotencia-parentese-aninhado
+- 2026-12-09 · SPEC-464 `draft` — pool-juiz-lore-regiao-e-canone-no-contexto
+- 2026-12-09 · SPEC-463 `draft` — pool-persona-como-dado-no-prompt
+- 2026-12-09 · SPEC-462 `draft` — aposentar-flag-action-queue
+- 2026-12-09 · SPEC-461 `draft` — aposentar-flag-narration-size
+- 2026-12-09 · SPEC-460 `draft` — polimento-retrato-vorrnak-aspas-nota-fila
+- 2026-12-09 · SPEC-459 `draft` — e2e-flakes-perf-effects-f17-a11y
+- 2026-12-09 · SPEC-458 `draft` — tooling-gate-env-check-storage-flakes-relogio
+- 2026-12-09 · SPEC-457 `draft` — combate-saida-sem-inimigo-outcome-reason
+- 2026-12-09 · SPEC-456 `draft` — mutacoes-stale-version-post-response
+- 2026-12-09 · SPEC-455 `draft` — cerca-conta-variantes-e-f-g
+- 2026-12-09 · SPEC-454 `draft` — pool-admin-restore-status-e-telemetria
+- 2026-12-09 · SPEC-453 `done` — arquivista-descanso-nomes-e-casamento
+- 2026-12-09 · SPEC-452 `done` — Viagem em texto livre: nome próprio que não é lugar, movimento dentro da cena e "rumo ao/à" no router
 - 2026-12-09 · SPEC-451 `done` — Gêmeos `on` do ciclo de combate com reload
 - 2026-12-09 · SPEC-450 `done` — Turno em `post_response` com banco: o claim recusa (`stale_version`) quando a projeção do turno anterior grava entre o load e o claim
 - 2026-12-09 · SPEC-449 `done` — Cerca de conta: cabeça da fila, writers de uma linha e `shared_pool.due`
@@ -65,6 +74,7 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 - 2026-12-09 · SPEC-442 `done` — descanso-npc-apresentado-gravado-sem-ia
 - 2026-12-09 · SPEC-441 `in-progress` — Pool compartilhado: tetos de texto, formato do id e leitura do `rpg_api` sem dados de origem
 - 2026-12-09 · SPEC-440 `done` — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
+- 2026-12-09 · SPEC-438 `done` — Combate de cartas: desfecho único e coerente, e o destino do NPC derrotado
 - 2026-12-09 · SPEC-429 `in-progress` — finops-stream-interrompido-estimativa-por-tokens
 - 2026-12-09 · SPEC-422 `in-progress` — latencia-arquivista-sem-llm-fatos-canonicos
 <!-- recent:end -->
@@ -73,13 +83,13 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 
 Só o coordenador escreve aqui (≤ 6 linhas por frente); nova onda → mover para `CHANGELOG.md`.
 
-- Piso de RAM liberado pelo dono só em 08/12; desde 09/12 vale de novo. CI por PR vale para toda a leva.
-- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados; liberou executar os próximos passos. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem da onda: 452, 453, 457, 460, 454, 458, 459, 455, 456, 461, 462, 463.
+- Piso de RAM vale desde 09/12; CI por PR em toda a leva.
+- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem do que falta: 457, 460, 454, 458, 459, 455, 456, 461 a 466.
+- **Desvio de custo (453 §6):** o `shadow` custou US$ 0,19 no DeepSeek, acima do teto de US$ 0,15 da spec.
 
 ## Como rodar
 
 - Python 3.13 via `uv` (global é 3.14). Git Bash: `export PATH="$APPDATA/Python/Python314/Scripts:$PATH"`; sempre `PYTHONUTF8=1` (ou `bash scripts/dev/py.sh …`).
-- `uv sync --all-extras` · `bash scripts/dev/full.sh` (suíte completa) · `uv run uvicorn api:app --port 8000` · `cd web && npm run build`. Camadas: `docs/guias/TESTES.md`.
 
 ## Limitações conhecidas
 

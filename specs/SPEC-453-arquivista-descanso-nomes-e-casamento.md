@@ -1,6 +1,6 @@
 # SPEC-453 — arquivista-descanso-nomes-e-casamento
 
-> **Status:** `implemented` (09/12: executada; revisão Sonnet `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-453-sol-review.md`), só P3 e nenhum pede mudança de código: P3-1 e P3-2 são limites já aceitos na §7 (apelido que também é lugar ou palavra comum; apelido de companheiro que não é token do nome), P3-3 é o alcance do teste de `off`, e o P3-4 (`gen_event_catalog.py --check` reescreve `observability/events.py`) vai para a SPEC-458; faltam a suíte completa no CI do PR e o `shadow` da §6; antes: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: pousada em `d36f07ff`, PR #110; suíte completa verde no CI do PR nessa cabeça: `validate` `48424572441`, `audit-local` `48424572433` e `48424550106`, `eval-gates` `48424572415`; staging publicado em `d36f07ff` com os 3 smokes verdes; `shadow` da §6 repetido: 11 de 24 descansos com `would_skip` (46 %), `docs/auditorias/archive-record-shadow-staging-2026-12-09-pos-453.md`) · antes `implemented` (09/12: executada; revisão Sonnet `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-453-sol-review.md`), só P3 e nenhum pede mudança de código: P3-1 e P3-2 são limites já aceitos na §7 (apelido que também é lugar ou palavra comum; apelido de companheiro que não é token do nome), P3-3 é o alcance do teste de `off`, e o P3-4 (`gen_event_catalog.py --check` reescreve `observability/events.py`) vai para a SPEC-458; faltam a suíte completa no CI do PR e o `shadow` da §6; antes: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-442 (`done`, marca do descanso com NPC apresentado), SPEC-422 (`in-progress`; o código do registro T1 está pousado com a flag `off`, e esta spec trabalha sobre ele). Não depende da promoção a `on`.
 > **Desbloqueia:** o pré-requisito "P3-3 resolvido antes de promover `RPG_ARCHIVE_RECORD`" (`handoffs/SPEC-442-sol-review.md:154`); fecha os itens 8 a 14 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:18-24`.
@@ -261,9 +261,9 @@ Antes do 1º teste: ler as seções `persistência` e `llm-structured` de
 - [x] Golden da SPEC-382 sem diff; catálogo de eventos sem diff
 - [x] `agents/storyteller.py`, `agents/archivist.py`, `config/flags.yaml` sem diff; `npc_knowledge.py` não cresceu
 - [x] `dup_helpers --diff main...HEAD` limpo; `ruff check` limpo; basedpyright do teste sem os erros de P3-5
-- [ ] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador)
+- [x] `uv run pytest` verde (suíte completa no CI do PR #110: `validate` `48424572441`)
 - [x] Nenhum `with_structured_output` novo; saves antigos carregam (nenhum campo persistido novo)
-- [ ] `shadow` repetido no staging (§6) com os números registrados aqui e na SPEC-422 "Não rodou e por quê"
+- [x] `shadow` repetido no staging (§6) com os números registrados aqui e na SPEC-422 "Não rodou e por quê"
 
 ## 6. Smoke test com LLM real
 
@@ -283,6 +283,20 @@ tempos; nenhum texto de jogador ou narração; contas e partidas sintéticas apa
 
 Não é critério de sucesso a taxa subir: R1 e R8 podem baixá-la, R7 pode subir. O que se lê é a divisão
 dos motivos, para a SPEC-422 R12(b) decidir onde está o resto.
+
+**Resultado (09/12, 23:04 a 23:24 UTC, staging em `d36f07ff`, DeepSeek; `docs/auditorias/archive-record-shadow-staging-2026-12-09-pos-453.md`):**
+
+1. 24 descansos em 48 turnos; `would_skip: true` em 11 (46 %), contra 13 de 24 (54 %) de manhã.
+2. `rest_unmarked.reasons` nos 13 sem marca: `quests` 5, `beat` 4, `npc_descriptor` 3,
+   `npc_not_in_narration` 1; `npc_is_party` 0 e `npc_ambiguous` 0. Nenhum descanso com 2+ motivos.
+3. `record_shadow.reason` nos descansos: vazio nos 11 com `would_skip: true`; `npc_is_party` 0.
+4. I3 vale: 4 descansos por partida nas 6 partidas, cada um com `would_skip: true` ou `rest_unmarked`,
+   0 com os dois; 0 `archivist.node_failed`; 48 de 48 turnos com HTTP 200.
+5. A diferença de dois descansos para a manhã vem de `quests` (1 para 5), não das regras novas. Dos 4
+   descansos barrados pelo nome do NPC, 3 são descritor.
+6. **Desvio de custo:** os 48 turnos custaram US$ 0,19 estimados no DeepSeek (soma do `cost_usd` do log
+   do turno, 87 chamadas; a criação dos 6 jogos não entra nesse log), acima do teto de US$ 0,15 desta
+   seção. O teto subestimou o roteiro, que é o mesmo da manhã; o custo só foi somado depois de rodar.
 
 ## Não rodou e por quê
 
@@ -336,3 +350,4 @@ Ficam para aprovação (por delegação):
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor.
 - 2026-12-09 — implemented (executor): helper em `services/text.py`; validação de nomes em `services/rest_npc_mark.py` (R12: `archive_record` importa de lá); suíte completa, revisão e smoke §6 pendentes.
 - 2026-12-09 — implemented (executor Sonnet) e revisada (Sonnet, `APPROVED_WITH_FOLLOWUPS`, só P3; o P3-4 de tooling vai para a SPEC-458).
+- 2026-12-09 — done (coordenador): pousada em `d36f07ff` (PR #110), staging publicado e `shadow` da §6 repetido (11 de 24, 46 %).
