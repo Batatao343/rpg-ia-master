@@ -41,7 +41,33 @@ promoção fica em 42 % na janela, longe dos 70 %.
 **Consequência.** O pool compartilhado **não deve ser ligado em produção** com este resultado. O próximo passo é
 decidir se o critério de lore do avaliador está severo demais ou se as entradas eram mesmo incompatíveis com o
 mundo. Isso exige ler o campo `reason` das 51 rejeições, que é texto gerado e pode citar nome e persona; este smoke
-não leu, pela regra de só guardar contagens. Fica como follow-up nomeado no `ESTADO_ATUAL.md`.
+não leu, pela regra de só guardar contagens. O diagnóstico veio depois, no mesmo dia (abaixo).
+
+**Diagnóstico das rejeições `eval_lore` (09/12, noite).** O dono pediu em 09/12 que os problemas abertos pelas specs
+fossem fechados; o coordenador leu o campo `evaluation.lore.reason` das 55 rejeições `eval_lore` acumuladas no staging
+(51 da janela e 4 de 06/12) e guarda aqui só categorias e contagens, sem nome de NPC nem persona. Todas são
+`npc_template` com nome dado pelo narrador, de 45 contas de origem.
+
+| Região | Total | "Região não reconhecida" | Contradição interna | Outros |
+|---|---|---|---|---|
+| `nova_arcadia` | 45 | 42 | 2 | 2 |
+| `deserto_zhur` | 7 | 7 | 1 | 0 |
+| `selva_xylos` | 2 | 1 | 0 | 1 |
+| `pantano_melancolia` | 1 | 0 | 1 | 0 |
+
+(Uma rejeição pode cair em duas colunas.) **50 das 55 (91 %) têm a mesma causa, e ela é do avaliador, não das entradas:**
+o juiz recebe em `<regiao_publica>` só os 400 primeiros caracteres do `lore_seed` de um local da região
+(`services/shared_pool.py:417-432`, `_region_summary`), e esse trecho descreve o lugar sem dizer o nome nem o id da
+região ("a cidade governada por Valerius, Código de Ferro, Legião"; "Mar de Vidro"). A entrada traz a origem
+`nova_arcadia`/`deserto_zhur`; o juiz conclui que "Nova Arcádia não consta na região pública" e, com a instrução
+"na dúvida, ok=false" (`:402`), reprova. Raças e facções do cânone (vrel, osshari, anões da fuligem, Mão Sombria)
+saem como "não verificáveis" pelo mesmo motivo: não cabem nos 400 caracteres. Só 4 ou 5 rejeições apontam
+contradição real da entrada (raça × aparência, ofício × legenda).
+
+**Consequência.** O critério (b) não mede a qualidade das entradas enquanto o juiz não souber qual região está
+avaliando. Conserto na SPEC-464: nome e id da região e lista curta do cânone no contexto, e reprovação por
+contradição, não por ausência no trecho. Depois do pouso: `reprocess` das rejeições `eval_lore` no staging e nova
+medição do R15(b). O piso de 70 % não muda.
 
 **Pendente.** Releitura dos critérios (c) e (e) no fecho da janela (10/12, 17:26 UTC). Os eventos de log da Vercel
 só ficam disponíveis por cerca de 55 minutos, então (c) e (e) em 24 h só contam o que o banco guarda
