@@ -1,6 +1,7 @@
 # SPEC-441 — revisão sol (review)
 
-> **Revisor:** Opus (papel Sol, `spec-reviewer`) · **Data:** 2026-12-09 · **Commit revisado:** `cced14eb`
+> **Revisor:** Opus (papel Sol, `spec-reviewer`) · **Data:** 2026-12-09 · **Commit revisado:** rodada 1 `cced14eb`, rodada 2 `464b485a`
+> Rodada 1 (`cced14eb`): veredito `CHANGES_REQUIRED` (P1-1). Rodada 2: seção no fim do arquivo.
 
 ## Escopo
 
@@ -128,4 +129,52 @@ gh run view 48304333721 → completed/success; JUnit: 19/19 do arquivo _local ex
 wc -l services/shared_pool.py → 945 (≤ 1.000; +5 como a spec previa)
 ```
 
-> **Veredito:** CHANGES_REQUIRED
+## Rodada 2 (`464b485a`, commits `5843afb6` e `464b485a`)
+
+Escopo: só os dois commits novos (autor: coordenador). `scripts/staging/migrations.py` (`cut_pending`,
+`parse_args`, `run(..., through=)`), 4 testes em `tests/test_spec191_staging_tools.py` e a spec (§3
+tabela de concorrência, §6 passos 1 e 7, Histórico).
+
+O que tentei derrubar:
+
+1. **Comparação de string `v <= through`.** `through` precisa ser a versão de uma migração local
+   (`cut_pending`, `scripts/staging/migrations.py:127-128`), e toda versão local e pendente vem do
+   regex `^(\d{14})_`. Com largura fixa e só dígitos, a ordem lexicográfica é a numérica. `""`, nome de
+   arquivo ou versão inexistente levantam `GuardError` (testado). Não derrubei.
+2. **`--through` anterior a tudo que está pendente ou já aplicado.** Sondado à mão:
+   `cut_pending(…, ["…100000", "…100100"], "20261111140000")` → `([], [ambas])`; pendentes vazias →
+   `([], [])`. Com `--apply`, o plano vazio não chama `apply_push`, `applied` fica `False` e
+   `held_back` lista o que ficou para depois na evidência. Inofensivo e visível.
+3. **A janela do P1-1.** O passo 1 (`push --through 20261209100000`, com o plano lido antes do
+   `--apply`) segura a contração; o passo 2 faz o deploy; só o passo 7 aplica a contração. A janela fecha.
+   Resta um caso menor no passo 7 (P3-4 abaixo). Uma migração de outra spec com versão **anterior** à
+   expansão, pendente no staging, entraria no passo 1 junto com a expansão; isso é a ordem normal da
+   `main` e aparece no `plan`.
+4. **`status`/`repair`.** O ramo `repair` e o `status` não tocam em `through` (o padrão é `None`), e
+   `parse_args` recusa `--through` fora do `push` (testado nos dois modos). `--through ""` passa no
+   `status` como falsy e é ignorado, sem efeito. O `push` sem `--through` segue igual
+   (`cut_pending(..., None)` devolve a lista inteira; testes antigos do arquivo verdes).
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P3-4 | P3 | `specs/SPEC-441-pool-compartilhado-tetos-de-texto-e-id.md:506` | O passo 7 usa `push` sem `--through` e diz que "o plano mostra só `20261209100100`". Se outra spec pousar uma migração na `main` (versão posterior) e a branch for sincronizada antes do smoke, o `push` do passo 7 aplica as duas juntas. Seria a migração alheia entrando sem o roteiro da própria spec. O plano a mostra, mas o texto não manda parar. | Passo 7 com `push --through 20261209100100`, e "se o `plan` tiver outra versão, parar". Pode entrar no próprio pouso, sem nova rodada de revisão. |
+
+**P3-2 fora do escopo: concordo.** O `reprocess --apply` do smoke roda uma vez, pelo coordenador, sem
+moderação concorrente no staging, e a corrida exige um veto manual entre a seleção e o restore de
+101 entradas. O R14 também não promete proteção contra isso. Antes de alguém usar o `reprocess` em
+produção com o dono moderando ao mesmo tempo, o P3-2 precisa estar fechado; registrar isso na pendência.
+
+Evidência da rodada 2: os 4 testes novos, rodados contra o `migrations.py` de `b4c88f61`, falham com
+`AttributeError` (`cut_pending`, `parse_args`) e `TypeError` (`run(through=…)`); na cabeça, verdes.
+
+```text
+pytest tests/test_spec191_staging_tools.py -k through (migrations.py de b4c88f61) → vermelhos: AttributeError ×2+, TypeError
+bash scripts/dev/pt.sh tests/test_spec191_staging_tools.py → 29 passed (rc 0)
+ruff check scripts/staging/migrations.py tests/test_spec191_staging_tools.py → All checks passed
+py.sh -I (sonda de cut_pending com through anterior e pendentes vazias) → ([], [ambas]) / ([], [])
+```
+
+Pendências da rodada 2: P3-4 (coordenador, texto da spec); P3-1/P3-2/P3-3 seguem como follow-ups no
+Histórico. P3-2 é pré-requisito para usar o `reprocess` com moderação concorrente.
+
+> **Veredito:** APPROVED_WITH_FOLLOWUPS
