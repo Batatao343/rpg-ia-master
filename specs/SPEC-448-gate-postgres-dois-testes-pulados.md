@@ -1,6 +1,6 @@
 # SPEC-448 — Os dois testes pulados do gate de Postgres: API variante no mesmo passo do `audit-local`
 
-> **Status:** `implemented` (executor 09/12; falta Etapa 3 do coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (executor 09/12; escopo reduzido em 09/12 pelo defeito de produto achado no run `48310436243`; falta Etapa 3 do coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-440 (`done`; criou `ALLOWED_SKIPS` e a regra "entrada que não pulou é erro"), SPEC-447 (`done`; deadlock do `lease`, sem ele o `audit-local` não fica verde em sequência)
 > **Desbloqueia:** `ALLOWED_SKIPS` vazio no gate; um lugar para rodar qualquer teste futuro que precise de API com flag diferente da compartilhada (padrão "API variante")
@@ -93,10 +93,10 @@ gate fica dentro do teto da SPEC-440 R14.
 
 ### Bloco C — teste da projeção (`test_projection_db_local.py`)
 
-- **R15 — Roda contra a variante.** `base` passa a ser `RPG_AUDIT_VARIANT_URL` (`:448`); a condição `RPG_AUDIT_PROJECTION_MODE ==
+- **R15 — (desvio 09/12: passa para a SPEC-450; o teste segue apontado para a variante, mas a variante não sobe em `post_response` e o teste fica em `ALLOWED_SKIPS` com motivo e diagnóstico por turno).** Roda contra a variante. `base` passa a ser `RPG_AUDIT_VARIANT_URL` (`:448`); a condição `RPG_AUDIT_PROJECTION_MODE ==
   "post_response"` fica (declara o modo da API que o teste espera). Docstring (`:436-438`) atualizada. Nenhuma asserção de `:478-516`
   muda.
-- **R16 — O teste não passa contra API `inline`.** O executor confirma no source e registra na §3.5 qual asserção do teste falha se a
+- **R16 — (desvio 09/12: passa para a SPEC-450; a linha que falha no canário de projeção deixa de ser medida aqui).** O teste não passa contra API `inline`. O executor confirma no source e registra na §3.5 qual asserção do teste falha se a
   API estiver em `inline` (candidata: `assert rows` de `:509`, porque o job `project_archive` só nasce com o derivado adiado,
   `services/projections.py:4-8`). Se nenhuma falhar, acrescenta uma asserção que distinga o modo (por exemplo, `lease_owner`/`worker`
   `api-post-response` no job, `routes/turn.py:1034-1043`) e registra. A prova é o canário (§6.2).
@@ -177,13 +177,14 @@ escrita sabendo do default novo": esta spec escolhe a segunda, e `services/card_
 | Run | Commit | Passo do gate | Job | passed / failed / skipped | Nota |
 |---|---|---|---|---|---|
 | referência (440) | `02525f75` | 76 s (`48286954709`) | 3 min 44 s | 419 / 0 / 2 | 2 skips permitidos |
-| vermelho (Etapa 1) | | | | | esperado: R7 da 440 reprova os 2 ids |
-| verde (Etapa 2) | | | | | esperado 421 / 0 / 0 |
-| canário (§6.2) | | | | | esperado: os 2 ids `failed` |
+| vermelho (Etapa 1) | `2332df0a` | | | 419 / 0 / 2 | run `48309487212`: `audit gate: testes pulados sem permissão (proibido)` com os 2 ids, como previsto |
+| cabeça (Etapa 2, 2 flags) | `c58b2791` | | | 420 / 1 / 0 | run `48310436243`: o espólio passou; `test_http_stream_post_response_db_e2e` falhou em `assert "error" not in kinds` (stream `accepted` e depois `error` `stale_version` 409): corrida real do `post_response` com banco (o job do turno N grava `version+1` entre o load e o claim do turno N+1, `routes/turn.py:1093-1100`, `workers/projection_jobs.py:87-96`, `infrastructure/postgres_turns.py:116`). Produto, vai para a SPEC-450 |
+| verde (variante só com `RPG_CARD_REWARDS`) | | | | | esperado 420 / 0 / 1 (1 skip permitido: projeção, SPEC-450) |
+| canário (§6.2) | | | | | esperado: o id do espólio `failed` (não `skipped`) |
 
 - Tempos depois: `<MEDIR: duração do passo "uv run python scripts/audit_local_gate.py" e do job infra-browser no run verde da Etapa 2 (gh run view <id> --json jobs), gravar na linha "verde" acima; teto SPEC-440 R14: passo ≤ 12 min, job ≤ 25 min>`.
 - Logins: 13 por run (ver R10).
-- R16: pelo source, a asserção que reprova em `inline` é `assert rows, "nenhum job project_archive enfileirado"` (o job só nasce com derivado adiado, `infrastructure/postgres_turns.py:55-72`); `lease_owner` não serve (o job limpa o dono ao concluir). Confirmação da linha no canário §6.2: `<MEDIR: linha que falhou no canário §6.2>`.
+- R16: pelo source, a asserção que reprova em `inline` é `assert rows, "nenhum job project_archive enfileirado"` (o job só nasce com derivado adiado, `infrastructure/postgres_turns.py:55-72`); `lease_owner` não serve (o job limpa o dono ao concluir). A linha que falha no canário de projeção passa para a SPEC-450.
 - Semeadura: offline (`make_state` + `RPG_CARD_REWARDS=on`, `grant_after_conflict(..., objective_result="cumprido", defeated=[], seed=448)`) gerou 3 ofertas; a confirmação no run verde segue com o coordenador (o teste asserta 1+ oferta e falha se vazia).
 - I1: `<MEDIR: diff de ids/resultado entre results.xml do run 48300445036 e do run verde, gravar aqui (esperado: só os 2 ids, de skipped para passed)>`.
 
@@ -258,18 +259,18 @@ Duas APIs como processos filhos do mesmo passo, compartilhando Postgres, GoTrue 
 
 ### Etapa 3 — Canário e fechamento (coordenador + executor)
 
-1. Canário §6.2 num commit descartável, run, revert (o revert é o commit final; o run verde depois do revert fecha).
+1. (Desvio 09/12: o canário é só do espólio.) Canário §6.2 num commit descartável, run, revert (o revert é o commit final; o run verde depois do revert fecha).
 2. 2 runs verdes seguidos depois do revert (a SPEC-447 mostrou que um verde isolado não prova o gate; 8 seria o padrão da 440, 2 basta
    aqui porque nenhum arquivo novo de fila entra — §8 D-448-6). Disparar **um de cada vez** (Docker Hub).
 3. Cabeçalho `done` com os run ids; `ESTADO_ATUAL.md` pelo coordenador.
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R16 atendidos; `ALLOWED_SKIPS == {}` na `main`.
+- [ ] R1–R14 atendidos; `ALLOWED_SKIPS` com uma só entrada (projeção `post_response`) na `main`; R15/R16 e o `ALLOWED_SKIPS` vazio passam para a SPEC-450.
 - [ ] Run vermelho da Etapa 1 registrado, com a mensagem de skip proibido para os dois ids.
 - [ ] Run verde da Etapa 2: os dois ids `passed`, 0 `<skipped>` no JUnit, 57 arquivos executados.
 - [ ] I1: diff de ids/resultado contra `48300445036` = só os dois ids (`skipped` → `passed`), registrado na §3.5.
-- [ ] Canário §6.2: os dois ids `failed` (não `skipped`) com a API variante sem as flags; revertido.
+- [ ] Canário §6.2: o id do espólio `failed` (não `skipped`) com a API variante sem `RPG_CARD_REWARDS`; revertido.
 - [ ] Passo do gate ≤ 12 min e job ≤ 25 min (SPEC-440 R14), com os tempos na §3.5.
 - [ ] Comentário de login com o total medido ≤ 15 (R10).
 - [ ] `git diff main...HEAD --stat` sem `.github/`, `evals/`, `services/`, `routes/`, `api*.py`, `scripts/audit_local_server.py`, `scripts/dev_stack.py`.
@@ -284,7 +285,7 @@ Não há LLM real (MockLLM forçado em `audit_local_server.py:38`; nenhum provid
 1. **Run verde** (Etapa 2): artefato `audit-local-results` com `summary.json` contendo `variant_api` e `exit_code: 0`; no `results.xml`,
    os dois ids com `<testcase>` sem `<skipped>`/`<failure>`.
 2. **Canário** (Etapa 3.1): commit descartável com `VARIANT_FLAGS = {}` (a variante sobe igual à compartilhada). Esperado: o teste do
-   espólio `failed` com 409 `card_rewards_off` na 1ª recusa; o da projeção `failed` na asserção do R16. Se algum dos dois **passar**,
+   espólio `failed` com 409 `card_rewards_off` na 1ª recusa (a projeção não entra no canário, SPEC-450). Se ele **passar**,
    a spec volta: o teste prova menos do que diz. Run id e linhas na §3.5.
 3. **Reversão:** o run seguinte ao revert verde (Etapa 3.2).
 
@@ -316,7 +317,7 @@ Não há LLM real (MockLLM forçado em `audit_local_server.py:38`; nenhum provid
 - **D-448-1 — Onde ligar `RPG_CARD_REWARDS` para o teste do espólio.** Opções: API compartilhada; API variante; `TestClient` em processo;
   ganhar o espólio em combate (§3.1). Recomendo **API variante + semear com `grant_after_conflict`**: é a única que não muda o payload dos
   4 arquivos que usam a API compartilhada (um deles de segurança) e não põe o runtime com banco dentro do pytest.
-- **D-448-2 — Uma variante com as duas flags × uma variante por teste.** Recomendo **uma variante com as duas** (§3.3): nenhuma flag
+- **D-448-2 — (desvio 09/12: uma variante, uma flag por enquanto, `RPG_CARD_REWARDS`; `post_response` volta com a SPEC-450).** Uma variante com as duas flags × uma variante por teste. Recomendava **uma variante com as duas** (§3.3): nenhuma flag
   alcança as asserções do outro teste, e é 1 processo em vez de 2. Se um dia um teste precisar de uma flag que conflite, a variante se
   divide nessa spec.
 - **D-448-3 — Fixar `RPG_CARD_DECK` nas APIs do gate × herdar o default.** Recomendo **herdar** (§3.4): as duas APIs ficam no mesmo
@@ -338,3 +339,4 @@ Não há LLM real (MockLLM forçado em `audit_local_server.py:38`; nenhum provid
 
 - 2026-12-09 — `draft` (spec-author).
 - 2026-12-09 — `implemented` (executor): commit 1 só testes + `ALLOWED_SKIPS` vazio; commit 2 gate com `server_envs`/`pytest_env`/`build_summary`/`_wait_ready`/`_stop`. Medições offline gravadas na §3.5.
+- 2026-12-09 — desvio: run `48310436243` achou corrida real de `post_response` com banco (`stale_version`); variante só com `RPG_CARD_REWARDS`, `ALLOWED_SKIPS` com 1 entrada (SPEC-450), diagnóstico por turno no teste de projeção.

@@ -73,11 +73,6 @@ RPG_AUDIT_BROWSER_URL:
   default: null
   spec: SPEC-337
   note: "só teste/CI/desenvolvimento (audit browser url)"
-RPG_AUDIT_PROJECTION_MODE:
-  kind: dev
-  default: null
-  spec: SPEC-440
-  note: "só teste/CI/desenvolvimento (audit projection mode)"
 RPG_AUDIT_VARIANT_URL:
   kind: dev
   default: null

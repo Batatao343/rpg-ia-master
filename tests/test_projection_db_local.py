@@ -478,7 +478,15 @@ def test_http_stream_post_response_db_e2e(infra):
             assert created.status_code == 200, created.text
             game = created.json()["game_id"]
             versions = []
-            for text in ("Observo a praça.", "Converso com o taverneiro.", "Sigo pela estrada."):
+
+            def _diag(turn):
+                """Turno e `projections` (status/versões) do estado; sem dado do jogador."""
+                got = client.get("/game/state", params={"game_id": game})
+                proj = got.json().get("projections") if got.status_code == 200 else got.status_code
+                return f"turno {turn} game_id={game} projections={proj}"
+
+            texts = ("Observo a praça.", "Converso com o taverneiro.", "Sigo pela estrada.")
+            for turn, text in enumerate(texts, start=1):
                 events, name = [], None
                 with client.stream(
                     "POST",
@@ -493,8 +501,12 @@ def test_http_stream_post_response_db_e2e(infra):
                             events.append((name, json.loads(line[6:])))
                             name = None
                 kinds = [k for k, _ in events]
-                assert "error" not in kinds, events
-                assert kinds.index("narrative") < kinds.index("state")
+                assert "error" not in kinds, (
+                    _diag(turn),
+                    kinds,
+                    [payload for kind, payload in events if kind == "error"],
+                )
+                assert kinds.index("narrative") < kinds.index("state"), _diag(turn)
                 final = dict(events)["state"]
                 versions.append(final["projections"]["canonical_version"])
             assert versions == sorted(versions) and len(set(versions)) == 3
