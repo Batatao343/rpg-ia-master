@@ -36,7 +36,7 @@ from langchain_community.vectorstores import FAISS
 from langchain_core.embeddings import Embeddings
 
 from observability.telemetry import log_event as _log_event
-from services import embedding_guard
+from services import embedding_guard, index_paths
 from services.embedding_guard import MAX_BACKOFF_SECONDS as _MAX_BACKOFF_SECONDS
 from services.embedding_guard import parse_retry_after as _parse_retry_after
 from services.env import is_database_profile
@@ -797,11 +797,8 @@ def _save_index(db, path: str, provider: str) -> None:
     # SPEC-234 R10: grava em diretorio temporario e troca arquivo a arquivo,
     # para uma falha no meio nao deixar o indice meio escrito.
     import shutil
-    import tempfile
 
-    parent = os.path.dirname(os.path.abspath(path)) or "."
-    os.makedirs(parent, exist_ok=True)
-    tmp = tempfile.mkdtemp(prefix=".idx-", dir=parent)
+    tmp = index_paths.staging_dir(path)
     try:
         db.save_local(tmp)
         os.makedirs(path, exist_ok=True)
