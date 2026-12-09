@@ -79,7 +79,7 @@ def is_fardo(card: dict | None) -> bool:
 
 
 def mode() -> Mode:
-    raw = str(os.getenv("RPG_CARD_DECK", "off") or "off").strip().lower()
+    raw = str(os.getenv("RPG_CARD_DECK", "on") or "off").strip().lower()
     return raw if raw in ("off", "shadow", "on") else "off"  # type: ignore[return-value]
 
 
