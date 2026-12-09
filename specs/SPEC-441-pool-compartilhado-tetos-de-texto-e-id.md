@@ -1,6 +1,6 @@
 # SPEC-441 — Pool compartilhado: tetos de texto, formato do id e leitura do `rpg_api` sem dados de origem
 
-> **Status:** `implemented` (Etapas 1 a 6 em 09/12, faltam CI, smoke e revisão; antes in-progress; 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (09/12: Etapas 1 a 6 executadas; revisão Opus em 2 rodadas, `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-441-sol-review.md`; o P1-1 da rodada 1 virou `migrations.py push --through`); `audit-local` verde com os 6 testes `_local` novos e o pgTAP; faltam o smoke de staging da §6 e a medição do R15 24 h depois; antes `implemented`; 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-297 `done` (pool compartilhado). **Pousa depois da SPEC-440** (gate do `audit-local`): os testes de stack desta spec moram em `tests/test_spec297_shared_pool_local.py`, que só roda no CI depois que a 440 estiver na `main` (§3.6). A execução das Etapas 1 a 4 pode começar antes.
 > **Desbloqueia:** a decisão do dono de ligar `RPG_SHARED_POOL=on` em produção (a spec entrega a medição e o fechamento do P2-3; ligar não faz parte dela).
