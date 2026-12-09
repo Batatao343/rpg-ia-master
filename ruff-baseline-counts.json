@@ -1912,9 +1912,6 @@
   "tests/test_usage_metering.py": {
    "C401": 1
   },
-  "tests/test_visual_assets.py": {
-   "F401": 2
-  },
   "tests/test_wallet_local.py": {
    "I001": 1,
    "SIM117": 6

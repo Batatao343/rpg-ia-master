@@ -44,7 +44,11 @@ def public_copy(tmp_path_factory):
 @pytest.fixture
 def env(tmp_path, public_copy):
     catalog = tmp_path / "visual_assets.json"
-    shutil.copy(ROOT / "data" / "visual_assets.json", catalog)
+    data = json.loads((ROOT / "data" / "visual_assets.json").read_text(encoding="utf-8"))
+    data["assets"] = [  # catalogo de partida sem arte de bestiario (SPEC-445 R7)
+        a for a in data["assets"] if (a.get("source") or {}).get("bundle") != imp.BUNDLE
+    ]
+    catalog.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     pasta = tmp_path / "in"
     (pasta / "criaturas").mkdir(parents=True)
     (pasta / "familias").mkdir()
@@ -153,3 +157,37 @@ def test_catalog_reader_resolves_the_imported_creature(env, monkeypatch):
         )
     finally:
         visual_catalog._cached_catalog.cache_clear()
+
+
+def test_import_npc_portrait_from_npcs_folder(env):
+    """SPEC-445 R1: `npcs/{entity_id}.png` entra como `npc:{entity_id}`."""
+    pasta, kw, public = env
+    (pasta / "npcs").mkdir()
+    (pasta / "npcs" / "npc_vorrnak.png").write_bytes(_png(5, 700))
+    assert imp.import_folder(pasta, **kw) == {"added": 1, "unchanged": 0}
+    data = json.loads(kw["catalog_path"].read_text(encoding="utf-8"))
+    entry = next(a for a in data["assets"] if a["subject_id"] == "npc_vorrnak")
+    assert entry["subject_type"] == "npc"
+    assert entry["title"] == "Vorrnak"
+    assert entry["asset_id"] == "VAL-BST-NPC-NPC_VORRNAK-001"
+    assert entry["variants"]["display"]["url"].startswith("/art/v1/bestiario/npcs/npc_vorrnak/")
+    assert validate_visual_assets(str(kw["catalog_path"]), str(public)) == []
+
+
+def test_unknown_npc_id_fails_without_writing(env):
+    pasta, kw, public = env
+    (pasta / "npcs").mkdir()
+    (pasta / "npcs" / "npc_nao_existe.png").write_bytes(_png(6, 600))
+    before = kw["catalog_path"].read_text(encoding="utf-8")
+    with pytest.raises(imp.ImportErrorArt):
+        imp.import_folder(pasta, **kw)
+    assert kw["catalog_path"].read_text(encoding="utf-8") == before
+    assert not kw["out_dir"].exists()
+
+
+def test_npc_with_handoff_art_requires_force(env):
+    pasta, kw, public = env
+    (pasta / "npcs").mkdir()
+    (pasta / "npcs" / "npc_grum.png").write_bytes(_png(7, 600))
+    with pytest.raises(imp.ImportErrorArt, match="CURADA"):
+        imp.import_folder(pasta, **kw)

@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,11 @@ from typing import Any
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from services.visual_catalog import BESTIARY_BUNDLE  # noqa: E402
+
 CATALOG_PATH = ROOT / "data" / "visual_assets.json"
 OUTPUT_ROOT = ROOT / "web" / "public" / "art" / "v1"
 
@@ -193,6 +199,14 @@ def _build_asset(
     }
 
 
+def preserved_bestiary_assets(catalog_path: Path) -> list[dict[str, Any]]:
+    """SPEC-445 R6: entradas do bestiario (`import_bestiary_art.py`) que o handoff nao reconstroi."""
+    if not catalog_path.is_file():
+        return []
+    assets = json.loads(catalog_path.read_text(encoding="utf-8")).get("assets") or []
+    return [a for a in assets if (a.get("source") or {}).get("bundle") == BESTIARY_BUNDLE]
+
+
 def import_assets(
     source_root: Path,
     catalog_path: Path = CATALOG_PATH,
@@ -221,6 +235,8 @@ def import_assets(
         # catálogo. Remoção de sobras só acontece com --prune explícito.
         if output_root.exists() and not prune:
             shutil.copytree(output_root, temp_output)
+        elif (output_root / "bestiario").is_dir():  # --prune nunca apaga a arte do bestiario
+            shutil.copytree(output_root / "bestiario", temp_output / "bestiario")
         assets = [
             _build_asset(_find_row(rows, filename), kind, subject_id, source_root, temp_output)
             for kind, subject_id, filename in selections
@@ -230,10 +246,11 @@ def import_assets(
             for variant in asset["variants"].values():
                 name = Path(variant["url"]).name
                 variant["url"] = f"/art/v1/{asset['subject_type']}/{name}"
+        bestiary = preserved_bestiary_assets(catalog_path)
         by_subject = {(a["subject_type"], a["subject_id"]): a["asset_id"] for a in assets}
         catalog = {
             "schema_version": 1,
-            "assets": sorted(assets, key=lambda a: (a["subject_type"], a["subject_id"])),
+            "assets": sorted(assets, key=lambda a: (a["subject_type"], a["subject_id"])) + bestiary,
             "creation": {
                 "races": {sid: by_subject[("race", sid)] for sid in RACE_SOURCES},
                 "classes": {sid: by_subject[("class", sid)] for sid in CLASS_SOURCES},
