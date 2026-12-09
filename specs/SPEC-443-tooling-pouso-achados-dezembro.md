@@ -1,8 +1,8 @@
 # SPEC-443 — Ferramentas de pouso: achados de 04 a 09/12
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
-> **Depende de:** nada (o item L, que dependia da SPEC-440, saiu do escopo: §2 "Fora de escopo")
+> **Depende de:** nada (o item L, que dependia da SPEC-440, saiu do escopo: §2 "Fora de escopo"; virou a SPEC-448, reservada em 09/12)
 > **Desbloqueia:** pousos da leva sem rodada extra de CI; o PR semanal do grupo npm do Dependabot
 > **Risco:** `baixo` (ferramentas de pouso, scripts de staging, um teste e2e e a configuração do Dependabot; nenhum caminho de produto). Justificativa e o item mais sensível em §7.
 > **Requer:** web: referência de configuração do Dependabot, chave `groups.<nome>.exclude-patterns` (item K) · staging (smoke da §6, itens H e I)
@@ -163,7 +163,13 @@ mede a partida a frio) e a do `post_deploy_smoke` também (`scripts/post_deploy_
 local derruba a primeira conexão de vez em quando e o `health` sai vermelho sem o deploy estar quebrado.
 
 - **R17 — `s192.vercel` cai para a CLI logada.** Se a execução com o token sai com código ≠ 0 e a saída contém a
-  mensagem de token recusado da CLI (texto exato medido na Etapa 0: <MEDIR: no principal, `VERCEL_TOKEN=invalido npx --yes vercel@64.2.0 whoami 2>&1 | tail -3`>),
+  mensagem de token recusado da CLI (medida na Etapa 0, 09/12, CLI 64.2.0, código de saída 1 nas duas formas: **(a)** token malformado, no stderr:
+  `Error: The token provided via VERCEL_TOKEN environment variable is not valid. Please provide a valid token.`;
+  **(b)** o token real do `.env.staging`, recusado desde 05/12, no stdout em JSON: `"status": "error"`,
+  `"reason": "forbidden"`, `"message": "Not authorized: Trying to access resource under scope \"<escopo>\". You must
+  re-authenticate to this scope or use a token with access to this scope."`. A forma (b) é a que aconteceu de
+  verdade; o casamento cobre as duas: o trecho `The token provided via VERCEL_TOKEN environment variable is not valid`
+  ou o par `"reason": "forbidden"` + `use a token with access to this scope`),
   `s192.vercel` repete o mesmo comando uma vez com `VERCEL_TOKEN` removido do ambiente e devolve esse resultado.
   O stderr ganha uma linha `s192.vercel: VERCEL_TOKEN recusado; usando a sessão logada da CLI (renove o token no
   .env.staging)`. O token nunca vai para argv nem para a saída. Outro erro não dispara a repetição.
@@ -314,10 +320,16 @@ As etapas 1 a 8 são independentes e podem pousar em qualquer ordem. Duas tocam 
 
 ### Etapa 0 — medições e fontes (coordenador, antes de `approved`)
 
-1. Trocar o `<MEDIR:` do R17 pelo texto real da recusa de token da CLI da Vercel.
+1. Texto real da recusa de token da CLI da Vercel: **medido em 09/12**, gravado no R17 (duas formas: token malformado e token sem acesso ao escopo).
 2. Conferir que `headSha` de um run `pull_request` do `validate` é a cabeça do PR, não o merge commit:
-   <MEDIR: `gh run list --workflow validate.yml --event pull_request --json headSha,headBranch,event,conclusion --limit 3` comparado com `gh pr view <n> --json headRefOid` do mesmo PR>.
-3. Tempo atual dos quatro gates do R9: <MEDIR: `time bash scripts/dev/pt.sh tests/test_ruff_counts.py tests/test_flag_registry.py tests/test_log_event_registry.py tests/test_size_budget.py`>.
+   **medido em 09/12:** `gh run list --workflow validate.yml --event pull_request --json headSha,headBranch,event,conclusion --limit 3`
+   devolveu `headSha` `4768acad…` (`spec-440`, `success`), `cf6c0a0c…` (`failure`) e `d3ee4d65…` (`cancelled`);
+   `gh pr view 90 --json headRefOid` devolveu `4768acad9990fa0c2bb5e40a99d5c927299cd693`. O `headSha` é a cabeça do
+   PR, não o merge commit: a regra do R2 (sha exato da cabeça) vale como escrita.
+3. Tempo atual dos quatro gates do R9, **medido em 09/12** nesta máquina (um agente rodando ao lado):
+   `time bash scripts/dev/pt.sh tests/test_ruff_counts.py tests/test_flag_registry.py tests/test_log_event_registry.py tests/test_size_budget.py`
+   → `34 passed in 174.84s`, `real 3m35.970s`. É o custo de uma chamada de `pt.sh --gates`: o subagente roda uma vez
+   antes do hand-back, não a cada edição.
 4. Gravar `docs/spec443/fontes.md` com a referência de `groups.<nome>.exclude-patterns` do Dependabot (URL, data,
    trecho ≤ 10 linhas). Se a chave não existir ou não tiver essa semântica, o R21 volta para o autor.
 
@@ -430,7 +442,7 @@ As etapas 1 a 8 são independentes e podem pousar em qualquer ordem. Duas tocam 
 
 ## 5. Critérios de aceite
 
-- [ ] Etapa 0 feita: nenhum `<MEDIR:` restante e `docs/spec443/fontes.md` gravado.
+- [x] Etapa 0 feita: nenhuma medição pendente e `docs/spec443/fontes.md` gravado. (09/12, coordenador: R17 com as duas formas da recusa, `headSha` = cabeça do PR, gates em 174,84 s)
 - [ ] Os testes novos das Etapas 1 a 6 e 8 foram vistos vermelhos antes da implementação (os de invariante
       podem já estar verdes; marcados com `# red-green: guarda — …` se a Etapa 5 já tiver pousado).
 - [ ] O e2e do 293 falha com `previewDelayMs = 200` antes da correção e passa depois, inclusive com `--repeat-each=10`.
@@ -458,7 +470,7 @@ Não há LLM nesta spec. O smoke é de infraestrutura, feito pelo coordenador:
 
 ## Não rodou e por quê
 
-- `<MEDIR:` da Etapa 0: pedem rede (`gh`, `npx vercel`) ou pytest, que o autor não roda; ficam com o coordenador.
+- Medições da Etapa 0: pediam rede (`gh`, `npx vercel`) ou pytest, que o autor não roda; o coordenador fez em 09/12.
 - Efeito do R21 no PR real do grupo npm: só aparece na próxima rodada semanal do Dependabot (ou com
   `@dependabot recreate` no PR do grupo), depois do pouso.
 
