@@ -381,7 +381,7 @@ class _JinaEmbeddingsHTTPX(Embeddings):
             if end is not None:
                 left = embedding_guard.remaining(end)
                 if left < embedding_guard.min_attempt_s():
-                    raise last_error or embedding_guard.EmbeddingSkipped("embedding budget spent")
+                    raise embedding_guard.budget_spent(end, last_error)
                 extra["timeout"] = httpx.Timeout(left)
             started = time.perf_counter()
             try:

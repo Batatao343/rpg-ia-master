@@ -88,6 +88,10 @@ def log_boot_once(env=None, *, force: bool = False) -> bool:
                 code="telemetry_secret_weak",
                 present=bool(secret),
             )
+        from services import embedding_guard
+
+        for code in embedding_guard.config_warnings(env):
+            log_event("runtime", "config_warning", level="warning", code=code, present=True)
         if not _git_sha(env):
             log_event("runtime", "config_warning", level="warning", code="git_sha_missing")
         if hosted and not str(env.get("RPG_CORS_ORIGINS", "")).strip():

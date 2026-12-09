@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -25,6 +25,10 @@ MAX_BACKOFF_SECONDS: float = 60.0
 _MIN_ATTEMPT_S = 0.1
 _DEFAULT_TIMEOUT_S = 6.0
 _DEFAULT_BREAKER_S = 60.0
+_TIMEOUT_RANGE = (2 * _MIN_ATTEMPT_S, 30.0)  # SPEC-444 R3: a 1a tentativa nunca nasce pulada
+_BREAKER_RANGE = (0.0, 86400.0)
+_TIMEOUT_VAR = "RPG_EMBEDDING_QUERY_TIMEOUT_S"
+_BREAKER_VAR = "RPG_EMBEDDING_BREAKER_S"
 
 
 class EmbeddingSkipped(RuntimeError):
@@ -67,11 +71,30 @@ def _env_float(name: str, default: float, low: float, high: float) -> float:
 
 
 def query_timeout_s() -> float:
-    return _env_float("RPG_EMBEDDING_QUERY_TIMEOUT_S", _DEFAULT_TIMEOUT_S, 0.1, 30.0)
+    return _env_float(_TIMEOUT_VAR, _DEFAULT_TIMEOUT_S, *_TIMEOUT_RANGE)
 
 
 def breaker_s() -> float:
-    return _env_float("RPG_EMBEDDING_BREAKER_S", _DEFAULT_BREAKER_S, 0.0, 86400.0)
+    return _env_float(_BREAKER_VAR, _DEFAULT_BREAKER_S, *_BREAKER_RANGE)
+
+
+def config_warnings(env: Mapping[str, str]) -> list[str]:
+    """SPEC-444 R4: codigos de aviso para variaveis presentes e rejeitadas (valor nunca sai)."""
+    out: list[str] = []
+    for name, (low, high), code in (
+        (_TIMEOUT_VAR, _TIMEOUT_RANGE, "embedding_query_timeout_invalid"),
+        (_BREAKER_VAR, _BREAKER_RANGE, "embedding_breaker_invalid"),
+    ):
+        raw = str(env.get(name, "")).strip()
+        if not raw:
+            continue
+        try:
+            ok = low <= float(raw) <= high
+        except ValueError:
+            ok = False
+        if not ok:
+            out.append(code)
+    return out
 
 
 @contextmanager
@@ -122,6 +145,15 @@ def _degraded(reason: str, waited_ms: int) -> None:
         budget_ms=int(query_timeout_s() * 1000),
         breaker_s=int(breaker_s()),
     )
+
+
+def budget_spent(end: float, last_error: Exception | None) -> Exception:
+    """Orcamento esgotado antes da tentativa: loga (SPEC-444 R1) e devolve o que levantar.
+
+    Nao abre o disjuntor: o provedor nao foi chamado (R2)."""
+    waited_ms = max(0, int((query_timeout_s() - remaining(end)) * 1000))
+    _degraded("budget_spent", waited_ms)
+    return last_error or EmbeddingSkipped("embedding budget spent")
 
 
 def check_breaker(model: str) -> None:

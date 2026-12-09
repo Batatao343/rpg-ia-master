@@ -369,7 +369,7 @@ RPG_EMBEDDING_QUERY_TIMEOUT_S:
   kind: ops
   default: "6.0"
   spec: SPEC-419
-  note: "orçamento total (s) do embedding da consulta interativa do turno"
+  note: "orçamento total (s) do embedding da consulta interativa do turno; faixa [0.2, 30], fora dela vale 6.0 com aviso no boot (SPEC-444)"
 RPG_EMBEDDING_MAX_CONCURRENCY:
   kind: ops
   default: null
