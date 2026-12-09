@@ -5,7 +5,7 @@
 
 ---
 
-## 2026-12-08 — SPEC-413 e SPEC-437 fechadas com a suíte no CI; staging em `d43e1b0d`; leva dos achados das outras conversas (437–440)
+## 2026-12-08 — SPEC-413, 437, 438 e 439 fechadas com a suíte no CI; staging em `e1e6d290`; leva dos achados das outras conversas (437–446)
 
 Pedido do dono: "termina tudo ai" e, em seguida, "inclusive o das outras conversas". Respostas dele no dia: piso de
 RAM liberado (um agente por vez, testes de escopo com 2 workers) e CI por PR em todos os pousos da leva.
@@ -32,9 +32,38 @@ RAM liberado (um agente por vez, testes de escopo com 2 workers) e CI por PR em 
   suíte foi a contagem do ruff, apertada. Smoke real em `docs/spec437/smoke.md`. Limites conhecidos na spec: aspa
   reta colada a palavra dos dois lados ainda pode sair dobrada; saves antigos com "..." não foram migrados.
 - **Staging = `d43e1b0d`** (segundo deploy do dia, com a 437): `/health` com o sha certo e os 3 smokes verdes.
-- **438 escrita, aprovada por delegação e implementada** (branch `spec-438`, PR #88): a tela com "Derrota", "Você
-  escapou", XP e nível juntos vinha de 4 vereditos calculados em lugares diferentes; a inimiga que voltava viva
-  como aliada vinha de o `npc_killed` nunca disparar (id de runtime diferente do id do grafo). Em revisão.
+- **438 `done`** (pouso `a5dfc01f`, PR #88): a tela com "Derrota", "Você escapou", XP e nível juntos vinha de 4
+  vereditos calculados em lugares diferentes; agora há um só (`services/combat_verdict.py`), e a luta em que todos
+  os inimigos caem e o herói fica com Ferimento Crítico fecha como vitória com o motivo `hero_fell`. A inimiga que
+  voltava viva como aliada vinha de o `npc_killed` nunca disparar (id de runtime diferente do id do grafo);
+  `services/npc_combat_fate.py` grava o destino do NPC. Decisões por delegação que o dono pode vetar: golpe letal
+  mata o NPC canônico (e isso fecha quests e arcos dele, SPEC-230); inimigo que sobrevive sai da cena com a relação
+  limitada a 2. Revisão Opus em 2 rodadas (`APPROVED_WITH_FOLLOWUPS`). Seguimentos: a saída antecipada do combate
+  (`agents/combat.py:2467`) não grava o motivo nem o destino do NPC; cenários 2 e 3 do smoke real não rodaram.
+- **439 `done`** (pouso `e1e6d290`, PR #89): "Viajo para X" com X fora da vizinhança respondia só "não há rota
+  direta". Agora a resposta traz o caminho mais curto e o primeiro trecho, em Python, sem LLM e sem mudar o estado
+  (`services/travel_route.py`). "Pego a estrada para X" vai direto à narração só quando X é destino reconhecido.
+  Revisão Opus em 3 rodadas: achou que o atalho de estrada pulava a checagem de destino ("Tomo o caminho até o
+  balcão" virava viagem) e um teste instável (clima sorteado mexe no relógio). Seguimentos: nome próprio que é NPC
+  ou ponto cardeal recebe a recusa seca; "já está em <cidade>" engole movimento dentro da cena; "rumo ao" fora do
+  atalho.
+- **Staging = `e1e6d290`** (terceiro deploy do dia, com a 438 e a 439): `/health` com o sha certo e os 3 smokes
+  verdes.
+- **Flake de e2e identificado:** `web/e2e/deck-combat-342.spec.ts:293` falhou duas vezes seguidas no PR #88 e
+  passou na terceira. É corrida do teste: o Escape aborta a prévia `/game/combat/preview` em voo e a fixture conta
+  o aborto como erro. O mesmo código web tinha passado antes. O conserto fica na SPEC-443.
+- **Reservadas** (`183fba4f`): 441 (pool: tetos de texto, formato de id e grant por coluna), 442 (NPC apresentado no
+  descanso gravado sem IA, 422 D4 (b)), 443 (tooling de pouso), 444 (timeout de embedding sem log e memória vetorial
+  em caminho com acento), 445 (6 retratos do bestiário), 446 (baralho ligado por default, 384 G2).
+- **440 em execução** (branch `spec-440`, PR #90, risco alto): o inventário real são 40 arquivos de teste que
+  dependem da stack e não rodavam em nenhum workflow (33 com marca, 5 sem marca que leem `RPG_TEST_DATABASE_URL`, 2
+  de browser/chaos). A Etapa 1 criou o gate de inventário na suíte default e a regra de que skip em arquivo do gate
+  reprova. Lotes A e B no `audit-local`: de 84 para 339 testes, passo do gate de 63 s para 79 s. Primeiro achado: os
+  26 testes de checkout Stripe estavam podres desde a renovação dos rate cards (relógio fixo em 13/10, antes do card
+  de 04/12); agora derivam o instante do card instalado. Lotes C e D em curso.
+- **441 escrita** (branch `spec-441`, `draft`): seguimento da 297. Teto de `persona`/`appearance` do NPC no pool
+  sobe para 2.400/1.000; id derivado do nome passa a ser aceito; view `app.shared_pool_tenant` fecha a leitura de
+  dados de origem pelo `rpg_api`. Pousa depois da 440.
 - **Dependabot #83** (grupo npm): atualizado sobre a `main`; segue vermelho por um teste de eval que fixa
   `@playwright/test` em `^1.64.1` (snapshot visual). Fica com o dono.
 - **429 §6.3:** nenhum `stream_interrupted` novo no staging desde 05/12.
