@@ -1,6 +1,6 @@
 # SPEC-457 — Combate: a saída antecipada sem inimigo ativo usa o mesmo veredito, motivo e destino de NPC do fim normal
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 na opção (A) recomendada pelo autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12, falta revisão Opus e suíte completa no CI; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 na opção (A) recomendada pelo autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** follow-up 438-P3-1 (`handoffs/SPEC-438-sol-review.md:22`, `:135`; `specs/SPEC-438-combate-cartas-desfecho-coerente-e-derrotados.md:297`), item 1 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:11`.
 > **Depende de:** SPEC-203 (desfecho do encontro, R10 replay), SPEC-226 (XP por abate), SPEC-230 (ciclo de vida do NPC), SPEC-398 (`outcome_reason`), SPEC-438 (veredito único e destino do NPC), SPEC-451 (gêmeos `on` do ciclo com reload). Todas `done`.
@@ -182,13 +182,13 @@ Antes do primeiro teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R8, R11: testes da Etapa 1 verdes nos dois modos; os marcados "vermelho hoje" foram vistos falhar antes da implementação (saída no registro).
-- [ ] R9: oráculo da Etapa 3 verde nos dois modos e visto reprovar contra a `main`.
-- [ ] R10, R12: testes da Etapa 4 verdes.
-- [ ] I2: golden da SPEC-382 e os testes da Etapa 2 verdes **sem** edição.
-- [ ] R13: `agents/combat.py` ≤ 3.913 linhas; `tests/test_size_budget.py` verde sem `--update`; funções novas ≤ 60 linhas.
-- [ ] Nenhum `with_structured_output` nem `get_llm` novo.
-- [ ] Saves antigos continuam carregando (R12).
+- [x] R1–R8, R11: testes da Etapa 1 verdes nos dois modos; os marcados "vermelho hoje" foram vistos falhar antes da implementação (saída no registro).
+- [x] R9: oráculo da Etapa 3 verde nos dois modos e visto reprovar contra a `main`.
+- [x] R10, R12: testes da Etapa 4 verdes.
+- [x] I2: golden da SPEC-382 e os testes da Etapa 2 verdes **sem** edição.
+- [x] R13: `agents/combat.py` ≤ 3.913 linhas; `tests/test_size_budget.py` verde sem `--update`; funções novas ≤ 60 linhas.
+- [x] Nenhum `with_structured_output` nem `get_llm` novo.
+- [x] Saves antigos continuam carregando (R12).
 - [ ] `uv run pytest` verde (suíte completa offline, no CI do PR) e gate de Postgres verde no CI.
 - [ ] `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
 
@@ -231,3 +231,12 @@ Aprovação por delegação (09/12): a recomendação do autor vale, salvo veto.
 
 - 2026-12-09 — draft (autor: spec-author Opus).
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D4 na opção (A) recomendada pelo autor.
+- 2026-12-09 — implemented (executor Sonnet; revisão Opus e suíte completa pendentes).
+
+## Registro de implementação (09/12)
+
+- **Probe da Etapa 0.1** (corpo de `_combat_no_active_result` trocado por `raise`, nos 8 arquivos da etapa, 130 testes): 1 falha, `tests/test_conflict_summary_lifecycle.py::test_grafo_real_consume_combate_loot_e_summary_no_mesmo_invoke` (grafo real, `off`, inimigo morto sem `xp_awarded`, combate ativo com cena aberta). Nenhum teste do golden da SPEC-382, de `test_encounter_lifecycle_reload`, `test_npc_combat_fate`, `test_combat_verdict`, `test_card_rewards`, `test_fase26` nem `test_objectives` alcança o atalho: a leitura da §1 (raro, só estado injetado) se confirmou. Rascunho desfeito.
+- **Vermelhos** (antes do código, 36 de 38 casos de `tests/test_combat_early_close.py`, nos dois modos): os 2 que passavam eram o guarda de I3 (`morte_registrada_nao_repete_evento`).
+- **Saldo de linhas:** `agents/combat.py` 3.913 -> 3.884 (-29; a estimativa da §3 era -38 porque o `import` e a chamada ficaram maiores); `size_budget.py --tighten` gravou 3.884. `services/combat_early_close.py`: 141 linhas, maior função (`close_no_active`) abaixo de 60.
+- **Desvios:** (1) `close_no_active` faz `copy.deepcopy(player)` no início (R10: `reset_card_usage` mexe em `card_usage` aninhado, que o `dict(...)` raso do nó compartilha com o estado de entrada); (2) `_apply_npc_fate` semeia `result["party"]` com a party do estado antes de `apply_fates_to_result`, porque ele lê `result.get("party", [])` e uma morte de ficha gravaria `party=[]` por cima do grupo; sem mudança em `npc_combat_fate`; (3) o oráculo usa o `run_round` real no `on` e o roteirizado no `off`, com o estado final forçado (kill/flee/surrender), como os gêmeos da SPEC-451.
+

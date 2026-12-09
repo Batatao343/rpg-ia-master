@@ -30,6 +30,7 @@ from agents.bestiary import generate_new_enemy
 from llm_setup import ModelTier, get_llm
 from observability.telemetry import log_event as _log_event
 from services import card_rewards, card_status, death_flow
+from services import combat_early_close as early
 from services import combat_verdict as _cv
 from services import conflict_orchestrator as orch
 from services import conflict_scene as cs
@@ -2447,43 +2448,25 @@ def _combat_no_active_result(t: _CombatTurn) -> dict:
     t.allies = [
         orch.ensure_combat_sheet(dict(a), is_ally=True) for a in t.party if a.get("active")
     ] + [orch.ensure_combat_sheet(dict(a), is_ally=True) for a in t.scene_tr]
-    # Saves legados podem ter somente o status textual. O summary precisa das
-    # flags canônicas usadas por build_summary.
-    for participant in t.enemies + t.allies:
-        status = str(participant.get("status") or "").lower()
-        if status == "morto":
-            participant["dead"] = True
-            participant["conscious"] = False
-        elif status == "fugiu":
-            participant["fled"] = True
-        elif status == "rendido":
-            participant["surrendered"] = True
+    early.mark_legacy_statuses(t.enemies + t.allies)
     t.conflict_sum = summ.build_summary(
         [t.player] + t.enemies + t.allies,
         scene=t.scene,
         extras={"turn": t.turn, "conflict_id": t.combat_meta.get("instance_id")},
     )
     t.combat_meta["last_player_action"] = _canonical_player_action(None, {}, attempted=False)
-    early_outcome = _encounter_outcome(
-        player=t.player, enemies=t.enemies, hero_fled=False, player_dead=False
+    return early.close_no_active(
+        state=t.state,
+        player=t.player,
+        enemies=t.enemies,
+        scene=t.scene,
+        combat_meta=t.combat_meta,
+        conflict_sum=t.conflict_sum,
+        is_simulation=t.is_simulation,
+        turn=t.turn,
+        finish=_finish_encounter,
+        kill_events=_kill_events,
     )
-    t.combat_meta = _finish_encounter(
-        t.combat_meta, t.enemies, early_outcome, loot=not t.is_simulation
-    )
-    return {
-        "messages": [AIMessage(content="O silêncio retorna ao campo. Vitória.")],
-        "next": "loot",
-        "combat_target": None,
-        "enemies": [],
-        "conflict_summary": t.conflict_sum,
-        "combat": {
-            **t.combat_meta,
-            "active": False,
-            "round": t.combat_meta.get("round", 0),
-            "scene": None,
-        },
-        "archive_due": True,
-    }
 
 
 def _combat_assemble_sides(t: _CombatTurn) -> None:
@@ -3439,19 +3422,7 @@ def _combat_aftermath(t: _CombatTurn) -> None:
         t.status_logs += _saber_logs  # R14
         t.bk_changed = True
     if t.combat_over and not t.player_dead:
-        for participant in [t.player] + t.allies:
-            if (
-                not participant.get("dead")
-                and not participant.get("estado_terminal")
-                and not death_flow.critical_spaces_full(participant)
-            ):
-                death_flow.reset_terminal_episode(participant)  # SPEC-231 R6
-            recovery_state = death_flow.post_combat_consciousness(participant)
-            participant["post_combat_state"] = recovery_state
-            if recovery_state == "inconsciente":
-                participant["conscious"] = False
-            elif recovery_state == "acordado":
-                participant["conscious"] = True
+        early.post_combat_recovery([t.player] + t.allies)
 
     # ---- XP determinístico (fugitivo/queda letal não contam) ----
     t.level_up_events: list[dict] = []
