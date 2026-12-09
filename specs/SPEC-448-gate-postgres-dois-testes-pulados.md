@@ -180,7 +180,7 @@ escrita sabendo do default novo": esta spec escolhe a segunda, e `services/card_
 | vermelho (Etapa 1) | `2332df0a` | | | 419 / 0 / 2 | run `48309487212`: `audit gate: testes pulados sem permissão (proibido)` com os 2 ids, como previsto |
 | cabeça (Etapa 2, 2 flags) | `c58b2791` | | | 420 / 1 / 0 | run `48310436243`: o espólio passou; `test_http_stream_post_response_db_e2e` falhou em `assert "error" not in kinds` (stream `accepted` e depois `error` `stale_version` 409): corrida real do `post_response` com banco (o job do turno N grava `version+1` entre o load e o claim do turno N+1, `routes/turn.py:1093-1100`, `workers/projection_jobs.py:87-96`, `infrastructure/postgres_turns.py:116`). Produto, vai para a SPEC-450 |
 | verde (variante só com `RPG_CARD_REWARDS`) | `45eefa70` | 76 s | 3 min 53 s | 420 / 0 / 1 | run `48355444424`: o único skip é o permitido (`test_http_stream_post_response_db_e2e`, SPEC-450) |
-| canário (§6.2) | | | | | esperado: o id do espólio `failed` (não `skipped`) |
+| canário (§6.2) | `dd7947c2` (ref descartável `spec-448-canario`) | | | 425 / 1 / 1 | run `48358404201`: `test_espolio_replay_with_same_action_id_pays_once` `failed` com `assert 409 == 200` e corpo `card_rewards_off`, como previsto; nenhum outro teste mudou de resultado (os 6 casos a mais são de `test_spec297_shared_pool_local`, da SPEC-441, que pousou na `main` no meio) |
 
 - Tempos depois (run `48355444424`, `gh run view --json jobs`): passo do gate 76 s (16:59:37 a 17:00:53 UTC), igual à referência; job `infra-browser` 3 min 53 s (referência: 3 min 44 s). Dentro do teto da SPEC-440 R14 (passo ≤ 12 min, job ≤ 25 min): a API variante não custou tempo mensurável ao passo.
 - Logins: 13 por run (ver R10).
@@ -259,7 +259,7 @@ Duas APIs como processos filhos do mesmo passo, compartilhando Postgres, GoTrue 
 
 ### Etapa 3 — Canário e fechamento (coordenador + executor)
 
-1. (Desvio 09/12: o canário é só do espólio.) Canário §6.2 num commit descartável, run, revert (o revert é o commit final; o run verde depois do revert fecha).
+1. (Desvio 09/12: o canário é só do espólio.) Canário §6.2 num commit descartável, run, revert (o revert é o commit final; o run verde depois do revert fecha). **Feito em 09/12 de outro jeito, com o mesmo efeito:** o commit do canário (`dd7947c2`, `VARIANT_FLAGS = {}`) foi empurrado só para o ref descartável `spec-448-canario`, apagado depois do run; a branch `spec-448` nunca recebeu o canário, então não há revert e o PR não rodou o `validate` à toa numa cabeça feita para falhar.
 2. 2 runs verdes seguidos depois do revert (a SPEC-447 mostrou que um verde isolado não prova o gate; 8 seria o padrão da 440, 2 basta
    aqui porque nenhum arquivo novo de fila entra — §8 D-448-6). Disparar **um de cada vez** (Docker Hub).
 3. Cabeçalho `done` com os run ids; `ESTADO_ATUAL.md` pelo coordenador.
@@ -267,12 +267,12 @@ Duas APIs como processos filhos do mesmo passo, compartilhando Postgres, GoTrue 
 ## 5. Critérios de aceite
 
 - [ ] R1–R14 atendidos; `ALLOWED_SKIPS` com uma só entrada (projeção `post_response`) na `main`; R15/R16 e o `ALLOWED_SKIPS` vazio passam para a SPEC-450.
-- [ ] Run vermelho da Etapa 1 registrado, com a mensagem de skip proibido para os dois ids.
-- [ ] Run verde da Etapa 2: os dois ids `passed`, 0 `<skipped>` no JUnit, 57 arquivos executados.
-- [ ] I1: diff de ids/resultado contra `48300445036` = só os dois ids (`skipped` → `passed`), registrado na §3.5.
-- [ ] Canário §6.2: o id do espólio `failed` (não `skipped`) com a API variante sem `RPG_CARD_REWARDS`; revertido.
-- [ ] Passo do gate ≤ 12 min e job ≤ 25 min (SPEC-440 R14), com os tempos na §3.5.
-- [ ] Comentário de login com o total medido ≤ 15 (R10).
+- [x] Run vermelho da Etapa 1 registrado, com a mensagem de skip proibido para os dois ids.
+- [x] Run verde da Etapa 2 (escopo reduzido em 09/12): o id do espólio `passed` e 1 `<skipped>` no JUnit, o permitido (projeção, SPEC-450); run `48355444424`.
+- [x] I1: diff de ids/resultado contra `48300445036` = só o id do espólio (`skipped` → `passed`), registrado na §3.5 (o segundo id, da projeção, passa para a SPEC-450).
+- [x] Canário §6.2: o id do espólio `failed` (não `skipped`) com a API variante sem `RPG_CARD_REWARDS` (run `48358404201`); feito em ref descartável, sem commit na branch.
+- [x] Passo do gate ≤ 12 min e job ≤ 25 min (SPEC-440 R14), com os tempos na §3.5.
+- [x] Comentário de login com o total medido ≤ 15 (R10).
 - [ ] `git diff main...HEAD --stat` sem `.github/`, `evals/`, `services/`, `routes/`, `api*.py`, `scripts/audit_local_server.py`, `scripts/dev_stack.py`.
 - [ ] `uv run pytest` verde (suíte completa offline, 1× pelo coordenador no pouso).
 - [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
