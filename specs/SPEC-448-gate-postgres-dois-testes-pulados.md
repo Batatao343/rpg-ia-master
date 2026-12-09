@@ -179,14 +179,14 @@ escrita sabendo do default novo": esta spec escolhe a segunda, e `services/card_
 | referência (440) | `02525f75` | 76 s (`48286954709`) | 3 min 44 s | 419 / 0 / 2 | 2 skips permitidos |
 | vermelho (Etapa 1) | `2332df0a` | | | 419 / 0 / 2 | run `48309487212`: `audit gate: testes pulados sem permissão (proibido)` com os 2 ids, como previsto |
 | cabeça (Etapa 2, 2 flags) | `c58b2791` | | | 420 / 1 / 0 | run `48310436243`: o espólio passou; `test_http_stream_post_response_db_e2e` falhou em `assert "error" not in kinds` (stream `accepted` e depois `error` `stale_version` 409): corrida real do `post_response` com banco (o job do turno N grava `version+1` entre o load e o claim do turno N+1, `routes/turn.py:1093-1100`, `workers/projection_jobs.py:87-96`, `infrastructure/postgres_turns.py:116`). Produto, vai para a SPEC-450 |
-| verde (variante só com `RPG_CARD_REWARDS`) | | | | | esperado 420 / 0 / 1 (1 skip permitido: projeção, SPEC-450) |
+| verde (variante só com `RPG_CARD_REWARDS`) | `45eefa70` | 76 s | 3 min 53 s | 420 / 0 / 1 | run `48355444424`: o único skip é o permitido (`test_http_stream_post_response_db_e2e`, SPEC-450) |
 | canário (§6.2) | | | | | esperado: o id do espólio `failed` (não `skipped`) |
 
-- Tempos depois: `<MEDIR: duração do passo "uv run python scripts/audit_local_gate.py" e do job infra-browser no run verde da Etapa 2 (gh run view <id> --json jobs), gravar na linha "verde" acima; teto SPEC-440 R14: passo ≤ 12 min, job ≤ 25 min>`.
+- Tempos depois (run `48355444424`, `gh run view --json jobs`): passo do gate 76 s (16:59:37 a 17:00:53 UTC), igual à referência; job `infra-browser` 3 min 53 s (referência: 3 min 44 s). Dentro do teto da SPEC-440 R14 (passo ≤ 12 min, job ≤ 25 min): a API variante não custou tempo mensurável ao passo.
 - Logins: 13 por run (ver R10).
 - R16: pelo source, a asserção que reprova em `inline` é `assert rows, "nenhum job project_archive enfileirado"` (o job só nasce com derivado adiado, `infrastructure/postgres_turns.py:55-72`); `lease_owner` não serve (o job limpa o dono ao concluir). A linha que falha no canário de projeção passa para a SPEC-450.
 - Semeadura: offline (`make_state` + `RPG_CARD_REWARDS=on`, `grant_after_conflict(..., objective_result="cumprido", defeated=[], seed=448)`) gerou 3 ofertas; a confirmação no run verde segue com o coordenador (o teste asserta 1+ oferta e falha se vazia).
-- I1: `<MEDIR: diff de ids/resultado entre results.xml do run 48300445036 e do run verde, gravar aqui (esperado: só os 2 ids, de skipped para passed)>`.
+- I1: diff de id e resultado entre o `results.xml` do run `48300445036` (antes) e o do run verde `48355444424`: 421 casos nos dois, e uma única diferença, `tests.test_mutation_api_local::test_espolio_replay_with_same_action_id_pays_once` de `skipped` para `passed`. Nenhum outro teste mudou de resultado; o teste de projeção segue `skipped` (escopo reduzido, SPEC-450).
 
 ### 3.6 Arquivos
 
