@@ -2,28 +2,30 @@
 
 > **Regra deste arquivo: substituir, nunca anexar.** Teto de 8 KB
 > (`uv run python scripts/spec_index.py estado-size` falha acima disso).
-> Histórico completo até 19/10: [docs/historico/ESTADO_ATUAL-ate-2026-10-19.md](docs/historico/ESTADO_ATUAL-ate-2026-10-19.md).
+> [Histórico até 19/10](docs/historico/ESTADO_ATUAL-ate-2026-10-19.md).
 > Diário por dia: `CHANGELOG.md`. Plano: `ROADMAP.md`. Status de spec: o cabeçalho
 > da própria spec (fonte única) → `specs/index.yaml` é gerado no pouso.
 
 ## Estado em 10 linhas
 
-- **staging = `e1e6d290` (09/12)**, com 437–439 e as 51 dependências do PR #85: card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; fila de uma ação ligada pelo default do código (436); `RPG_ARCHIVE_RECORD` em `shadow`. 7 crons. Kill switch `image_generation` desligado lá.
+- **staging = `e1e6d290` (09/12)**, sem os pousos de 09/12. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`. 7 crons. Kill switch `image_generation` desligado lá.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
-- **Fechadas de 06 a 09/12:** 297, 413, 423, 427, 428 (NO_GO por medição), 435, 436, 437, 438, 439. PR #85 do Dependabot mesclado.
-- **Pool compartilhado (297):** o validador rejeita 90 % dos NPCs reais por formato. Não ligar `on` em produção antes da 441.
-- **Leva de 08/12** (dono: "termina tudo ai"): achados viram spec, uma por vez. `done`: **437**, **438**, **439**. **440** (PR #90) aprovada na revisão, mas parada: o gate dela achou deadlock real no `lease` da fila de jobs (**447**, em execução). Implementada: **441**. Aprovadas: 442, 443.
-- **Por delegação, veto do dono possível** (§8 de cada spec): 437, falha do ator de NPC falha o turno; 438, golpe letal mata NPC canônico e fecha quests dele, sobrevivente sai com relação ≤ 2; 439, local do mapa não visitado recebe a rota.
-- **`in-progress` que só andam com o dono:** 197, 198, 222, 380, 425, 429, 433 (tabela abaixo). A 422 espera a 442.
-- **CI:** 40 arquivos de teste de Postgres não rodavam em nenhum workflow (440, na branch: 84 → 419 testes no `audit-local`). Pouso da leva: PR da branch roda o `validate` (dono, 08/12).
-- Suíte: última completa local em 06/12 (12538 passed; e2e 541). Desde 08/12 roda no CI dos PRs. Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio); `test_eval_baseline::test_compare_sai_0…`; e2e "F17 workspace_modes", `a11y-label-in-name`, `deck-combat-342.spec.ts:293` (443) e `effects.spec.ts:569`; `test_multiworker_local` (447).
+- **Fechadas de 06 a 09/12:** 297, 413, 423, 427, 428 (NO_GO), 435–439, **440** (gate de Postgres: 84 → 421 testes no `audit-local`) e **447** (deadlock no `lease` da fila).
+- **Na `main`, faltando só smoke de staging:** 442 (`shadow`), 443 (§6 itens 2–4), 445 (8 URLs WebP).
+- **Revisadas (Opus), em CI para pousar:** 441 (pool compartilhado) e 444 (embedding e índice FAISS). Não ligar o pool `on` em produção antes do smoke e da medição 24 h da 441.
+- **Em execução:** 446 (baralho por default), 448 (API variante no gate) e 449 (follow-ups da 447; Etapa 3 depois da 441).
+- **Por delegação, veto do dono possível** (§8 de cada spec): 437 a 449. Destaques: 438, golpe letal mata NPC canônico; 445, só 4 dos 6 retratos; 446, baralho `on` sem a variável; 447, job de dono ocupado espera um ciclo.
+- **`in-progress` que só andam com o dono:** 197, 198, 222, 380, 425, 429, 433 (tabela abaixo). A 422 espera o `shadow` da 442.
+- **Pouso desde a 443:** `wt.sh ci NNN --pr` e `validate` do PR verde na cabeça (todo risco); em risco alto, também o `audit-local`.
+- Suíte: completa no CI dos PRs desde 08/12 (última local: 06/12, 12538 passed; e2e 541). Flakes: `test_spec361_gate` (prazo por thread), `test_spec361_integracao` (relógio), `test_eval_baseline` (compare); e2e "F17 workspace_modes", `a11y-label-in-name`, `effects.spec.ts:569`.
 
 ## Próximos passos
 
-1. **Leva em curso, nesta ordem:** **447** (`lease` tenta o lock do dono sem esperar; revisão Opus) → **440** (rebase, 8 runs verdes do `audit-local`, pouso) → **441** (revisão, pouso, smoke no staging com 2 migrações, medição 24 h depois). Em paralelo: 442 e 443.
-2. **Sem spec escrita:** 444 (embedding sem log, memória vetorial com acento; em autoria), 445 (6 retratos do bestiário), 446 (baralho por default, 384 G2), 448 (os 2 testes pulados do gate da 440). Follow-ups sem spec: 447, 438 e 439 (`CHANGELOG.md`, 08–09/12).
-3. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
-4. **429 §6.3:** conferir o 1º `stream_interrupted` no staging (nenhum desde 05/12).
+1. **Pousar 444 e 441**; depois **deploy do staging**, com a expansão da 441 aplicada antes (`migrations.py push --through 20261209100000`); smokes das 441 a 445; R15 da 441 24 h depois do `reprocess --apply`.
+2. **446** (revisão Opus; 2 suítes no pouso; tirar `RPG_CARD_DECK` do preset do staging), **448** (canário e 2 runs de fechamento), **449**.
+3. **Follow-ups sem spec** (`CHANGELOG.md`, 08–09/12): 438, 439, 441 (P3-2 antes de `reprocess` em produção), 442 (P3-3 antes de promover a flag), 444 (P3-4).
+4. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
+5. **429 §6.3:** conferir o 1º `stream_interrupted` no staging (nenhum desde 05/12).
 
 ## Bloqueios no dono
 
@@ -48,22 +50,24 @@ Só ação externa do dono; "quando ele disser" = o que o coordenador executa na
 | SPEC-104 (cloud Railway) | conta Railway + orçamento | "libera" → certificação |
 | Auth staging/prod (343) | confirmar e-mail obrigatório + captcha na Vercel | "confirmei" → fechar enumeração |
 
-Decididas por delegação em 09/11, 22/11, 05/12, 06/12 e 08/12 (§8 de cada spec); veto do dono continua possível.
+Decididas por delegação (09/11 a 08/12, §8 de cada spec): veto do dono continua possível.
 
 ## Decisões recentes (≤ 1 dia)
 
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
+- 2026-12-09 · SPEC-449 `draft` — cerca-de-conta-fila-cabeca-e-demais-writers
 - 2026-12-09 · SPEC-448 `draft` — gate-postgres-dois-testes-pulados
-- 2026-12-09 · SPEC-447 `draft` — fila-jobs-lease-deadlock-entre-donos
+- 2026-12-09 · SPEC-447 `done` — Fila de jobs: `lease` sem espera na cerca de conta (deadlock entre donos)
+- 2026-12-09 · SPEC-445 `implemented` — retratos aprovados do bestiário: seis artes, quatro entram no jogo
+- 2026-12-09 · SPEC-443 `implemented` — Ferramentas de pouso: achados de 04 a 09/12
+- 2026-12-09 · SPEC-442 `in-progress` — descanso-npc-apresentado-gravado-sem-ia
+- 2026-12-09 · SPEC-440 `done` — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
+- 2026-12-09 · SPEC-429 `in-progress` — finops-stream-interrompido-estimativa-por-tokens
 - 2026-12-08 · SPEC-446 `draft` — cartas-default-on-corte-combate-sem-tabuleiro
-- 2026-12-08 · SPEC-445 `draft` — bestiario-retratos-seis-criaturas
 - 2026-12-08 · SPEC-444 `draft` — embedding-timeout-log-e-memoria-vetorial-acento
-- 2026-12-08 · SPEC-443 `draft` — tooling-pouso-achados-dezembro
-- 2026-12-08 · SPEC-442 `draft` — descanso-npc-apresentado-gravado-sem-ia
 - 2026-12-08 · SPEC-441 `draft` — pool-compartilhado-tetos-de-texto-e-id
-- 2026-12-08 · SPEC-440 `draft` — gate-postgres-testes-fora-da-lista
 - 2026-12-08 · SPEC-439 `done` — Viagem em texto livre: rota com escala em vez de recusa seca, e "pego a estrada" reconhecido
 - 2026-12-08 · SPEC-438 `done` — Combate de cartas: desfecho único e coerente, e o destino do NPC derrotado
 - 2026-12-08 · SPEC-437 `done` — Falha do ator de NPC não vira fala; aspas da fala normalizadas em Python

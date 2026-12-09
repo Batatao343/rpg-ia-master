@@ -5,7 +5,7 @@
 
 ---
 
-## 2026-12-09 — O gate de Postgres da 440 acha um deadlock real na fila de jobs (SPEC-447); 443 e 447 aprovadas; 448 reservada
+## 2026-12-09 — O gate de Postgres da 440 acha um deadlock real na fila de jobs (SPEC-447); 447, 440, 442, 445 e 443 na `main`; 441 e 444 revisadas; 446 e 448 em execução; 449 aprovada
 
 Pedido do dono no dia: "continua ai". O piso de RAM voltou a valer (liberação de 08/12 era só do dia).
 
@@ -41,6 +41,54 @@ Pedido do dono no dia: "continua ai". O piso de RAM voltou a valer (liberação 
 - **442** aprovada desde 08/12, executor na fila; **444** em autoria; 445 e 446 esperam autor.
 - **Lição:** a liberação de memória some sozinha: um `TiWorker` do Windows Update segurou 1,4 GB por meia hora e
   derrubou a RAM livre para 2,2 GB sem nenhum agente rodando.
+
+Segunda metade do dia (mesmo pedido, "continua ai"):
+
+- **447 `done`** (`901dcf25`, PR #91, revisão Opus `APPROVED_WITH_FOLLOWUPS`): `_claim_owner_locks` tenta o lock de
+  cada dono com `pg_try_advisory_xact_lock` antes do UPDATE do `lease` e deixa o job do dono ocupado para o próximo
+  ciclo. Vermelho no CI com o commit só de testes (run `48296561948`, 2 `TimeoutError`), verde com a correção
+  (`48296677409`, 85 passed). Os follow-ups da revisão viraram a **SPEC-449** (cabeça de fila; `heartbeat`/
+  `complete`/`fail`/`defer`/`lease_key`/`cancel` travando o dono antes da linha; `PostgresSharedPoolStore.due` e
+  `update`), aprovada por delegação; Etapa 0: 0 `deadlock detected` e 0 `lock timeout` em 24 h de log do Postgres
+  do staging.
+- **440 `done`** (`ba045793`, PR #90): depois da 447, 8 runs seguidos do `audit-local` verdes (419 passed, 2 skips
+  permitidos, 57 arquivos, `test_multiworker_local` verde em todos). O I7 da SPEC-429
+  (`test_legacy_stream_interrupted_row_round_trips`) agora roda e passa (run `48304073598` na `main`: 421 testes,
+  0 falhas); anotado na 429.
+- **442 na `main`** (`a45beddc`, PR #92; segue `in-progress`): revisão Opus em 2 rodadas. A rodada 1 reprovou por
+  P1 real: o nome do NPC casava por substring ("Mira" dentro de "admira"); virou casamento por palavra inteira,
+  com testes negativos. Smoke local com DeepSeek real: 20 turnos, ~US$ 0,08, itens 1 a 4 da §6. Falta o `shadow`
+  no staging. Follow-ups: P3-3 (nome do jogador ou do companheiro na frase: resolver antes de promover a flag a
+  `on`), P3-2, P3-4, P3-5, P3-7, P3-8, e o descritor "Rapaz magro do beco", que não casa com a narração.
+- **445 na `main`** (`0dcb5f22`, PR #96): 4 retratos aprovados no catálogo (Urso-Titã e Urso-de-Espinha como
+  criatura; Vorrnak e O General-sem-nome como NPC), 8 WebP, 708.674 bytes; o importador aceita `npcs/` e reimportar
+  o handoff preserva as entradas do bestiário. Leviatã e Prole de Urath ficam fora (D4), documentado em
+  `docs/guias/ARTE_VISUAL.md`. O gate `weak-tests` barrou o primeiro pouso (teste novo sem asserção); o teste
+  ganhou asserção de verdade. Falta o smoke das 8 URLs no staging.
+- **443 na `main`** (`730d17ca`, PR #95): ferramentas de pouso. Provas em uso real, no próprio dia: `wt.sh ci NNN
+  --pr` abriu os PRs #95, #96 e #97, repetiu o `gh` num erro de rede ("tentativa 1/3") e reconheceu "PR ja aberto";
+  o gate `ci` novo deu `FAIL` com o `validate` em andamento e `OK` depois de verde, e barrou o pouso da própria 443
+  até o `validate` rodar na cabeça rebaseada. Faltam os itens 2 a 4 do smoke (scripts de staging). **Desde este
+  pouso, toda spec pousa com `validate` do PR verde na cabeça**, qualquer que seja o risco.
+- **441 revisada** (Opus, 2 rodadas). A rodada 1 reprovou por P1 no roteiro do smoke, não no código: `migrations.py
+  push --apply` aplica toda migração pendente, então a expansão e a contração entrariam juntas, com o código antigo
+  no ar e o pool ligado no staging. Correção: `push --through <versão>` (função pura, 4 testes vistos vermelhos),
+  usado nos passos 1 e 7 da §6. Rodada 2: `APPROVED_WITH_FOLLOWUPS`. Follow-ups fora da spec: P3-2 (`admin_restore`
+  não confere o status; pré-requisito antes de usar `reprocess` em produção com moderação em paralelo), P3-1
+  (`action` é redigido pelo logger: contar reprocessos por `old_code`) e P3-3.
+- **444 executada e revisada** (Opus, `APPROVED_WITH_FOLLOWUPS`, só P3): log `embedding.query_degraded
+  reason=budget_spent`, piso de 0,2 s com `runtime.config_warning` no boot, e gravação do índice FAISS por diretório
+  temporário relativo (`services/index_paths.py`), que devolve a memória de sessão e de NPC ao checkout com acento.
+  O revisor provou o caso real trocando o helper pelas linhas antigas. P3-1 a P3-3 aplicados; P3-4 fica de follow-up.
+- **448 escrita, aprovada e executada na branch:** uma API "variante" na porta 8768, no mesmo passo do gate, com
+  `RPG_CARD_REWARDS=on` e `RPG_PROJECTION_MODE=post_response`, faz rodar os 2 testes que o gate ainda pula e esvazia
+  `ALLOWED_SKIPS`, sem job novo nem pull de imagem. Falta a sequência de runs do CI (vermelho, verde, canário, 2 de
+  fechamento), um por vez. **446** em execução (M1 no CI: 92 testes falham em 29 arquivos com o default novo).
+- **Lições do dia:** (1) `comando | tail` esconde o código de saída: um `wt.sh sync` parou em conflito de rebase e o
+  `&&` seguinte empurrou a cabeça antiga (sem dano); conferir o rc sem pipe. (2) Duas specs que criam evento de log
+  conflitam no rebase em `observability/events.py`: `git checkout --ours` + `scripts/gen_event_catalog.py` +
+  `ruff format` a cada parada. (3) O PR aparece `CLOSED` em vez de `MERGED` quando a cabeça rebaseada não é
+  empurrada antes do fast-forward (aconteceu no #96; `wt.sh ci` antes do `land` evita).
 
 ---
 

@@ -344,7 +344,9 @@ no hedge (`llm_setup.py:1633-1700`), cada `_stream_attempt` roda na própria thr
 - [ ] Orçamentos de tamanho sem aumento (`tests/size_budget.json` sem diff)
 - [ ] `uv run pytest` verde (suíte completa offline, pelo coordenador)
 - [ ] Guard de FallbackLLM: não se aplica (sem `with_structured_output` novo)
-- [ ] Saves antigos: não se aplica (nenhum campo de save); eventos antigos de `usage_events` continuam lidos (I7)
+- [x] Saves antigos: não se aplica (nenhum campo de save); eventos antigos de `usage_events` continuam lidos (I7)
+  (09/12: `test_legacy_stream_interrupted_row_round_trips` roda e passa no `audit-local` desde a SPEC-440; run
+  `48304073598` na `main` em `ba045793`: 421 testes, 0 falhas, 2 skips permitidos)
 - [ ] Smoke §6 registrado em `docs/spec429/README.md`
 
 ## 6. Smoke test com LLM real
@@ -375,6 +377,8 @@ Calibra a margem contra uso real e confere o formato no staging. Custo esperado 
 - As três medições da §1.2: exigem SQL no staging; o autor não tem acesso. Coordenador, antes de `approved`.
 - `test_legacy_stream_interrupted_row_round_trips` (`infra_local`): exige Postgres local, que esta máquina não instala
   (D-36). Coordenador ou CI com Supabase local; se nenhum workflow rodar, fica listado aqui, não "coberto pelo CI".
+  **Resolvido em 09/12:** a SPEC-440 pôs o arquivo no gate do `audit-local`; o teste passou no run `48304073598`
+  (`main`, `ba045793`) e roda a cada push desde então.
 - §6.1–6.2: exigem a chave Groq do dono; §6.3 depende de um corte real acontecer no staging.
 
 ## 7. Riscos & compatibilidade
