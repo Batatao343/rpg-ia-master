@@ -115,13 +115,7 @@ EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
 
 # SPEC-440 R7/R8: skip ou xfail em arquivo do gate só passa se o id (`classname::name`) está aqui,
 # com motivo e data. Arquivo de SECURITY_TEST_FILES nunca entra (I2). Entrada que não pulou é erro.
-ALLOWED_SKIPS: dict[str, str] = {
-    "tests.test_projection_db_local::test_http_stream_post_response_db_e2e": (
-        "2026-12-09: corrida real em post_response com banco (stale_version no turno seguinte; "
-        "run 48310436243); a API variante não sobe em post_response até a correção; "
-        "follow-up SPEC-450"
-    ),
-}
+ALLOWED_SKIPS: dict[str, str] = {}
 
 # SPEC-440 R1: o que faz um arquivo de teste depender da stack local (lido como texto, sem import).
 # Limite conhecido: nome de variável montado por concatenação ("RPG_TEST_" + "...") não é visto.
@@ -251,9 +245,9 @@ def pytest_targets() -> tuple[str, ...]:
 
 SHARED_PORT = 8767
 VARIANT_PORT = 8768
-# SPEC-448: a API variante é a compartilhada + esta chave, só para o teste do espólio.
-# `RPG_PROJECTION_MODE=post_response` fica fora até a SPEC-450 (corrida stale_version).
-VARIANT_FLAGS: dict[str, str] = {"RPG_CARD_REWARDS": "on"}
+# SPEC-448/450: a API variante é a compartilhada + estas chaves (espólio e projeção pós-resposta).
+# A corrida `stale_version` do `post_response` foi resolvida na SPEC-450 (recarga do claim).
+VARIANT_FLAGS: dict[str, str] = {"RPG_CARD_REWARDS": "on", "RPG_PROJECTION_MODE": "post_response"}
 
 
 def _url(port: int) -> str:
@@ -266,8 +260,13 @@ def server_envs(base: Mapping[str, str]) -> dict[str, dict[str, str]]:
 
 
 def pytest_env(base: Mapping[str, str]) -> dict[str, str]:
-    """Ambiente do pytest: o da compartilhada + a URL da variante; nunca as flags da variante."""
-    return {**base, "RPG_AUDIT_VARIANT_URL": _url(VARIANT_PORT)}
+    """Ambiente do pytest: o da compartilhada + a URL da variante e o modo de projeção que ela
+    deve ter (só declarado, para o teste checar); nunca as flags de servidor da variante."""
+    return {
+        **base,
+        "RPG_AUDIT_VARIANT_URL": _url(VARIANT_PORT),
+        "RPG_AUDIT_PROJECTION_MODE": VARIANT_FLAGS["RPG_PROJECTION_MODE"],
+    }
 
 
 def build_summary(exit_code: int, elapsed: float) -> dict[str, object]:

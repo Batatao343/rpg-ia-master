@@ -432,6 +432,197 @@ def test_api_post_response_runs_own_outbox_job_and_meters_usage(infra, monkeypat
         store.delete(principal, game)
 
 
+def _sweep_stale_projection_jobs(queue, pool, game) -> int:
+    """Passada do fallback durável (`workers/run_worker.py`, handler `project_archive`) sobre os jobs
+    `queued`/`retry` do jogo: cada um é no-op (`superseded`) e a versão do jogo não muda."""
+    from infrastructure.request_context import system_caller
+    from workers.job_worker import JobWorker
+    from workers.projection_jobs import make_handler
+
+    results: list = []
+    handler = make_handler(pool)
+
+    def capture(payload):
+        out = handler(payload)
+        results.append(out)
+        return out
+
+    version_before, _ = _game(pool, game)
+    pending = [r for r in _job(pool, game) if r["status"] in ("queued", "retry")]
+    with system_caller("worker"):
+        for row in pending:
+            job = queue.lease_key("audit-fallback", projections.JOB_KIND, row["dedupe_key"])
+            assert job is not None, (
+                f"job {row['dedupe_key']} não arrendável (status {row['status']})"
+            )
+            JobWorker(
+                queue, {projections.JOB_KIND: capture}, worker_id="audit-fallback"
+            ).run_leased(job)
+    assert results == [{"status": "superseded"}] * len(pending), results
+    assert _game(pool, game)[0] == version_before
+    return len(pending)
+
+
+class _NoMemory:
+    def stage_on(self, connection, intent):
+        raise AssertionError("sem memória neste derivado")
+
+
+def _publish_projection(queue, pool, game):
+    """O que o job do turno anterior faz: publica o derivado e sobe a versão do jogo."""
+    from workers.job_worker import JobWorker
+    from workers.projection_jobs import apply_projection
+
+    def run(payload):
+        return apply_projection(
+            pool,
+            payload,
+            executor=_summary_executor("projetado na janela"),
+            memory_store=_NoMemory(),
+        )
+
+    key = projections.dedupe_key(game, 0, "a" * 8)
+    job = queue.lease_key("w-race", projections.JOB_KIND, key)
+    JobWorker(queue, {projections.JOB_KIND: run}, worker_id="w-race").run_leased(job)
+
+
+def _patch_turn_route(monkeypatch, infra, principal, game):
+    """Perfil com banco para `_execute_action`: runtime real, load do Postgres, `_run_turn` registrador."""
+    import api_core
+    import routes.turn
+    from infrastructure import runtime as runtime_mod
+
+    _, queue, coordinator, _ = infra
+    runtime = SimpleNamespace(
+        job_queue=queue,
+        resources=(coordinator.pool,),
+        turn_coordinator=coordinator,
+        memory_store=_NoMemory(),
+    )
+    monkeypatch.setattr(runtime_mod, "get_runtime", lambda: runtime)
+    monkeypatch.setattr(api_core, "_database_profile", lambda: True)
+    monkeypatch.setattr(api_core, "_resolve_save_file", lambda _g: "x")
+    monkeypatch.setattr(routes.turn, "_enforce_owner_budget", lambda *a, **k: None)
+    monkeypatch.setattr(routes.turn, "_apply_action_options", lambda s, r: None)
+    monkeypatch.setattr(routes.turn, "_projection_owner", lambda: None)
+    monkeypatch.setenv(projections.WAIT_ENV, "2")
+
+    def load(_file):
+        stored_version, state = _game(coordinator.pool, game)
+        state["_storage_version"] = stored_version
+        return state
+
+    monkeypatch.setattr(api_core, "load_game_state", load)
+    seen: dict = {"states": [], "claims": []}
+
+    def run_turn(state, _text, _action_id, **kwargs):
+        seen["states"].append(state)
+        seen["claims"].append(kwargs["claim"])
+        return "TURN-RESPONSE"
+
+    monkeypatch.setattr(routes.turn, "_run_turn", run_turn)
+    return seen
+
+
+def _claim_race_setup(infra, monkeypatch):
+    """Jogo com projeção pendente no Postgres; o gancho da corrida é o `_await_projection_db`
+    (entre o load e o claim), instalado por `_hook_between_load_and_claim`."""
+    import api
+    from infrastructure.request_context import reset_current_principal, set_current_principal
+
+    store, queue, coordinator, _ = infra
+    principal, game = _principal(), uuid4()
+    created = store.create(principal, _state(game))
+    version = _commit(coordinator, principal, game, created.version, _pending_state(game))
+    token = set_current_principal(principal)
+    seen = _patch_turn_route(monkeypatch, infra, principal, game)
+
+    def bump_without_turn():
+        current = store.get(principal, game)
+        store.save(principal, game, current.version, copy.deepcopy(current.state))
+
+    def teardown():
+        for claim in seen["claims"]:
+            coordinator.fail(claim, "test_cleanup")
+        reset_current_principal(token)
+        store.delete(principal, game)
+
+    return SimpleNamespace(
+        game=game,
+        version=version,
+        request=api.ActionRequest(input_text="olho", game_id=str(game), action_id=str(uuid4())),
+        seen=seen,
+        publish=lambda: _publish_projection(queue, coordinator.pool, game),
+        bump=bump_without_turn,
+        teardown=teardown,
+        pool=coordinator.pool,
+    )
+
+
+def _hook_between_load_and_claim(monkeypatch, *actions):
+    """A N-ésima chamada de `_await_projection_db` (entre load e claim) roda `actions[N-1]`."""
+    import routes.turn
+
+    original = routes.turn._await_projection_db
+    calls: list = []
+
+    def wrapped(state, game_id):
+        out = original(state, game_id)
+        calls.append(1)
+        if len(calls) <= len(actions):
+            actions[len(calls) - 1]()
+        return out
+
+    monkeypatch.setattr(routes.turn, "_await_projection_db", wrapped)
+    return calls
+
+
+def test_turn_claim_survives_projection_commit_between_load_and_claim(infra, monkeypatch):
+    """SPEC-450 R12: load (V) -> projeção publica (V+1) -> claim. Sem o conserto o claim com base V
+    recusa com 409 `stale_version`; com ele, recarrega e o grafo recebe o estado projetado."""
+    import routes.turn
+
+    race = _claim_race_setup(infra, monkeypatch)
+    try:
+        calls = _hook_between_load_and_claim(monkeypatch, race.publish)
+        assert routes.turn._execute_action(race.request) == "TURN-RESPONSE"
+        assert len(calls) == 2
+        (claim,), (state,) = race.seen["claims"], race.seen["states"]
+        assert claim.base_version == race.version + 1
+        assert state["narrative_summary"] == "projetado na janela"
+        assert state["_storage_version"] == race.version + 1
+        with race.pool.connection() as connection:
+            active = connection.execute(
+                "select active_operation_id from app.games where id=%s", (race.game,)
+            ).fetchone()["active_operation_id"]
+        assert str(active) == race.request.action_id
+    finally:
+        race.teardown()
+
+
+def test_turn_claim_gives_up_after_second_bump(infra, monkeypatch):
+    """SPEC-450 R13: uma 2ª escrita (sem turno) na janela da recarga esgota as 2 tentativas: 409
+    `stale_version` e nenhuma operação gravada (o retry do cliente com o mesmo id é um 1º claim)."""
+    from fastapi import HTTPException
+
+    import routes.turn
+
+    race = _claim_race_setup(infra, monkeypatch)
+    try:
+        _hook_between_load_and_claim(monkeypatch, race.publish, race.bump)
+        with pytest.raises(HTTPException) as caught:
+            routes.turn._execute_action(race.request)
+        assert caught.value.status_code == 409 and caught.value.detail == "stale_version"
+        assert race.seen["claims"] == []
+        with race.pool.connection() as connection:
+            rows = connection.execute(
+                "select 1 from app.operations where id=%s", (UUID(race.request.action_id),)
+            ).fetchall()
+        assert rows == []
+    finally:
+        race.teardown()
+
+
 def test_http_stream_post_response_db_e2e(infra):
     """Ponta a ponta no perfil `local` (Auth+Postgres reais, MockLLM): servidor
     com RPG_PROJECTION_MODE=post_response. SPEC-448: roda contra a API variante do
@@ -451,7 +642,7 @@ def test_http_stream_post_response_db_e2e(infra):
     if not base or os.getenv("RPG_AUDIT_PROJECTION_MODE") != "post_response":
         pytest.skip("API variante em post_response não informada")
     assert urlsplit(base).hostname in {"127.0.0.1", "localhost"}
-    store, _, coordinator, _ = infra
+    store, queue, coordinator, _ = infra
     email = f"proj213-{uuid4().hex}@example.test"
     owner = create_confirmed_user(email, "LocalAuditOnly-2026!")
     game = None
@@ -521,7 +712,12 @@ def test_http_stream_post_response_db_e2e(infra):
             assert all(ps[n]["projected_version"] == versions[-1] for n in projections.PROJECTIONS)
         rows = _job(coordinator.pool, UUID(game))
         assert rows, "nenhum job project_archive enfileirado"
-        assert {r["status"] for r in rows} == {"succeeded"}
+        # SPEC-450 R14: sem worker no gate, o job que perdeu a corrida para o lease do turno seguinte
+        # fica `retry`; o fallback durável o dá como `superseded` (a pendência já foi drenada na cerca).
+        swept = _sweep_stale_projection_jobs(queue, coordinator.pool, UUID(game))
+        rows = _job(coordinator.pool, UUID(game))
+        statuses = sorted(r["status"] for r in rows)
+        assert set(statuses) == {"succeeded"}, f"game_id={game} jobs={statuses} varridos={swept}"
         assert len({r["dedupe_key"] for r in rows}) == len(rows)
         with coordinator.pool.connection() as connection:
             turns = connection.execute(

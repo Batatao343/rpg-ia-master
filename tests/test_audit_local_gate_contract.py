@@ -249,7 +249,7 @@ def test_skip_in_security_file_is_reported(tmp_path):
 
 
 def test_current_gate_state_passes_the_strict_rule(tmp_path):
-    """SPEC-448: todo arquivo do gate executa; só o skip da projeção post_response é permitido."""
+    """SPEC-450: todo arquivo do gate executa; nenhum skip é permitido."""
     cases = {
         f"tests.{Path(name).stem}::test_ok": ""
         for name in (*gate.INFRA_TEST_FILES, *gate.SECURITY_TEST_FILES)
@@ -414,12 +414,9 @@ _FLAG_PROJECTION = "RPG_PROJECTION_MODE"
 _BASE = {"PATH": "/bin", "RPG_FORCE_MOCK": "1", "OUTRA": "x"}
 
 
-def test_allowed_skips_is_only_the_post_response_projection_test():
-    """SPEC-448: sobra uma entrada, até a SPEC-450 consertar a corrida do post_response."""
-    assert list(gate.ALLOWED_SKIPS) == [
-        "tests.test_projection_db_local::test_http_stream_post_response_db_e2e"
-    ]
-    assert "SPEC-450" in next(iter(gate.ALLOWED_SKIPS.values()))
+def test_allowed_skips_is_empty():
+    """SPEC-450: a corrida do post_response foi consertada; o e2e roda e nenhum skip é permitido."""
+    assert gate.ALLOWED_SKIPS == {}
 
 
 def test_ports_are_distinct():
@@ -427,10 +424,10 @@ def test_ports_are_distinct():
     assert gate.VARIANT_PORT == 8768
 
 
-def test_variant_env_adds_exactly_one_flag():
+def test_variant_env_adds_exactly_two_flags():
     envs = gate.server_envs(_BASE)
     shared, variant = envs["compartilhada"], envs["variante"]
-    assert gate.VARIANT_FLAGS == {_FLAG_REWARDS: "on"}
+    assert gate.VARIANT_FLAGS == {_FLAG_REWARDS: "on", _FLAG_PROJECTION: "post_response"}
     assert {k: v for k, v in variant.items() if shared.get(k) != v} == gate.VARIANT_FLAGS
     assert set(variant) - set(shared) == set(gate.VARIANT_FLAGS)
     assert "RPG_CARD_" + "DECK" not in variant
@@ -444,7 +441,8 @@ def test_pytest_env_has_no_server_only_flags():
     out = gate.pytest_env(_BASE)
     assert _FLAG_REWARDS not in out and _FLAG_PROJECTION not in out
     assert out["RPG_AUDIT_" + "VARIANT_URL"] == "http://127.0.0.1:8768"
-    assert "RPG_AUDIT_PROJECTION_MODE" not in out
+    # SPEC-450: o pytest só declara o modo esperado da variante; nunca liga o modo.
+    assert out["RPG_AUDIT_PROJECTION_MODE"] == "post_response"
     assert {k: out[k] for k in _BASE} == _BASE
 
 

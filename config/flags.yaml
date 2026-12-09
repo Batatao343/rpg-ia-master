@@ -78,6 +78,11 @@ RPG_AUDIT_VARIANT_URL:
   default: null
   spec: SPEC-448
   note: "só teste/CI: URL da API variante do audit-local"
+RPG_AUDIT_PROJECTION_MODE:
+  kind: dev
+  default: null
+  spec: SPEC-450
+  note: "só teste/CI: modo de projeção esperado da API variante do audit-local"
 RPG_AUDIT_EXPORT_MAX_BYTES:
   kind: dev
   default: null
