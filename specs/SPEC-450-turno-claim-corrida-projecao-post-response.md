@@ -267,7 +267,7 @@ recusas seguidas indicam escrita repetida (mutação de outra aba, por exemplo) 
 | Run | Commit | passed / failed / skipped | Nota |
 |---|---|---|---|
 | referência (448 verde) | `45eefa70` | 420 / 0 / 1 | `48355444424`; o skip é o e2e |
-| vermelho (Etapa 1, 3 runs) | `c67c6156` | local: 8 failed (offline) | local, offline: os 8 testes de `tests/test_turn_claim.py` falham (o via `_execute_action` com `HTTPException 409 stale_version` depois de 1 claim; os demais com `ModuleNotFoundError: routes.turn_claim`); `test_projection_db_local` não roda aqui (D-36). CI: 3 runs pendentes | esperado: os 2 testes do R12/R13 `failed` (409) em 3/3; o e2e `failed` em f/3 (registrar f) |
+| vermelho (Etapa 1, 3 runs) | `c67c6156` (commit A antes de a branch ser empilhada sobre a `spec-449`; o mesmo commit hoje é `a8cd12fa`) | CI: 428 / 1 / 0 nos 3 runs | CI, `audit-local` `48366735101`, `48367724053` e `48368693459`: nos 3, só `test_turn_claim_survives_projection_commit_between_load_and_claim` (R12) `failed`, com `HTTPException: 409: stale_version`. **O R13 não ficou vermelho** (`passed` nos 3), ao contrário do que o plano esperava: ele asserta o 409 e nenhuma linha em `app.operations`, e as duas coisas já valem sem o conserto (a recusa acontece no 1º claim). O R13 é teste de limite (I5), não de regressão; o "desiste depois de 2 claims" é provado offline por `test_stale_twice_returns_409_after_two_claims` (R11). O e2e `passed` nos 3 (f = 0 de 3): a corrida natural não apareceu nesta amostra, então quem prova o defeito é o R12, que força a intercalação. Diff do JUnit contra `48355444424`: e2e `skipped` → `passed`, os 2 ids novos, e 6 testes da SPEC-441 que entraram na `main` depois da referência. Local, offline: os 8 testes de `tests/test_turn_claim.py` falham (o via `_execute_action` com `HTTPException 409 stale_version` depois de 1 claim; os demais com `ModuleNotFoundError: routes.turn_claim`) |
 | verde (Etapa 2) | commit B | local: 156 passed (escopo da Etapa 2.2) | `routes/turn.py` 1379 linhas (saldo 0); CI do `audit-local` pendente |
 | canário (Etapa 3) | | | esperado: e2e `failed` em `assert rows` |
 | fechamento (10 runs) | | | ids dos runs |
@@ -318,7 +318,7 @@ recusas seguidas indicam escrita repetida (mutação de outra aba, por exemplo) 
 ## 5. Critérios de aceite
 
 - [ ] R1–R10: testes offline do R11 verdes; `routes/turn.py` ≤ 1379 linhas; funções novas ≤ 60 linhas.
-- [ ] R12/R13 vermelhos no run da Etapa 1 (409 `stale_version`) e verdes depois, no JUnit do `audit-local`.
+- [ ] R12/R13 vermelhos no run da Etapa 1 (409 `stale_version`) e verdes depois, no JUnit do `audit-local`. (Etapa 1, 09/12: R12 vermelho em 3 de 3 runs; o R13 passa antes e depois por construção, ver §3.4; falta o verde da Etapa 2)
 - [ ] R14: e2e verde com a passada de fallback; asserção `{"succeeded"}` intacta.
 - [ ] R15–R18: `ALLOWED_SKIPS == {}`; contratos e registro de flags verdes.
 - [ ] R19: canário vermelho em `assert rows` e revertido.
