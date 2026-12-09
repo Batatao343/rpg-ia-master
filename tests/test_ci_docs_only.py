@@ -110,3 +110,12 @@ def test_ci_pins_runner_image_and_node_from_nvmrc():
         assert "runs-on: ubuntu-latest" not in text, workflow.name
         assert "node-version:" not in text, f"{workflow.name}: use node-version-file: web/.nvmrc"
     assert (ROOT / "web/.nvmrc").read_text(encoding="utf-8").strip() == "22"
+
+
+def test_dependabot_npm_group_excludes_pinned_eval_toolchain():
+    """SPEC-443 R21: o snapshot visual fixa o Playwright; a atualizacao dele vem em PR proprio."""
+    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
+    npm = next(u for u in config["updates"] if u["package-ecosystem"] == "npm")
+    pinned = ["@playwright/test", "@axe-core/playwright"]
+    assert npm["groups"]["npm-minor-patch"]["exclude-patterns"] == pinned
+    assert not [i for i in npm.get("ignore", []) if i.get("dependency-name") in pinned]

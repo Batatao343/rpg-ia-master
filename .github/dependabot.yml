@@ -36,3 +36,5 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+        # SPEC-443: o snapshot visual fixa estes dois (tests/test_eval_frontend.py); PR próprio, do dono.
+        exclude-patterns: ["@playwright/test", "@axe-core/playwright"]
