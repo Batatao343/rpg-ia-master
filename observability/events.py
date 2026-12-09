@@ -406,6 +406,7 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "pool.store_runtime_unavailable": ("error",),
     "pool.submit_capped": ("namespace",),
     "pool.submitted": ("entry_id", "namespace", "status"),
+    "pool.text_fitted": ("fields", "namespace"),
     "pool.usage_sink_failed": ("error",),
     "projection.await_failed": ("error",),
     "projection.derived_failed": ("error",),

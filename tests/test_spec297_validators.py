@@ -3,6 +3,8 @@
 import json
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from services import shared_pool_validators as v
 from services.shared_pool_models import PoolNamespace, PoolStatus
@@ -214,3 +216,48 @@ def test_legacy_npc_id_formula_and_other_id_fields_stay_strict():
     assert v.legacy_npc_id("Élia da Ponte") == "npc_élia_da_ponte"
     found = v.validate_schema(entry(doc=npc_doc(race_id="race_mor-than")))
     assert ("schema_bad_id", "race_id") in {(f.code, f.field) for f in found}
+
+
+# --- SPEC-441 R2: corte na submissao, so acima do teto ----------------------------------------
+def _frases(n: int, size: int = 50) -> str:
+    return " ".join(f"Frase numero {i} " + "x" * (size - 16) + "." for i in range(n))
+
+
+def test_fit_document_cuts_only_above_limit():
+    from services.shared_pool_fit import fit_document
+
+    ok = npc_doc(persona=_frases(40)[:2400], appearance="a" * 1100, role="r" * 120)
+    same, cut = fit_document(PoolNamespace.NPC, ok)
+    assert same == ok and cut == []
+    big = npc_doc(persona=_frases(60), appearance=_frases(30), role=("palavra " * 20).strip())
+    out, cut = fit_document(PoolNamespace.NPC, big)
+    assert cut == ["persona", "appearance", "role"]
+    assert len(out["persona"]) <= 2400 and out["persona"].endswith(".")
+    assert len(out["appearance"]) <= 1100 and out["appearance"].endswith(".")
+    assert len(out["role"]) <= 120 and out["role"].endswith("…")
+    assert out["name"] == big["name"] and big["persona"] == _frases(60)  # entrada intacta
+    creature, cut = fit_document(PoolNamespace.CREATURE, {"appearance": "a" * 900})
+    assert creature == {"appearance": "a" * 900} and cut == []
+    one_word, _ = fit_document(PoolNamespace.NPC, npc_doc(role="r" * 130))
+    assert len(one_word["role"]) <= 120
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    st.lists(
+        st.sampled_from(["Ouro", "da", "cidade.", "sabes?", "x" * 40, "\n", "  "]), max_size=80
+    )
+)
+def test_fit_document_property(parts):
+    from services.shared_pool_fit import fit_document
+
+    raw = " ".join(parts)
+    doc = npc_doc(role=raw, persona=raw * 4)
+    out, _ = fit_document(PoolNamespace.NPC, doc)
+    again, cut2 = fit_document(PoolNamespace.NPC, out)
+    assert again == out and cut2 == []
+    for key, limit in (("role", 120), ("persona", 2400)):
+        assert len(out[key]) <= limit
+        if out[key] != doc[key]:
+            body = out[key].removesuffix("…")
+            assert " ".join(doc[key].split()).startswith(body)

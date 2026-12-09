@@ -1,5 +1,7 @@
 """SPEC-297 Etapa 3 - geracao ligada ao pool (R7-R9, R13, R27)."""
 
+import logging
+
 import pytest
 from langchain_core.messages import AIMessage
 
@@ -7,6 +9,7 @@ import agents.bestiary as bst_mod
 import agents.npc as npc_mod
 from services import shared_pool as sp
 from services.shared_pool_models import PoolNamespace, PoolStatus
+from services.shared_pool_validators import validate_schema
 from tests.spec297_support import entry, npc_doc, seed
 
 SCENE = "CENA-SECRETA-DO-JOGADOR-XYZ"
@@ -225,3 +228,47 @@ def test_pooled_creature_numbers_ignored(monkeypatch, pool_on):
 
 def test_npc_doc_helper_still_clean():
     assert npc_doc()["name"] and seed().race_id
+
+
+# --- SPEC-441 R2/R7/I1/I9 ---------------------------------------------------------------------
+def _long_defaults(persona: str, name: str = "x"):
+    return npc_mod.NPCSchema(**{**_defaults(npc_mod.NPCSchema), "persona": persona, "name": name})
+
+
+def test_local_copy_keeps_full_persona(monkeypatch, pool_on, caplog):
+    persona = " ".join(f"Frase {i} da vida longa." for i in range(200))
+    assert len(persona) > 2400
+    with caplog.at_level(logging.DEBUG):
+        data = _gen(monkeypatch, RecordingLLM(_long_defaults(persona)))
+    assert data["persona"] == persona  # I9: a ficha local mantém o texto inteiro
+    [e] = sp.get_store().select(namespace=PoolNamespace.NPC)
+    assert len(e.document["persona"]) <= 2400 and e.document["persona"].endswith(".")
+    assert validate_schema(e) == []
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "pool.text_fitted" in text and "persona" in text and "Frase 3" not in text
+
+
+def test_submit_does_not_log_text_fitted_within_limits(monkeypatch, pool_on, caplog):
+    with caplog.at_level(logging.DEBUG):
+        _gen(monkeypatch, RecordingLLM())
+    assert "pool.text_fitted" not in "\n".join(r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("name", ["Mor-Than", "Élia da Ponte"])
+def test_generated_npc_document_passes_schema(monkeypatch, pool_on, name):
+    monkeypatch.setattr(npc_mod, "get_llm", lambda *a, **k: RecordingLLM())
+    monkeypatch.setattr(npc_mod, "query_rag", lambda *a, **k: "lore publica")
+    npc_mod.generate_new_npc(name, "Cena", game_id="game-a", location_id="na_anel_lama", turn=3)
+    [e] = sp.get_store().select(namespace=PoolNamespace.NPC)
+    assert e.document["id"] == "npc_" + name.lower().replace(" ", "_")
+    assert validate_schema(e) == []
+
+
+def test_generator_unchanged_with_pool_off(monkeypatch):
+    monkeypatch.setenv("RPG_SHARED_POOL", "off")
+    llm = RecordingLLM()
+    monkeypatch.setattr(npc_mod, "get_llm", lambda *a, **k: llm)
+    monkeypatch.setattr(npc_mod, "query_rag", lambda *a, **k: "")
+    monkeypatch.setattr(npc_mod, "save_npc_template", lambda d: None)
+    data = npc_mod.generate_new_npc("Élia", f"Cena: {SCENE}", game_id="game-a")
+    assert data["id"] == "npc_élia" and SCENE in llm.prompts[0]

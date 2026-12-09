@@ -186,3 +186,15 @@ def test_cron_route_requires_secret(monkeypatch):
 
 def test_evaluation_model_guard():
     assert not isinstance(AIMessage(content="x"), PoolEvaluation)
+
+
+def test_evaluate_receives_full_persona(tmp_path):
+    """SPEC-441 R4: o avaliador lê o texto inteiro gravado (até o teto), não um trecho."""
+    store = make_store(tmp_path)
+    persona = ("Cuida da forja com calma. " * 100)[:2380] + " Ultima frase unica."
+    assert len(persona) <= 2400
+    store.insert(entry(doc=npc_doc(persona=persona)))
+    judge = FakeJudge()
+    out = run(store, judge)
+    assert out["promoted"] == 1
+    assert "Ultima frase unica." in judge.prompts[0][1].content

@@ -190,6 +190,11 @@ def submit(
         if store.count_submissions(owner, day_start) >= submit_cap_per_owner_day():
             eligible = False
             log_event("pool", "submit_capped", level="warning", namespace=namespace.value)
+    from services.shared_pool_fit import fit_document
+
+    document, fitted = fit_document(namespace, document)  # SPEC-441 R2: só a cópia do pool
+    if fitted:
+        log_event("pool", "text_fitted", namespace=namespace.value, fields=",".join(fitted))
     entry = SharedPoolEntry(
         entry_id=f"pool_{_NS_SHORT[namespace]}_{uuid4().hex[:12]}",
         namespace=namespace,
