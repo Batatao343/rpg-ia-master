@@ -32,6 +32,7 @@ Regras:
 - Migração e pgTAP que nunca rodaram em Postgres: listar em "Não rodou e por quê" e não chamar de "coberto pelo CI" se nenhum workflow roda (SPEC-413 P2-2, SPEC-410 P3-6)
 - Modo `off` de flag nova tem de ser byte a byte o comportamento anterior; o que já muda em `off` vai na spec e no smoke (SPEC-410 P2-1)
 - Critério "testes `infra_local` reescritos verdes" só marca com o JUnit do `audit-local` mostrando CADA arquivo reescrito executado (sem `<skipped>`); arquivo fora de `INFRA_TEST_FILES` não roda em lugar nenhum (SPEC-413 R2-P1-1, `tests/test_account_lifecycle_local.py`)
+- Checagem de `<skipped>` no JUnit casa o módulo por `classname or name` (skip de módulo grava `classname=""`; teste em classe grava `tests.test_x.TestY`) e reprova arquivo da lista sem nenhum `testcase` executado ou `results.xml` ausente; senão um arquivo inteiro some com o gate verde (SPEC-440 P1-1, `scripts/audit_local_gate.py:157`)
 
 ## api
 
