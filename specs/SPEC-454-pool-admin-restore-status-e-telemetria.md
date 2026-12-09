@@ -1,6 +1,6 @@
 # SPEC-454 — Pool: `reprocess` não desfaz veto, `pool.admin_action` diz a ação, I1 com o prompt inteiro
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D8 da §8 seguem a recomendação do autor; a guarda em `promote_due` e `apply_curator_verdicts` (D6) vai para spec própria; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-297 `done` (pool, `pool_admin`), SPEC-441 (`in-progress`; o `reprocess` do R14 já está na `main` em `2984b6f2`; esta spec não depende do fecho do R15).
 > **Desbloqueia:** qualquer `pool_admin.py reprocess --apply` com moderação concorrente (produção, e o `reprocess` das rejeições `eval_lore` que a SPEC-464 prevê no staging, `docs/spec441/README.md:68-70`); fecha os itens 15, 16 e 17 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:25-27`.
@@ -353,3 +353,4 @@ pelo `audit-local`; aprovação pelo coordenador por delegação, seguindo a rec
 
 - 2026-12-09 — draft (autor: spec-author Opus), a partir dos itens 15–17 de
   `docs/auditorias/followups-leva-435-451-2026-12-09.md` e de `handoffs/SPEC-441-sol-review.md:51-53,162-165`.
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D8 da §8 seguem a recomendação do autor; a guarda em `promote_due` e `apply_curator_verdicts` (D6) vai para spec própria.
