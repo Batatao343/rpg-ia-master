@@ -1,6 +1,6 @@
 # SPEC-451 — Gêmeos `on` do ciclo de combate com reload
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-446 (`done`: default de `RPG_CARD_DECK` = `on`, `services/card_piles.py:81-86`); SPEC-346 (`done`: tabuleiro abre pela história, rodada por declaração estruturada, texto livre recusado, R3/D5); SPEC-203 (`done`: ciclo do encontro com reload que os testes `off` fixam).
 > **Desbloqueia:** fecha o follow-up P2-1 da revisão da 446 (`handoffs/SPEC-446-sol-review.md:33,107`; `specs/SPEC-446-cartas-default-on-corte-combate-sem-tabuleiro.md:207`). A spec do corte (R4.2 da SPEC-384) pode apagar os três testes `off` sabendo que o `on` tem gêmeo. **Prazo:** pousar antes de 16/12 (fim dos 7 dias da G2, que contam de 09/12).
@@ -189,3 +189,4 @@ Não se aplica: só testes offline, nenhum caminho novo de LLM nem de structured
 ## Histórico
 
 - 2026-12-09 — draft (autor: spec-author Opus), a partir do P2-1 de `handoffs/SPEC-446-sol-review.md`.
+- 2026-12-09 — approved (coordenador, por delegação): D1 (fim do arquivo dos testes `off`), D2 (`run_round` real dentro do espião), D3 (sem gêmeo da rendição) e D4 (Carta da mão com `jogadas`).
