@@ -24,6 +24,7 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "archivist.rag_persist_failed": ("error",),
     "archivist.record": ("kind",),
     "archivist.record_shadow": ("kind", "reason", "would_skip"),
+    "archivist.rest_unmarked": ("reasons",),
     "archivist.structured_output_unexpected": ("result_type",),
     "archivist.summary_saved_text_fallback": (),
     "archivist.trigger": ("reasons",),

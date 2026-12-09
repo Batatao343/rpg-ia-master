@@ -137,6 +137,8 @@ def _story_turn(**kw):
         enc=None,
         _fauna_sign_shown=False,
         rest_note="",
+        narrative_text="",
+        new_npcs={},
     )
     base.update(kw)
     return SimpleNamespace(**base)
@@ -188,7 +190,16 @@ def test_story_marks_archive_low_igual(policy, kw, same_region, monkeypatch):
 
 
 def _run_story(
-    monkeypatch, text, update, *, enc=None, roll=None, weather=None, world=None, swamp=False
+    monkeypatch,
+    text,
+    update,
+    *,
+    enc=None,
+    roll=None,
+    weather=None,
+    world=None,
+    swamp=False,
+    npcs=None,
 ):
     import random
 
@@ -197,6 +208,8 @@ def _run_story(
     from tests.spec382_node_cases import _Fake, story_state
 
     state = story_state(text, **(world or {}))
+    if npcs:
+        state["npcs"] = npcs
     if weather or swamp:
         if weather:
             state["world"]["weather_state"] = weather
@@ -249,7 +262,6 @@ def test_marca_rest_bloqueada_pelo_clima(monkeypatch, record_on):
         "armadilha",
         "rastro",
         "social",
-        "npc_introduzido",
         "viagem",
         "excecao",
     ],
@@ -280,8 +292,6 @@ def test_marca_ausente_quando_ha_gancho_ou_encontro(monkeypatch, record_on, case
             "world": {"danger_level": 4},
             "swamp": True,
         }
-    elif case == "npc_introduzido":
-        update = _upd(introduced_npcs=["Mira"])
     elif case == "viagem":
         text = "Viajo para Brekmar."
     elif case == "excecao":
@@ -345,7 +355,15 @@ def _rest_turn(**kw):
         ({"beat_done": True}, False),
         ({"updates": {"quests": []}}, False),
         ({"pending_llm_events": [{"type": "x"}]}, False),
-        ({"update": SimpleNamespace(introduced_npcs=["Mira"])}, False),
+        # SPEC-442: NPC apresentado so deixa de barrar se estiver na narracao e na ficha;
+        # aqui o nome ("Mira") nao aparece no texto narrado, entao continua barrando.
+        (
+            {
+                "update": SimpleNamespace(introduced_npcs=["Mira"]),
+                "narrative_text": "A noite passa sem ninguém.",
+            },
+            False,
+        ),
         ({}, True),
     ],
 )

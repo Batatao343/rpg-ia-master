@@ -32,6 +32,20 @@ TRIGGER_REASONS = (
     "vector_retry",
     "cadence",
 )
+MAX_REST_NPCS = 2
+REST_UNMARKED_REASONS = (
+    "travel",
+    "encounter",
+    "fauna_sign",
+    "dead",
+    "beat",
+    "quests",
+    "pending_llm_events",
+    "rumor",
+    "npcs_many",
+    "npc_not_in_narration",
+    "npc_unresolved",
+)
 _REST_PREFIXES = ("O herói descansou em ", "O herói tentou descansar em ")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
@@ -60,35 +74,94 @@ def _archive_low_mark(t: Any, same_region: Callable[[], bool]) -> dict:
     return {}
 
 
+def rest_npc_names(t: Any) -> tuple[list[str], str | None]:
+    """SPEC-442 R1: nomes do NPC apresentado no descanso, validos para o registro.
+
+    `(nomes na ordem do narrador sem duplicata, motivo da falha | None)`. Nome vazio, ausente da
+    narracao ou sem ficha viva e em cena em `t.new_npcs` invalida a lista toda."""
+    from services.entity_identity import find_runtime_npc_key
+    from services.npc_layers import npc_alive
+    from services.prompt_guard import sanitize_entity_name
+    from services.text import fold
+
+    raw = [] if t.quarantine_llm_payload else (getattr(t.update, "introduced_npcs", None) or [])
+    names: list[str] = []
+    for item in raw:
+        clean = sanitize_entity_name(item)
+        if not clean:
+            return [], "npc_not_in_narration"
+        if fold(clean) not in {fold(n) for n in names}:
+            names.append(clean)
+    if len(names) > MAX_REST_NPCS:
+        return [], "npcs_many"
+    narration = fold(getattr(t, "narrative_text", "") or "")
+    npcs = getattr(t, "new_npcs", None) or {}
+    for name in names:
+        if fold(name) not in narration:
+            return [], "npc_not_in_narration"
+        row = npcs.get(find_runtime_npc_key(npcs, name) or "")
+        if not isinstance(row, dict) or not npc_alive(row) or not row.get("in_scene"):
+            return [], "npc_unresolved"
+    return names, None
+
+
+def _rest_hooks(t: Any, rumor_new: bool, npc_reason: str | None) -> list[tuple[str, bool]]:
+    """Condicoes de R3 (422) + NPC (442) que barram o descanso, na ordem da lista fixa."""
+    dead = bool((t.rested_player or {}).get("dead"))
+    pending = "quests" in t.updates
+    return [
+        ("travel", bool(t.dest)),
+        ("encounter", bool(t.enc)),
+        ("fauna_sign", bool(t._fauna_sign_shown)),
+        ("dead", dead),
+        ("beat", bool(t.beat_done)),
+        ("quests", pending),
+        ("pending_llm_events", bool(t.pending_llm_events)),
+        ("rumor", bool(rumor_new)),
+        ("npcs_many", npc_reason == "npcs_many"),
+        ("npc_not_in_narration", npc_reason == "npc_not_in_narration"),
+        ("npc_unresolved", npc_reason == "npc_unresolved"),
+    ]
+
+
+def _rest_ran(t: Any) -> bool:
+    return bool(t.rest_note and t.rested_player is not None)
+
+
+def _rest_unmarked_reasons(t: Any, rumor_new: bool) -> list[str]:
+    """R7: todas as condicoes que barraram o descanso (lista fixa, so nomes)."""
+    _names, npc_reason = rest_npc_names(t)
+    return [why for why, failed in _rest_hooks(t, rumor_new, npc_reason) if failed]
+
+
 def _rest_without_hook(t: Any, rumor_new: bool) -> bool:
-    """R3: descanso que rodou, sem viagem, encontro, morte nem gancho estruturado."""
-    introduced = (
-        [] if t.quarantine_llm_payload else (getattr(t.update, "introduced_npcs", None) or [])
-    )
-    return bool(
-        t.rest_note
-        and not t.dest
-        and t.rested_player is not None
-        and not t.rested_player.get("dead")
-        and not t.enc
-        and not t._fauna_sign_shown
-        and not t.beat_done
-        and not introduced
-        and "quests" not in t.updates
-        and not t.pending_llm_events
-        and not rumor_new
-    )
+    """R3 (422) + R1 (442): descanso que rodou, sem gancho estruturado nem NPC invalido."""
+    return _rest_ran(t) and not _rest_unmarked_reasons(t, rumor_new)
 
 
 def story_marks(t: Any, *, same_region: Callable[[], bool], rumor_new: bool = False) -> dict:
     """Marcas transitorias do narrador (`archive_low` e `archive_record`); `{}` com flags off."""
     marks = _archive_low_mark(t, same_region)
-    if latency_flags.archive_record_marks_wanted() and _rest_without_hook(t, rumor_new):
-        mark: dict = {"kind": "rest", "turn": t.turn}
-        if getattr(t, "rest_blocked", None):
-            mark["blocked"] = str(t.rest_blocked)
-        marks["archive_record"] = mark
+    if not latency_flags.archive_record_marks_wanted() or not _rest_ran(t):
+        return marks
+    reasons = _rest_unmarked_reasons(t, rumor_new)
+    if reasons:
+        _log_rest_unmarked(reasons)
+        return marks
+    mark: dict = {"kind": "rest", "turn": t.turn}
+    names, _why = rest_npc_names(t)
+    if names:
+        mark["npcs"] = names
+    if getattr(t, "rest_blocked", None):
+        mark["blocked"] = str(t.rest_blocked)
+    marks["archive_record"] = mark
     return marks
+
+
+def _log_rest_unmarked(reasons: list[str]) -> None:
+    from observability.telemetry import log_event
+
+    log_event("archivist", "rest_unmarked", level="info", reasons=reasons)
 
 
 # --- decisao no arquivista (R1, R5, R7) ---------------------------------------------------------
@@ -110,10 +183,26 @@ def _cadence_due(state: dict, turn: int) -> bool:
     return (int(turn) - int(state.get("archivist_last_run", 0) or 0)) >= _ARCHIVE_EVERY
 
 
+def _mark_npcs_resolve(state: dict, mark: dict) -> bool:
+    """R3: o `enrich` pode ter fundido/removido o stub; cada nome ainda resolve a NPC vivo em cena."""
+    from services.entity_identity import find_runtime_npc_key
+    from services.npc_layers import npc_alive
+
+    npcs = state.get("npcs") or {}
+    for name in mark.get("npcs") or []:
+        row = npcs.get(find_runtime_npc_key(npcs, str(name)) or "")
+        if not isinstance(row, dict) or not npc_alive(row) or not row.get("in_scene"):
+            return False
+    return True
+
+
 def exclusion_reason(state: dict, turn: int, *, conflict_summary: Any) -> str | None:
     """Primeira condicao de T1 que excluiu o turno (`None` = nenhuma: T1 vale)."""
-    if _valid_rest_mark(state, turn) is None:
+    mark = _valid_rest_mark(state, turn)
+    if mark is None:
         return "no_rest_mark"
+    if not _mark_npcs_resolve(state, mark):
+        return "npc_unresolved"
     if conflict_summary:
         return "conflict"
     if _cadence_due(state, turn):
@@ -197,13 +286,23 @@ def rest_sentence(state: dict, mark: dict | None = None) -> str:
     return f"O herói descansou em {local}; agora é {clock} e ele recuperou parte das forças."
 
 
+def npc_sentence(names: list[str]) -> str:
+    """R4: frase de template com o nome narrado (sem papel, aparencia nem intencao)."""
+    if len(names) == 1:
+        return f"{names[0]} apareceu durante o descanso."
+    return f"{' e '.join(names)} apareceram durante o descanso."
+
+
 def rest_summary(current_summary: str, state: dict, mark: dict | None = None) -> str:
-    """Resumo anterior + frase de template; nao acumula (a frase anterior e trocada)."""
+    """Resumo anterior + frase do NPC + frase de template; nao acumula (a de descanso e trocada)."""
     from services.memory_summary import compact_summary
 
     pieces = _SENTENCE_SPLIT.split((current_summary or "").strip())
     if pieces and pieces[-1].startswith(_REST_PREFIXES):
         pieces = pieces[:-1]
+    names = [str(n) for n in (mark or {}).get("npcs") or []]
+    if names and (not pieces or pieces[-1] != npc_sentence(names)):
+        pieces.append(npc_sentence(names))
     base = " ".join(p for p in pieces if p)
     return compact_summary(f"{base} {rest_sentence(state, mark)}".strip())
 

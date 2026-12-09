@@ -62,7 +62,7 @@ RPG_ARCHIVE_RECORD:
   default: "off"
   spec: SPEC-422
   expires: 2027-02-28
-  note: "registro deterministico do arquivista (descanso sem gancho, resposta descartada): off|shadow|on"
+  note: "registro deterministico do arquivista (descanso sem gancho, inclusive com NPC apresentado e valido; resposta descartada): off|shadow|on"
 RPG_AUDIT_ARTIFACTS:
   kind: dev
   default: null
