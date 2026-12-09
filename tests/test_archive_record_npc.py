@@ -140,7 +140,10 @@ def test_rest_unmarked_lista_fixa(monkeypatch, caplog, record_on):
         assert "archive_record" not in marks
         rows = _unmarked(caplog)
         assert len(rows) == 1
-        assert list(rows[0]) == ["reasons"] or set(rows[0]) >= {"reasons"}
+        from observability.telemetry import correlation
+
+        assert rows[0]["event"] == "archivist.rest_unmarked"
+        assert set(rows[0]) - set(correlation()) - {"event"} == {"reasons"}
         assert rows[0]["reasons"] == want
         assert set(rows[0]["reasons"]) <= set(archive_record.REST_UNMARKED_REASONS)
 
@@ -235,8 +238,6 @@ def test_arquivista_nao_escreve_npcs(monkeypatch):
     for mode in ("off", "on"):
         out, _, _ = _run_archive(monkeypatch, _npc_state(), mode)
         assert "npcs" not in out, mode
-    from langchain_core.messages import AIMessage
-
     monkeypatch.setenv("RPG_ARCHIVE_RECORD", "off")
     from tests.fakes.scripted_llm import ScriptedLLM
 
@@ -244,7 +245,6 @@ def test_arquivista_nao_escreve_npcs(monkeypatch):
     monkeypatch.setattr(archivist, "get_llm", lambda **_kw: bad)
     monkeypatch.setattr(archivist, "add_memory_to_session", lambda *_a, **_k: True)
     assert "npcs" not in archivist._archive_node(_npc_state())
-    assert AIMessage  # import usado so para o tipo do fallback
 
 
 def test_npc_nao_resolvido_usa_llm(monkeypatch, caplog):
@@ -358,3 +358,42 @@ def test_round_trip_descanso_com_npc(monkeypatch):
     assert _NPC_SENT in loaded["narrative_summary"]
     assert loaded["narrative_summary"] == state["narrative_summary"]
     assert loaded["npcs"]["Mira"]["in_scene"] is True
+
+
+# --- P1-1: o nome casa por palavra inteira na narracao ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name,narration",
+    [
+        ("Mira", "Alguém admira o fogo da fogueira."),
+        ("Lia", "Uma família passa pela tenda."),
+        ("Ana", "A cabana range sob o vento."),
+    ],
+)
+def test_nome_dentro_de_outra_palavra_nao_conta(caplog, record_on, name, narration):
+    from services import archive_record
+
+    t = _npc_turn([name], narration, {name: _mira(id="npc_x", name=name)})
+    assert archive_record.rest_npc_names(t) == ([], "npc_not_in_narration")
+    with caplog.at_level(logging.INFO):
+        marks = archive_record.story_marks(t, same_region=lambda: False)
+    assert "archive_record" not in marks
+    assert _unmarked(caplog)[0]["reasons"] == ["npc_not_in_narration"]
+
+
+@pytest.mark.parametrize(
+    "name,narration",
+    [
+        ("Mira", "A luz bate. Mira, cansada, senta."),
+        ("Mira", "— Mira. Venha cá."),
+        ("Mira", 'Ele chama "Mira"!'),
+        ("Ordem de Brekmar", "A ordem de Brekmar vigia a porta."),
+        ("Lady Mira", "Surge Lady Mira em silêncio."),
+    ],
+)
+def test_nome_com_pontuacao_e_composto_contam(name, narration):
+    from services import archive_record
+
+    t = _npc_turn([name], narration, {name: _mira(id="npc_x", name=name)})
+    assert archive_record.rest_npc_names(t) == ([name], None)

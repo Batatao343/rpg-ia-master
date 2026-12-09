@@ -223,7 +223,7 @@ motivo quando o narrador não marca um descanso, para a próxima medição ser c
       # (nomes válidos na ordem do narrador, motivo da falha ou None) — R1
   def _rest_unmarked_reasons(t, rumor_new: bool) -> list[str]:
       # todas as condições que falharam, da lista fixa — R7
-  def _rest_without_hook(t, rumor_new) -> bool          # passa a usar rest_npc_names (R1)
+  # `_rest_without_hook` foi removida na implementação: `story_marks` decide por `_rest_unmarked_reasons` (vazio = marca)
   def story_marks(t, *, same_region, rumor_new=False) -> dict
       # marca com "npcs" quando houver (R2); log rest_unmarked quando o descanso rodou sem marca (R7)
   def _mark_npcs_resolve(state: dict, mark: dict) -> bool   # R3
@@ -231,7 +231,7 @@ motivo quando o narrador não marca um descanso, para a próxima medição ser c
   def npc_sentence(names: list[str]) -> str                # R4
   def rest_summary(current_summary, state, mark=None) -> str   # R4/R5
   ```
-  `_rest_without_hook` e `_rest_unmarked_reasons` compartilham as mesmas condições (uma lista de
+  `story_marks` e `_rest_unmarked_reasons` compartilham as mesmas condições (uma lista de
   pares `(motivo, condição)`), para o log nunca divergir da decisão.
 - **`config/flags.yaml`:** só a `note` de `RPG_ARCHIVE_RECORD` (R8).
 - **Gerados:** `docs/operacao/EVENTOS_DE_LOG.md` e `observability/events.py` via
@@ -277,7 +277,7 @@ monta descanso com NPC antes do hand-back.
      (o parâmetro com `introduced_npcs` passa a usar um nome fora da narração);
    - `test_marca_sem_npc_continua_exata`: descanso puro → marca exatamente `{"kind","turn"}` (o teste
      existente `test_marca_rest_so_no_descanso_sem_gancho` já cobre; mantê-lo sem mudança).
-2. **Implementação:** `rest_npc_names` e o uso em `_rest_without_hook`/`story_marks`.
+2. **Implementação:** `rest_npc_names` e o uso em `story_marks`.
 3. **Verificação:** `bash scripts/dev/pt.sh tests/test_archive_record.py tests/test_archivist_policy.py`.
 
 ### Etapa 2 — Registro no arquivista (R3–R6, I2, I4, I6–I9)
@@ -384,6 +384,13 @@ da narração, NPC bloqueado, mais de 2 NPCs, conflito e cadência ainda tiram d
 - O caminho hospedado (Postgres + pgvector) não roda nesta máquina (D-36). A mudança não toca a
   gravação vetorial (o registro T1 não gera fato novo); o item 5 cobre o hospedado.
 - R12(b) da 422 não é desta spec (autoria de eval, `eval-governance`).
+
+## Limites conhecidos (follow-up, não implementados; revisão Opus rodada 2)
+
+- O log `rest_unmarked` registra só o primeiro motivo de NPC (`npcs_many`, `npc_not_in_narration` ou `npc_unresolved`), não todos os que falharam.
+- A frase "X apareceu durante o descanso." pode citar o nome do jogador ou de um companheiro, se o narrador o listar em `introduced_npcs`.
+- A frase pode começar em minúscula (apelido narrado como "a encapuzada").
+- O nome casa por palavra inteira (corrigido na rodada 2); apelido parcial do NPC ("Lady Mira" narrado só como "Mira") não casa e o descanso cai no LLM.
 
 ## 7. Riscos & compatibilidade
 

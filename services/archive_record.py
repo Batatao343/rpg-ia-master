@@ -97,7 +97,7 @@ def rest_npc_names(t: Any) -> tuple[list[str], str | None]:
     narration = fold(getattr(t, "narrative_text", "") or "")
     npcs = getattr(t, "new_npcs", None) or {}
     for name in names:
-        if fold(name) not in narration:
+        if not re.search(rf"(?<!\w){re.escape(fold(name))}(?!\w)", narration):
             return [], "npc_not_in_narration"
         row = npcs.get(find_runtime_npc_key(npcs, name) or "")
         if not isinstance(row, dict) or not npc_alive(row) or not row.get("in_scene"):
@@ -132,11 +132,6 @@ def _rest_unmarked_reasons(t: Any, rumor_new: bool) -> list[str]:
     """R7: todas as condicoes que barraram o descanso (lista fixa, so nomes)."""
     _names, npc_reason = rest_npc_names(t)
     return [why for why, failed in _rest_hooks(t, rumor_new, npc_reason) if failed]
-
-
-def _rest_without_hook(t: Any, rumor_new: bool) -> bool:
-    """R3 (422) + R1 (442): descanso que rodou, sem gancho estruturado nem NPC invalido."""
-    return _rest_ran(t) and not _rest_unmarked_reasons(t, rumor_new)
 
 
 def story_marks(t: Any, *, same_region: Callable[[], bool], rumor_new: bool = False) -> dict:
