@@ -1,6 +1,6 @@
 # SPEC-442 — descanso-npc-apresentado-gravado-sem-ia
 
-> **Status:** `in-progress` (09/12: código pousado com revisão Opus `APPROVED_WITH_FOLLOWUPS` em 2 rodadas, suíte completa no `validate` do PR #92 (run `48300310127`) e smoke local com DeepSeek real (`docs/spec442/smoke.md`); a flag `RPG_ARCHIVE_RECORD` não muda de default. Falta para `done`: repetir o `shadow` no staging, §6 item 5) · antes `implemented` (09/12: executor concluiu o código e os testes offline; falta CI, revisão, suíte completa e smoke de staging) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: `shadow` repetido no staging, §6 item 5: 13 de 24 descansos com `would_skip` (54 %), contra 36 % em 04/12; resultado em `docs/auditorias/archive-record-shadow-staging-2026-12-09.md`; a flag `RPG_ARCHIVE_RECORD` não muda de default e a promoção a `on` segue com a SPEC-422) · antes `in-progress` (09/12: código pousado com revisão Opus `APPROVED_WITH_FOLLOWUPS` em 2 rodadas, suíte completa no `validate` do PR #92 (run `48300310127`) e smoke local com DeepSeek real (`docs/spec442/smoke.md`); a flag `RPG_ARCHIVE_RECORD` não muda de default. Falta para `done`: repetir o `shadow` no staging, §6 item 5) · antes `implemented` (09/12: executor concluiu o código e os testes offline; falta CI, revisão, suíte completa e smoke de staging) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-422 (`in-progress`; o código da marca `archive_record` e do registro T1 está pousado na `main` com a flag `off`, e é sobre ele que esta spec trabalha), SPEC-318 (`done`, ficha provisória do NPC e nó `enrich`). Esta spec **não** depende da promoção a `on` da 422.
 > **Desbloqueia:** a medição conclusiva de `would_skip` da SPEC-422 (§6.5) e, por ela, a decisão de promover `RPG_ARCHIVE_RECORD` a `on` (que continua dependendo do R12(b) da 422, do A/B e da leitura de 5 pares).
@@ -341,7 +341,7 @@ monta descanso com NPC antes do hand-back.
 - [x] Nenhum `with_structured_output` novo; guard de FallbackLLM do arquivista intacto (`archivist.py:1008`)
 - [x] Saves antigos continuam carregando (nenhum campo persistido novo; I9)
 - [x] Smoke local §6 itens 1–4 com DeepSeek real registrado em `docs/spec442/smoke.md` (09/12: 20 turnos, ~US$ 0,08; item 1 sem `rest_unmarked` em `shadow`, o evento saiu em `on`)
-- [ ] `shadow` repetido (§6 item 5, local e staging) com a taxa nova de `would_skip` e a contagem por `rest_unmarked.reasons` registradas aqui e na SPEC-422 "Não rodou e por quê"
+- [x] `shadow` repetido (§6 item 5, local e staging) com a taxa nova de `would_skip` e a contagem por `rest_unmarked.reasons` registradas aqui e na SPEC-422 "Não rodou e por quê" (local: item 1 do `docs/spec442/smoke.md`; staging, 09/12: 24 descansos, 13 `would_skip` (54 %), 11 sem marca com `beat` 7, `npc_not_in_narration` 5 e `quests` 1, 0 `archivist.node_failed`)
 
 ## 6. Smoke test com LLM real
 
@@ -368,7 +368,9 @@ Staging (`Requer: staging`, pelo coordenador, flag em `shadow`, nunca `on`):
    smoke): contar descansos, `would_skip`, `rest_unmarked` por motivo e `phase_ms.enrich` nos descansos
    com NPC novo. Resultado em `docs/auditorias/` e nas duas specs.
 
-**Efeito esperado (não medido):** no diagnóstico de 04/12, dos 9 descansos barrados, 7 ou 8 tinham
+**Resultado do item 5 (09/12, staging em `43e92f4b`):** 2 lotes de 3 sessões × 8 turnos, 24 descansos, 48 de 48 turnos com HTTP 200. `would_skip: true` em **13 (54 %)**, contra 8 de 22 (36 %) em 04/12. Os outros 11 saíram com `rest_unmarked`: `beat` 7, `npc_not_in_narration` 5, `quests` 1 (dois descansos com dois motivos). 0 `archivist.node_failed`. Nos 13, `phase_ms.archivist` teve mediana de 2,8 s (1,6 a 3,9 s). O log do turno não tem `phase_ms.enrich`; a chamada de LLM do enriquecimento sai em `llm_by_phase.other` e ocorreu em 0 dos 13 e em 5 dos 11. Detalhe e limites da medição em `docs/auditorias/archive-record-shadow-staging-2026-12-09.md`. O teto estimado abaixo (88 a 94 %) não se confirmou no staging: o que barra agora é a batida de trama no mesmo turno e o NPC que a narração não nomeia.
+
+**Efeito esperado (estimativa de antes da medição):** no diagnóstico de 04/12, dos 9 descansos barrados, 7 ou 8 tinham
 `introduced_npcs` como **único** motivo (8 turnos com `introduced_npcs`, 1 com `quests`, 1 com
 `beat_done`, e um dos 9 tinha duas condições; o registro não diz qual par). Se todos esses nomes
 passarem em R1, a taxa local iria de 7/16 (44 %) para 14 ou 15 de 16 (88–94 %). É um teto: nomes fora

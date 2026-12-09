@@ -1,6 +1,6 @@
 # SPEC-444 — Busca vetorial que some sem log e memória de sessão que não grava em caminho com acento
 
-> **Status:** `in-progress` (09/12: executada (Sonnet) e revisada (Opus, `APPROVED_WITH_FOLLOWUPS`, `handoffs/SPEC-444-sol-review.md`); P3-1 a P3-3 da revisão aplicados; falta só o smoke da §6, que roda depois do pouso) · antes `implemented` (09/12, executor) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: pousada em `faf3bce3`, PR #97; smoke da §6 itens 1 e 3 feitos, resultado em "Resultado do smoke"; itens 2, 4 e 5 não rodam, ver "Não rodou e por quê") · antes `in-progress` (09/12: executada (Sonnet) e revisada (Opus, `APPROVED_WITH_FOLLOWUPS`, `handoffs/SPEC-444-sol-review.md`); P3-1 a P3-3 da revisão aplicados; faltava só o smoke da §6) · antes `implemented` (09/12, executor) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-419 (prazo e disjuntor do embedding) e SPEC-234 (gravação do índice em diretório temporário), ambas `done`
 > **Desbloqueia:** roteiro §6.2 da SPEC-419 com qualquer valor aceito; memória de sessão e reindexação no checkout principal (`…\Área de Trabalho\…`)
@@ -174,8 +174,8 @@ Usar o `Provider`/MockTransport que o arquivo já tem.
 - [x] `tests/test_log_event_registry.py` e `tests/test_flag_registry.py` verdes; catálogo regenerado sem diff.
 - [x] Índice antigo abre (I6) e o formato em disco não muda (R7).
 - [x] Sem `with_structured_output` novo (guard de FallbackLLM: não se aplica).
-- [ ] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador).
-- [ ] Smoke da §6 registrado.
+- [x] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador). (no CI: job `test` do `validate` do PR #97, run `48310885726` em `faf3bce3`; dono, 08/12: CI por PR)
+- [x] Smoke da §6 registrado. (09/12, abaixo)
 
 ## 6. Smoke test real
 
@@ -186,6 +186,14 @@ Não há LLM nem structured output novos. O smoke prova o log no ambiente real e
 3. **Local, achado B, sem custo.** No **checkout principal** (`…\Área de Trabalho\rpg-ia-master`), depois do pouso: `bash scripts/dev/pt.sh tests/test_index_paths.py`. O teste de round-trip cria o cwd com acento sozinho, mas aqui o próprio repo também tem acento. Espera: verde.
 4. **Local, achado B, jogo real (opcional, usa embedding Jina, alguns centavos).** No checkout principal: `RPG_FORCE_MOCK=1 uv run uvicorn api:app --port 8000`, nova partida e 3 ações. Espera: `rag.session_memory_saved` no log, 0 `rag.session_memory_failed` e `data/saves_memory/<game_id>/index.faiss` presente. Apagar a partida depois. `RPG_FORCE_MOCK` não afeta o embedding (não é lido em `rag.py`). Sem `JINA_API_KEY`, o resultado esperado é `embeddings_unavailable` e o passo não prova nada; use o passo 3.
 5. **Local, reindexação.** Não rodar (`rag.py` reindexa tudo com embedding pago). O passo 3 cobre `_save_index`, que é o mesmo caminho.
+
+### Resultado do smoke (09/12, staging)
+
+- **Item 1, `0.1`:** deploy só com `RPG_EMBEDDING_QUERY_TIMEOUT_S=0.1` (variável passada naquele deploy, sem gravar no projeto). 3 `runtime.config_warning code=embedding_query_timeout_invalid` às 17:20:24Z, um por instância que subiu (a spec esperava 1 por cold start; foram 3 instâncias), 0 `embedding.query_degraded`, 5 turnos com HTTP 200.
+- **Item 1, `0.2`:** novo deploy com `0.2`. 0 aviso de configuração, 0 `embedding.query_degraded`, 0 `embedding.breaker_opened`, 5 turnos com HTTP 200. O smoke não separa "todas as consultas couberam em 0,2 s" de "nenhuma consulta foi feita": o log não tem evento de consulta bem-sucedida.
+- **Depois:** o deploy seguinte (`43e92f4b`) saiu sem a variável; o staging voltou ao default de 6,0 s.
+- **Item 3:** `bash scripts/dev/pt.sh tests/test_index_paths.py` no checkout principal (caminho com acento), verde, logo depois do pouso.
+- **Item 4 (opcional):** não rodei. Usa embedding Jina pago e o gasto fora do DeepSeek não está liberado.
 
 ## Não rodou e por quê
 

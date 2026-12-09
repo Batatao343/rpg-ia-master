@@ -1,6 +1,6 @@
 # SPEC-445 — retratos aprovados do bestiário: seis artes, quatro entram no jogo
 
-> **Status:** `implemented` (09/12: executor concluiu; CI, suíte completa e smoke de staging com o coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: pousada em `0dcb5f22`; smoke §6 local e no staging feitos, resultado em "Resultado do smoke") · antes `implemented` (09/12: executor concluiu; CI, suíte completa e smoke de staging com o coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-347 `done` (catálogo `creature`, `scripts/import_bestiary_art.py`, `retrato` na view do combate) · SPEC-352 `done` (registro de retratos gerados; regra D-352-6 "a curada vence").
 > **Desbloqueia:** nada bloqueado; dá rosto a 2 criaturas do bestiário e a 2 NPCs canônicos.
@@ -175,10 +175,10 @@ N/A — sem thread/async/cancelamento. Os dois importadores são CLIs manuais de
 - [x] R1–R9 cobertos pelos testes das Etapas 1–3, cada teste novo vermelho antes da implementação (registrar no hand-back).
 - [x] `scripts/validate_content.py` sem erro; `size_budget.py` verde; `ruff check` limpo nos `.py` tocados.
 - [x] `git diff main --stat`: nenhum `.png`, nada em `docs/descricao_projeto/`, só adições em `data/visual_assets.json` (I3).
-- [ ] `uv run pytest` verde (suíte completa offline, coordenador, no pouso).
+- [x] `uv run pytest` verde (suíte completa offline, coordenador, no pouso). (no CI: job `test` do `validate` em `0dcb5f22`, run `48308234667`; dono, 08/12: CI por PR)
 - [x] Guard de FallbackLLM: N/A (sem structured output).
 - [x] Saves antigos continuam carregando: N/A (nenhum campo de save muda; o catálogo não é salvo no jogo).
-- [ ] Smoke §6 local e no staging registrados na spec.
+- [x] Smoke §6 local e no staging registrados na spec. (09/12, abaixo)
 
 ## 6. Smoke test real (sem LLM)
 
@@ -192,6 +192,13 @@ Não há caminho de LLM: o que o MockLLM esconderia (nome de campo de structured
 **Staging (coordenador, depois do deploy da `main` com a spec; só leitura):**
 4. As mesmas 8 URLs no host do staging → `200` `image/webp` (o mesmo `curl -sI`; lembrar a 1ª conexão que a rede local derruba: repetir 1× antes de concluir falha).
 5. Melhor esforço, até 5 turnos: jogo novo na Floresta dos Sussurros (habitat do Urso-de-Espinha, `data/bestiary.json` campo `regions`) pedindo para caçar/enfrentar um urso; se o combate abrir com ele, o chip mostra a arte (não o ícone) e não oferece "Gerar retrato". Se o encontro não sair em 5 turnos, registrar "não sorteado" e ficar com os passos 1–4 + os testes de presenter como prova.
+
+### Resultado do smoke (09/12)
+
+- **Staging, arquivos:** as 8 URLs (4 `thumb` + 4 `display`) respondem `200` com `Content-Type: image/webp`.
+- **Local, passo 2 (recorte):** os 8 arquivos abrem como WebP sem EXIF, 384×216 e 768×432, de 27.576 a 160.104 bytes. Nos 4 `thumb` a criatura é a certa e o quadrado central do chip mostra cabeça e corpo de Urso-de-Espinha, Urso-Titã e General sem Nome. Em Vorrnak o corpo aparece inteiro, mas a cabeça encosta na borda esquerda do quadrado e fica cortada em parte: follow-up estético de `object-position` (D7), sem bloquear.
+- **Passo 3:** `portrait_for` do Urso-Titã devolve `/art/v1/bestiario/criaturas/mon_urso_tita/a77845f0c43b.thumb.webp`.
+- **Staging, chip de combate:** partida na Floresta dos Sussurros, turno 2 abriu combate com `mon_urso_de_espinha_1`; `retrato.src` é o `thumb` do bestiário, `estado: pronto`, sem oferta de gerar retrato.
 
 ## Não rodou e por quê
 

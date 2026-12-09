@@ -1,6 +1,6 @@
 # SPEC-449 — Cerca de conta: cabeça da fila, writers de uma linha e `shared_pool.due`
 
-> **Status:** `implemented` (09/12: Etapas 1 a 3 implementadas; vermelho-antes confirmado no `audit-local` (runs `48312466403` e `48360828678`) e verde na cabeça (run `48363495900`: os 14 testes da spec `passed`, sem `<skipped>` no escopo); revisão Opus `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-449-sol-review.md`; P2-1, P3-4 e P3-5 aplicados, P3-1 a P3-3 em follow-up); antes `in-progress`) · antes `draft`
+> **Status:** `done` (09/12: pousada em `939217aa`, PR #107; o pouso pediu um commit a mais, `reason` no `importorskip` da fixture `pool_store`, exigido pelo gate `weak-tests`; smoke opcional de staging da §6 item 2 feito no deploy de `939217aa`, 19:09 a 19:13 UTC: `job_survival --skip-redeploy` com `ok: true` (lease vencido, novo lease e conclusão única; o token velho foi recusado), uma chamada do cron do pool com 200 e nada vencido para avaliar, e 0 `DeadlockDetected`, 0 `db.lock_timeout` e 0 `job.lease_owner_busy` nos logs da janela) · antes `implemented` (09/12: Etapas 1 a 3 implementadas; vermelho-antes confirmado no `audit-local` (runs `48312466403` e `48360828678`) e verde na cabeça (run `48363495900`: os 14 testes da spec `passed`, sem `<skipped>` no escopo); revisão Opus `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-449-sol-review.md`; P2-1, P3-4 e P3-5 aplicados, P3-1 a P3-3 em follow-up); antes `in-progress`) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** follow-ups da SPEC-447 (`done`): achado P2-1 de `handoffs/SPEC-447-sol-review.md:73` e os
 > follow-ups A e B de `specs/SPEC-447-fila-jobs-lease-deadlock-entre-donos.md:99-108`
@@ -397,10 +397,10 @@ primeiro (vermelho no `audit-local`), depois a implementação.
 - [x] `tests/test_job_logging.py`, `tests/test_rls_runtime_config.py`, `tests/test_size_budget.py` verdes; `ruff check`
       sem achado; `size_budget.py` rc 0.
 - [x] Nenhuma migração; `supabase/migrations/` sem diff.
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso).
+- [x] `uv run pytest` verde (suíte completa offline, no pouso). (no CI: job `test` do `validate` do PR #107, run `48370667069` em `939217aa`; `audit-local` `48370667353` no mesmo sha; dono, 08/12: CI por PR)
 - [x] Guard de FallbackLLM: não se aplica (sem LLM). Saves antigos: não se aplica (nenhum formato persistido muda).
 - [x] Revisão `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
-- [ ] Variantes E e F registradas pelo coordenador no `ESTADO_ATUAL.md` (§8 D8).
+- [x] Variantes E e F registradas pelo coordenador no `ESTADO_ATUAL.md` (§8 D8). (09/12: E, F e também a G da revisão, em § Próximos passos, item de follow-ups)
 
 ## 6. Smoke test real
 

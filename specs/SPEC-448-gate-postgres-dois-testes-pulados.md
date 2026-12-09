@@ -1,6 +1,6 @@
 # SPEC-448 — Os dois testes pulados do gate de Postgres: API variante no mesmo passo do `audit-local`
 
-> **Status:** `implemented` (executor 09/12; escopo reduzido em 09/12 pelo defeito de produto achado no run `48310436243`; falta Etapa 3 do coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: pousada em `79d540ed`, PR #98, com o escopo reduzido: o teste do espólio voltou a rodar; a projeção `post_response` segue em `ALLOWED_SKIPS` até a SPEC-450) · antes `implemented` (executor 09/12; escopo reduzido em 09/12 pelo defeito de produto achado no run `48310436243`; faltava a Etapa 3 do coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-440 (`done`; criou `ALLOWED_SKIPS` e a regra "entrada que não pulou é erro"), SPEC-447 (`done`; deadlock do `lease`, sem ele o `audit-local` não fica verde em sequência)
 > **Desbloqueia:** `ALLOWED_SKIPS` vazio no gate; um lugar para rodar qualquer teste futuro que precise de API com flag diferente da compartilhada (padrão "API variante")
@@ -266,17 +266,17 @@ Duas APIs como processos filhos do mesmo passo, compartilhando Postgres, GoTrue 
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R14 atendidos; `ALLOWED_SKIPS` com uma só entrada (projeção `post_response`) na `main`; R15/R16 e o `ALLOWED_SKIPS` vazio passam para a SPEC-450.
+- [x] R1–R14 atendidos; `ALLOWED_SKIPS` com uma só entrada (projeção `post_response`) na `main`; R15/R16 e o `ALLOWED_SKIPS` vazio passam para a SPEC-450. (`audit-local` `48355444424`: 420 passed, 0 failed, 1 skipped; canário `48358404201` vermelho no espólio com `card_rewards_off`)
 - [x] Run vermelho da Etapa 1 registrado, com a mensagem de skip proibido para os dois ids.
 - [x] Run verde da Etapa 2 (escopo reduzido em 09/12): o id do espólio `passed` e 1 `<skipped>` no JUnit, o permitido (projeção, SPEC-450); run `48355444424`.
 - [x] I1: diff de ids/resultado contra `48300445036` = só o id do espólio (`skipped` → `passed`), registrado na §3.5 (o segundo id, da projeção, passa para a SPEC-450).
 - [x] Canário §6.2: o id do espólio `failed` (não `skipped`) com a API variante sem `RPG_CARD_REWARDS` (run `48358404201`); feito em ref descartável, sem commit na branch.
 - [x] Passo do gate ≤ 12 min e job ≤ 25 min (SPEC-440 R14), com os tempos na §3.5.
 - [x] Comentário de login com o total medido ≤ 15 (R10).
-- [ ] `git diff main...HEAD --stat` sem `.github/`, `evals/`, `services/`, `routes/`, `api*.py`, `scripts/audit_local_server.py`, `scripts/dev_stack.py`.
-- [ ] `uv run pytest` verde (suíte completa offline, 1× pelo coordenador no pouso).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
-- [ ] Saves antigos: não se aplica (nenhum writer ou formato de save muda; o teste usa `store.save` como os vizinhos).
+- [x] `git diff main...HEAD --stat` sem `.github/`, `evals/`, `services/`, `routes/`, `api*.py`, `scripts/audit_local_server.py`, `scripts/dev_stack.py`. (conferido em `git diff 43e92f4b..79d540ed --stat`)
+- [x] `uv run pytest` verde (suíte completa offline, 1× pelo coordenador no pouso). (no CI: job `test` do `validate` do PR #98, run `48362005379` em `79d540ed`; dono, 08/12: CI por PR)
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
+- [x] Saves antigos: não se aplica (nenhum writer ou formato de save muda; o teste usa `store.save` como os vizinhos).
 
 ## 6. Smoke test
 

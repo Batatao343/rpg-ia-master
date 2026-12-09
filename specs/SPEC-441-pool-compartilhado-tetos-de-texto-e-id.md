@@ -1,6 +1,6 @@
 # SPEC-441 — Pool compartilhado: tetos de texto, formato do id e leitura do `rpg_api` sem dados de origem
 
-> **Status:** `in-progress` (09/12: Etapas 1 a 6 executadas; revisão Opus em 2 rodadas, `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-441-sol-review.md`; o P1-1 da rodada 1 virou `migrations.py push --through`); `audit-local` verde com os 6 testes `_local` novos e o pgTAP; faltam o smoke de staging da §6 e a medição do R15 24 h depois; antes `implemented`; 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (09/12, depois do pouso: smoke de staging da §6 feito, passos 1 a 8, em `docs/spec441/README.md`; o R15(b) **não foi atingido** (41 de 98 submissões legítimas promovidas, 41,8 % contra o piso de 70 %; 51 rejeições por `eval_lore`), então o pool compartilhado não vai a `on` em produção; falta reler o R15 (c) e (e) 24 h depois do `reprocess`, em 10/12 17:26 UTC; antes, no mesmo dia: Etapas 1 a 6 executadas; revisão Opus em 2 rodadas, `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-441-sol-review.md`; o P1-1 da rodada 1 virou `migrations.py push --through`); `audit-local` verde com os 6 testes `_local` novos e o pgTAP; faltam o smoke de staging da §6 e a medição do R15 24 h depois; antes `implemented`; 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-297 `done` (pool compartilhado). **Pousa depois da SPEC-440** (gate do `audit-local`): os testes de stack desta spec moram em `tests/test_spec297_shared_pool_local.py`, que só roda no CI depois que a 440 estiver na `main` (§3.6). A execução das Etapas 1 a 4 pode começar antes.
 > **Desbloqueia:** a decisão do dono de ligar `RPG_SHARED_POOL=on` em produção (a spec entrega a medição e o fechamento do P2-3; ligar não faz parte dela).
@@ -467,16 +467,16 @@ pgTAP verde e os testes novos de `tests/test_spec297_shared_pool_local.py` execu
 ## 5. Critérios de aceite
 
 - [x] Tabela da Etapa 0 preenchida (09/12, coordenador) e nenhuma condição de parada pendente depois da revisão
-- [ ] R1–R8 cobertos pelos testes das Etapas 1–3, que falhavam antes nas formas medidas
-- [ ] R10 coberto; I4 verde
-- [ ] `audit-local` da branch verde, com os testes novos executados e sem skip, e pgTAP verde (R13, I5–I7)
-- [ ] `reprocess` testado (R14) e rodado no staging com contagens no README
-- [ ] Critério do R15 atingido e registrado em `docs/spec441/README.md`
-- [ ] Contração aplicada no staging e `has_table_privilege('rpg_api', 'app.shared_pool', 'SELECT')` falso lá
-- [ ] `uv run pytest` verde (suíte completa offline, pelo coordenador no pouso)
-- [ ] Guard de FallbackLLM: nenhum `with_structured_output` novo (o `evaluate` existente já tem o guard, `services/shared_pool.py:489-490`)
-- [ ] Saves antigos continuam carregando (I8)
-- [ ] `ruff check`, `ruff format --check` e `tests/test_size_budget.py` verdes
+- [x] R1–R8 cobertos pelos testes das Etapas 1–3, que falhavam antes nas formas medidas (`validate` do PR no sha pousado `4403d5cf`: run `48310958080`)
+- [x] R10 coberto; I4 verde (mesmo run)
+- [x] `audit-local` da branch verde, com os testes novos executados e sem skip, e pgTAP verde (R13, I5–I7) (runs `48310958165` e `48310945344` em `4403d5cf`)
+- [x] `reprocess` testado (R14) e rodado no staging com contagens no README (09/12: dry-run com 101 linhas, `--apply` às 17:26:13Z)
+- [ ] Critério do R15 atingido e registrado em `docs/spec441/README.md` (**09/12: registrado e não atingido** na parte (b): 41,8 % de promoção contra 70 %; (c) e (e) a reler em 10/12 17:26 UTC. Fica aberto de propósito: a decisão de ligar o pool em produção é do dono)
+- [x] Contração aplicada no staging e `has_table_privilege('rpg_api', 'app.shared_pool', 'SELECT')` falso lá (`20261209100100` às 17:39:21Z; na view o SELECT segue verdadeiro e o INSERT na tabela também)
+- [x] `uv run pytest` verde (suíte completa offline, pelo coordenador no pouso) (no CI: job `test` do `validate` `48310958080`; dono, 08/12: CI por PR)
+- [x] Guard de FallbackLLM: nenhum `with_structured_output` novo (o `evaluate` existente já tem o guard, `services/shared_pool.py:489-490`) (`git diff faf3bce3..4403d5cf -- '*.py'`: 0 linha nova com `with_structured_output`)
+- [x] Saves antigos continuam carregando (I8) (nenhum campo de `GameState` no diff; round-trip na suíte do mesmo run)
+- [x] `ruff check`, `ruff format --check` e `tests/test_size_budget.py` verdes (gates do `land_check` no pouso e job `test`)
 
 ## 6. Smoke test com LLM real (staging, DeepSeek)
 
