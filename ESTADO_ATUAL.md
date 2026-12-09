@@ -10,7 +10,7 @@
 
 - **staging = `e8168ade` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` fora do preset e da Vercel (vale o default `on`). 7 crons. Kill switch `image_generation` desligado lá.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
-- **Fechadas de 06 a 09/12:** 297, 413, 423, 427, 428 (NO_GO), 435 a 440 e 442 a 450.
+- **Fechadas de 06 a 09/12:** 297, 413, 423, 427, 428 (NO_GO), 435 a 440 e 442 a 451.
 - **441 (`in-progress`): não ligar o pool compartilhado em produção.** O R15(b) deu 41,8 % de promoção contra o piso de 70 % (51 rejeições `eval_lore`; `docs/spec441/README.md`). Diagnosticar exige ler o motivo das rejeições (texto gerado): decisão do dono.
 - **446: Baralho ligado por default; os 7 dias da G2 vão de 09 a 16/12.** Interruptor: `--flag RPG_CARD_DECK=off` + redeploy.
 - **422:** `shadow` de 09/12: 13 de 24 descansos (54 %) pulariam o arquivista (36 % em 04/12; `docs/auditorias/archive-record-shadow-staging-2026-12-09.md`). Promover a `on` depende do A/B e do R12(b).
@@ -21,7 +21,7 @@
 ## Próximos passos
 
 1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
-2. **Até 16/12:** gêmeos `on` do ciclo com reload (446 P2-1; SPEC-451 `approved`, em execução); em 16/12, sem incidente, abrir a spec da G3 e do corte.
+2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte (os gêmeos `on` do ciclo com reload pousaram na 451).
 3. **Follow-ups sem spec** (`CHANGELOG.md`, 08–09/12): 438, 439, 441 (P3-2 antes de `reprocess` em produção), 442 (P3-3 antes de promover a flag), 444 (P3-4), 445 (recorte do Vorrnak), 448 (P2-1), 449 (P3-1 a P3-3; variantes E, Google Play; F, writers de um dono; G, `discard_after`), 450 (mesma janela nas mutações), `check_storage` do `smoke_ab`.
 4. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
 5. **429 §6.3:** conferir o 1º `stream_interrupted` no staging (nenhum desde 05/12).
@@ -54,7 +54,7 @@ Só ação externa do dono; 3ª coluna = o que o coordenador executa na hora.
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
-- 2026-12-09 · SPEC-451 `draft` — gemeos-on-ciclo-combate-reload
+- 2026-12-09 · SPEC-451 `done` — Gêmeos `on` do ciclo de combate com reload
 - 2026-12-09 · SPEC-450 `done` — Turno em `post_response` com banco: o claim recusa (`stale_version`) quando a projeção do turno anterior grava entre o load e o claim
 - 2026-12-09 · SPEC-449 `done` — Cerca de conta: cabeça da fila, writers de uma linha e `shared_pool.due`
 - 2026-12-09 · SPEC-448 `done` — Os dois testes pulados do gate de Postgres: API variante no mesmo passo do `audit-local`
@@ -68,8 +68,6 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 - 2026-12-09 · SPEC-440 `done` — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
 - 2026-12-09 · SPEC-429 `in-progress` — finops-stream-interrompido-estimativa-por-tokens
 - 2026-12-09 · SPEC-422 `in-progress` — latencia-arquivista-sem-llm-fatos-canonicos
-- 2026-12-08 · SPEC-439 `done` — Viagem em texto livre: rota com escala em vez de recusa seca, e "pego a estrada" reconhecido
-- 2026-12-08 · SPEC-438 `done` — Combate de cartas: desfecho único e coerente, e o destino do NPC derrotado
 <!-- recent:end -->
 
 ## Notas da onda em curso (coordenador)

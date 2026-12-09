@@ -1,6 +1,6 @@
 # SPEC-451 — Gêmeos `on` do ciclo de combate com reload
 
-> **Status:** `implemented` (09/12: executor concluiu; revisão Sonnet `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-451-sol-review.md`), com o P2-1 aplicado: o sinal de consumo da Carta agora exige `cards_used` do `run_round` real; falta a suíte completa no CI do PR e o pouso; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: pousada em `daeb47d2`, PR #109; suíte completa verde no CI do PR na cabeça `daeb47d2`: `validate` `48397912365`, `audit-local` `48397911997` e `48397826855`, `eval-gates` `48397912077`; sem smoke, §6 não se aplica) · antes `implemented` (09/12: executor concluiu; revisão Sonnet `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-451-sol-review.md`), com o P2-1 aplicado: o sinal de consumo da Carta agora exige `cards_used` do `run_round` real; falta a suíte completa no CI do PR e o pouso; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-446 (`done`: default de `RPG_CARD_DECK` = `on`, `services/card_piles.py:81-86`); SPEC-346 (`done`: tabuleiro abre pela história, rodada por declaração estruturada, texto livre recusado, R3/D5); SPEC-203 (`done`: ciclo do encontro com reload que os testes `off` fixam).
 > **Desbloqueia:** fecha o follow-up P2-1 da revisão da 446 (`handoffs/SPEC-446-sol-review.md:33,107`; `specs/SPEC-446-cartas-default-on-corte-combate-sem-tabuleiro.md:207`). A spec do corte (R4.2 da SPEC-384) pode apagar os três testes `off` sabendo que o `on` tem gêmeo. **Prazo:** pousar antes de 16/12 (fim dos 7 dias da G2, que contam de 09/12).
@@ -153,10 +153,10 @@ Idem, `test_replay_action_id_nao_duplica_resultado_on`.
 - [x] I4: 10 rodadas seguidas verdes dos 4 testes novos.
 - [x] R10: `pt.sh --gates` verde, `dup_helpers` sem repetição, nenhum `skip`/`xfail` novo.
 - [x] Nenhum achado de produto aberto (R0) ou, se houve, registrado em "Desvios" com reprodução e devolvido ao coordenador.
-- [ ] `uv run pytest` verde (suíte completa, coordenador no pouso).
+- [x] `uv run pytest` verde (suíte completa no CI do PR #109: `validate` `48397912365`).
 - [x] Revisão Sonnet `APPROVED`/`APPROVED_WITH_FOLLOWUPS` (09/12, `handoffs/SPEC-451-sol-review.md`; P2-1 aplicado).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
-- [ ] Saves antigos: não se aplica (nenhum formato muda; os gêmeos usam o save atual via `persistence._state_to_save_data`/`_raw_to_state`).
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
+- [x] Saves antigos: não se aplica (nenhum formato muda; os gêmeos usam o save atual via `persistence._state_to_save_data`/`_raw_to_state`).
 
 ## 6. Smoke test com LLM real
 
