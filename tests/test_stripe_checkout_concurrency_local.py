@@ -7,7 +7,6 @@ Canonical migrations are instantiated under an isolated schema; app is untouched
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import datetime, timezone, UTC
 from pathlib import Path
 from threading import Barrier
 from types import SimpleNamespace

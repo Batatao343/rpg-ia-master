@@ -20,31 +20,6 @@ def test_gate_lists_security_files():
         assert var in source
 
 
-def _junit(tmp_path, *, skip: bool) -> Path:
-    inner = '<skipped message="env"/>' if skip else ""
-    path = tmp_path / "results.xml"
-    path.write_text(
-        "<testsuites><testsuite>"
-        '<testcase classname="tests.test_rls_local" name="test_rls_isola">'
-        f"{inner}</testcase>"
-        '<testcase classname="tests.test_other_local" name="test_x"><skipped/></testcase>'
-        "</testsuite></testsuites>",
-        encoding="utf-8",
-    )
-    return path
-
-
-def test_skip_in_security_file_is_reported(tmp_path):
-    assert gate._skipped_security_tests(_junit(tmp_path, skip=True)) == [
-        "tests.test_rls_local::test_rls_isola"
-    ]
-
-
-def test_no_skip_is_clean_and_other_files_ignored(tmp_path):
-    assert gate._skipped_security_tests(_junit(tmp_path, skip=False)) == []
-    assert gate._skipped_security_tests(tmp_path / "missing.xml") == []
-
-
 def test_gate_script_imports_when_run_as_script(tmp_path):
     """P0-1: `python scripts/audit_local_gate.py` põe `scripts/` (não a raiz) em sys.path[0]."""
     import subprocess
@@ -88,7 +63,21 @@ def test_stack_inventory_reads_text_only(tmp_path):
     (tests / "test_e.py").write_text(
         f"raise SystemExit('importado')\n{_MARK}chaos_local\n", encoding="utf-8"
     )
+    pre = "RPG_TEST_" + "SUPABASE_"
+    (tests / "test_f.py").write_text(f"x = '{pre}PUBLISHABLE'\n", encoding="utf-8")
+    (tests / "test_g.py").write_text(f"x = '{pre}SERVICE'\n", encoding="utf-8")
+    helper = "tests.fakes." + "local_auth"
+    (tests / "test_h.py").write_text(f"from {helper} import create\n", encoding="utf-8")
+    (tests / "test_i.py").write_text(
+        "from pytest import mark\n\n@mark." + "infra_local\ndef test_x(): ...\n", encoding="utf-8"
+    )
+    (tests / "test_j.py").write_text("from x import _supabase" + "_status\n", encoding="utf-8")
     found = gate.stack_test_files(tmp_path)
+    assert found.pop("tests/test_f.py") == frozenset({pre})
+    assert found.pop("tests/test_g.py") == frozenset({pre})
+    assert found.pop("tests/test_h.py") == frozenset({"fakes." + "local_auth"})
+    assert found.pop("tests/test_i.py") == frozenset({"infra_local"})
+    assert found.pop("tests/test_j.py") == frozenset({"_supabase" + "_status"})
     assert found == {
         "tests/test_a.py": frozenset({"infra_local"}),
         "tests/test_b.py": frozenset({"security_local"}),
@@ -150,16 +139,12 @@ def test_gate_lists_point_to_existing_stack_files():
 
 
 def test_security_marked_files_are_security_gated():
-    """R5: `security_local` só em SECURITY_TEST_FILES ou exclusão `sem-stack`.
-
-    `pendente-lote` é aceito só enquanto o lote não entra; o R6 (`test_no_pending_batch_exclusions`)
-    impede que sobre no `done`."""
+    """R5: `security_local` só em SECURITY_TEST_FILES ou exclusão `sem-stack`."""
     for path, reasons in gate.stack_test_files(ROOT).items():
         if "security_local" not in reasons:
             continue
         exc = gate.EXCLUDED_TEST_FILES.get(path)
-        ok_kinds = {"sem-stack", "pendente-lote"}
-        assert path in gate.SECURITY_TEST_FILES or (exc and exc.kind in ok_kinds), path
+        assert path in gate.SECURITY_TEST_FILES or (exc and exc.kind == "sem-stack"), path
 
 
 def test_no_pending_batch_exclusions():
@@ -181,36 +166,112 @@ def _junit_file(tmp_path, cases: dict[str, str]) -> Path:
 
 _FILES = ("tests/test_wallet_local.py",)
 _WALLET = "tests.test_wallet_local::test_a"
+_RAN = {"tests.test_wallet_local::test_ran": ""}  # um teste executado: o arquivo "rodou"
 
 
 def test_unexpected_skips_allowed_skip_is_clean(tmp_path):
-    junit = _junit_file(tmp_path, {_WALLET: "<skipped/>"})
-    assert gate.unexpected_skips(junit, _FILES, {_WALLET: "motivo"}) == ([], [])
+    junit = _junit_file(tmp_path, {_WALLET: "<skipped/>", **_RAN})
+    assert gate.unexpected_skips(junit, _FILES, {_WALLET: "motivo"}) == ([], [], [])
 
 
 def test_unexpected_skips_reports_skip_without_permission(tmp_path):
-    junit = _junit_file(tmp_path, {_WALLET: "<skipped/>"})
-    assert gate.unexpected_skips(junit, _FILES, {}) == ([_WALLET], [])
+    junit = _junit_file(tmp_path, {_WALLET: "<skipped/>", **_RAN})
+    assert gate.unexpected_skips(junit, _FILES, {}) == ([_WALLET], [], [])
 
 
 def test_unexpected_skips_reports_allowed_that_ran_or_vanished(tmp_path):
-    ran = _junit_file(tmp_path, {_WALLET: ""})
-    assert gate.unexpected_skips(ran, _FILES, {_WALLET: "motivo"}) == ([], [_WALLET])
+    ran = _junit_file(tmp_path, {_WALLET: "", **_RAN})
+    assert gate.unexpected_skips(ran, _FILES, {_WALLET: "motivo"}) == ([], [_WALLET], [])
     gone = _junit_file(tmp_path, {"tests.test_wallet_local::test_b": ""})
-    assert gate.unexpected_skips(gone, _FILES, {_WALLET: "motivo"}) == ([], [_WALLET])
+    assert gate.unexpected_skips(gone, _FILES, {_WALLET: "motivo"}) == ([], [_WALLET], [])
 
 
-def test_unexpected_skips_counts_xfail(tmp_path):
+def test_unexpected_skips_counts_xfail_as_skip_but_executed(tmp_path):
     junit = _junit_file(tmp_path, {_WALLET: '<skipped type="pytest.xfail" message="x"/>'})
-    assert gate.unexpected_skips(junit, _FILES, {}) == ([_WALLET], [])
-    assert gate.unexpected_skips(junit, _FILES, {_WALLET: "SPEC-999"}) == ([], [])
+    assert gate.unexpected_skips(junit, _FILES, {}) == ([_WALLET], [], [])
+    assert gate.unexpected_skips(junit, _FILES, {_WALLET: "SPEC-999"}) == ([], [], [])
 
 
 def test_unexpected_skips_ignores_files_outside_the_gate(tmp_path):
     other = "tests.test_other_local::test_x"
-    junit = _junit_file(tmp_path, {other: "<skipped/>", _WALLET: ""})
-    assert gate.unexpected_skips(junit, _FILES, {}) == ([], [])
-    assert gate.unexpected_skips(tmp_path / "missing.xml", _FILES, {_WALLET: "m"}) == ([], [])
+    junit = _junit_file(tmp_path, {other: "<skipped/>", **_RAN})
+    assert gate.unexpected_skips(junit, _FILES, {}) == ([], [], [])
+
+
+def test_unexpected_skips_catches_module_level_skip(tmp_path):
+    """P1-1: `pytest.skip(allow_module_level=True)`/`importorskip` no topo grava classname vazio."""
+    junit = _junit_file(tmp_path, {"::tests.test_wallet_local": "<skipped/>"})
+    forbidden, stale, missing = gate.unexpected_skips(junit, _FILES, {})
+    assert forbidden == ["tests.test_wallet_local::tests.test_wallet_local"]
+    assert missing == ["test_wallet_local"]  # nenhum teste executado: o arquivo some do gate
+
+
+def test_unexpected_skips_catches_skip_inside_a_class(tmp_path):
+    junit = _junit_file(
+        tmp_path,
+        {"tests.test_wallet_local.TestY::test_c": "<skipped/>", **_RAN},
+    )
+    assert gate.unexpected_skips(junit, _FILES, {}) == (
+        ["tests.test_wallet_local.TestY::test_c"],
+        [],
+        [],
+    )
+    allowed = {"tests.test_wallet_local.TestY::test_c": "motivo"}
+    assert gate.unexpected_skips(junit, _FILES, allowed) == ([], [], [])
+
+
+def test_unexpected_skips_reports_gated_file_without_executed_tests(tmp_path):
+    empty = _junit_file(tmp_path, {"tests.test_other_local::test_x": ""})
+    assert gate.unexpected_skips(empty, _FILES, {}) == ([], [], ["test_wallet_local"])
+    only_skips = _junit_file(tmp_path, {_WALLET: "<skipped/>"})
+    assert gate.unexpected_skips(only_skips, _FILES, {_WALLET: "m"}) == (
+        [],
+        [],
+        ["test_wallet_local"],
+    )
+
+
+def test_unexpected_skips_fails_when_junit_is_missing(tmp_path):
+    forbidden, _, missing = gate.unexpected_skips(tmp_path / "missing.xml", _FILES, {})
+    assert forbidden == ["<results.xml ausente>"] and missing == ["test_wallet_local"]
+
+
+def test_skip_in_security_file_is_reported(tmp_path):
+    """I2 no caminho vivo: skip em arquivo de segurança reprova, e ele nunca está em ALLOWED_SKIPS."""
+    case = "tests.test_rls_local::test_rls_isola"
+    junit = _junit_file(tmp_path, {case: "<skipped/>"})
+    forbidden, _, _ = gate.unexpected_skips(junit, gate.SECURITY_TEST_FILES, gate.ALLOWED_SKIPS)
+    assert forbidden == [case]
+    assert case not in gate.ALLOWED_SKIPS
+
+
+def test_current_gate_state_passes_the_strict_rule(tmp_path):
+    """O estado do run `48286954709` (todo arquivo executa, só os 2 skips permitidos) é aceito."""
+    cases = {
+        f"tests.{Path(name).stem}::test_ok": ""
+        for name in (*gate.INFRA_TEST_FILES, *gate.SECURITY_TEST_FILES)
+    }
+    cases.update(dict.fromkeys(gate.ALLOWED_SKIPS, "<skipped/>"))
+    junit = _junit_file(tmp_path, cases)
+    files = gate.pytest_targets()
+    assert gate.unexpected_skips(junit, files, gate.ALLOWED_SKIPS) == ([], [], [])
+
+
+def test_check_skips_returns_failure_and_summary_gets_it():
+    """P2-1: `summary.json` grava o código que o passo devolve (não 0 quando o skip reprova)."""
+    source = (ROOT / "scripts" / "audit_local_gate.py").read_text(encoding="utf-8")
+    assert 'result_code = result_code or _check_skips(artifacts / "results.xml")' in source
+    assert "return result_code or _check_skips" not in source
+
+
+def test_infra_runs_before_security_files():
+    """P3-2: `test_rls_effective` (SECURITY) troca a senha do `rpg_runtime` que o gate deu a
+    `test_runtime_role_local`; só funciona com INFRA antes de SECURITY."""
+    order = gate.pytest_targets()
+    assert order == (*gate.INFRA_TEST_FILES, *gate.SECURITY_TEST_FILES)
+    assert order.index("tests/test_runtime_role_local.py") < order.index(
+        "tests/test_rls_effective.py"
+    )
 
 
 def test_allowed_skips_never_cover_security_files():

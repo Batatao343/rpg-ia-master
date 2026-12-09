@@ -73,6 +73,11 @@ RPG_AUDIT_BROWSER_URL:
   default: null
   spec: SPEC-337
   note: "só teste/CI/desenvolvimento (audit browser url)"
+RPG_AUDIT_PROJECTION_MODE:
+  kind: dev
+  default: null
+  spec: SPEC-440
+  note: "só teste/CI/desenvolvimento (audit projection mode)"
 RPG_AUDIT_EXPORT_MAX_BYTES:
   kind: dev
   default: null
@@ -123,6 +128,11 @@ RPG_BLOB_STORE:
   default: null
   spec: SPEC-105
   note: "configuração de ambiente (nunca o valor) (blob store)"
+RPG_BROWSER_BASE_URL:
+  kind: dev
+  default: null
+  spec: SPEC-440
+  note: "só teste/CI/desenvolvimento (browser base url)"
 RPG_BROWSER_EXECUTABLE:
   kind: dev
   default: null
@@ -1095,6 +1105,26 @@ RPG_TEST_DATABASE_URL:
   default: null
   spec: SPEC-297
   note: "só teste/CI/desenvolvimento (test database url)"
+RPG_TEST_RUNTIME_DATABASE_URL:
+  kind: dev
+  default: null
+  spec: SPEC-440
+  note: "só teste/CI/desenvolvimento (runtime database url)"
+RPG_TEST_SUPABASE_PUBLISHABLE:
+  kind: dev
+  default: null
+  spec: SPEC-440
+  note: "só teste/CI/desenvolvimento (supabase publishable key)"
+RPG_TEST_SUPABASE_SERVICE:
+  kind: dev
+  default: null
+  spec: SPEC-440
+  note: "só teste/CI/desenvolvimento (supabase service key)"
+RPG_TEST_SUPABASE_URL:
+  kind: dev
+  default: null
+  spec: SPEC-440
+  note: "só teste/CI/desenvolvimento (supabase url)"
 RPG_TOKEN_STREAM:
   kind: release
   default: "shadow"

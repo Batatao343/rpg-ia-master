@@ -1899,14 +1899,8 @@
    "F401": 1,
    "I001": 1
   },
-  "tests/test_stripe_checkout_concurrency_local.py": {
-   "F401": 1,
-   "I001": 1
-  },
   "tests/test_stripe_checkout_local.py": {
-   "B017": 3,
-   "F401": 1,
-   "I001": 1
+   "B017": 3
   },
   "tests/test_turn_effects_atomicity.py": {
    "SIM117": 1

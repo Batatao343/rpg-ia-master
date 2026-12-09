@@ -3,7 +3,6 @@
 import hashlib
 import os
 from contextlib import nullcontext
-from datetime import datetime, timezone, UTC
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -15,7 +14,7 @@ from infrastructure.stripe_payments import StripePayments
 from services.shard_pricing import INSTALLED_RATE_CARD_OBSERVED_AT, INSTALLED_RATE_CARD_SHA256
 from services.stripe_checkout import StripeError, StripeSettings
 from services.usage_metering import RATE_CARD_VERSION
-from tests.fakes.local_pricing import card_epoch
+from tests.fakes.local_pricing import card_epoch, installed_card_max_age_seconds
 
 
 class FakeStripe:
@@ -69,13 +68,14 @@ def payment_case():
                 (version_id,shard_budget_unit_brl,fx_usd_brl,fx_source,fx_observed_at,fx_max_age_seconds,
                  fx_buffer_rate,rate_card_version,rate_card_sha256,rate_card_source,
                  rate_card_observed_at,rate_card_max_age_seconds,channel_fees)
-                values (%s,0.03,5,'test',%s,864000,0.1,%s,%s,'test',%s,864000,%s)""",
+                values (%s,0.03,5,'test',%s,864000,0.1,%s,%s,'test',%s,%s,%s)""",
                 (
                     version,
                     at,
                     RATE_CARD_VERSION,
                     INSTALLED_RATE_CARD_SHA256,
                     INSTALLED_RATE_CARD_OBSERVED_AT,
+                    installed_card_max_age_seconds(at),
                     Jsonb({"web": {"percentage": "0.04", "fixed_brl": "0.20"}}),
                 ),
             )

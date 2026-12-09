@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -28,7 +29,7 @@ SECURITY_TEST_FILES = (
     "tests/test_rls_effective.py",  # SPEC-440 lote A (R5): RLS efetiva por request
 )
 
-# Rodam nesta ordem, contra o Postgres e a API local do gate (SPEC-435: lista fora de `main`).
+# Rodam nesta ordem (e ANTES de SECURITY_TEST_FILES, ver `pytest_targets`), contra o Postgres e a API local do gate (SPEC-435: lista fora de `main`).
 INFRA_TEST_FILES = (
     "tests/test_context_identity_local.py",
     "tests/test_restore_pgvector_local.py",
@@ -102,10 +103,6 @@ EXCLUSION_KINDS = frozenset({"sem-stack", "ambiente", "pendente-lote"})
 _SINCE = "2026-12-08"
 
 
-def _pending(batch: str) -> Exclusion:
-    return Exclusion("pendente-lote", _SINCE, f"SPEC-440 lote {batch}: ainda não incluído")
-
-
 # SPEC-440: todo arquivo de stack (ver `stack_test_files`) está numa das tuplas acima ou aqui.
 # Bug real nunca vira exclusão (R9.2): vira `xfail(strict=True)` + `ALLOWED_SKIPS`.
 EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
@@ -132,59 +129,77 @@ ALLOWED_SKIPS: dict[str, str] = {
 }
 
 # SPEC-440 R1: o que faz um arquivo de teste depender da stack local (lido como texto, sem import).
+# Limite conhecido: nome de variável montado por concatenação ("RPG_TEST_" + "...") não é visto.
 STACK_MARKERS = ("infra_local", "security_local", "browser_local", "chaos_local")
 STACK_ENV_VARS = (
     "RPG_TEST_DATABASE_URL",
     "RPG_TEST_RUNTIME_DATABASE_URL",
-    "RPG_TEST_SUPABASE_URL",
+    "RPG_TEST_SUPABASE_",  # prefixo: _URL, _PUBLISHABLE e _SERVICE
     "RPG_BROWSER_BASE_URL",
     "RPG_AUDIT_BROWSER_URL",
+)
+# Helpers que sobem ou consultam a stack (leem `supabase status`, não uma variável): importar um
+# deles torna o arquivo "de stack". Lista única; acrescente aqui o helper novo.
+STACK_HELPERS = (
+    "fakes.local_auth",
+    "fakes.local_image_finance",
+    "fakes import local_auth",
+    "fakes import local_image_finance",
+    "_supabase_status",
 )
 
 
 def stack_test_files(root: Path) -> dict[str, frozenset[str]]:
-    """Caminho relativo -> motivos (marcas `pytest.mark.X` e variáveis da stack achadas no texto)."""
+    """Caminho relativo -> motivos (marcas, variáveis e helpers da stack achados no texto)."""
     found: dict[str, frozenset[str]] = {}
     for path in sorted((root / "tests").rglob("test_*.py")):
         text = path.read_text(encoding="utf-8", errors="replace")
-        reasons = {m for m in STACK_MARKERS if f"pytest.mark.{m}" in text}
-        reasons |= {v for v in STACK_ENV_VARS if v in text}
+        # `mark.X` cobre `pytest.mark.X` e `from pytest import mark`
+        reasons = {m for m in STACK_MARKERS if re.search(rf"\bmark\.{m}\b", text)}
+        reasons |= {v for v in (*STACK_ENV_VARS, *STACK_HELPERS) if v in text}
         if reasons:
             found[path.relative_to(root).as_posix()] = frozenset(reasons)
     return found
 
 
-def _case_in_files(classname: str, stems: set[str]) -> bool:
-    return any(classname.endswith(f".{stem}") or classname == stem for stem in stems)
+def _module_stem(classname: str, name: str, stems: set[str]) -> str | None:
+    """Stem do arquivo de um `testcase`: `classname` (função ou classe) ou, no skip/erro de
+    módulo (`classname=""`), o módulo pontuado que vem em `name`."""
+    parts = (classname or name).split(".")
+    return next((part for part in reversed(parts) if part in stems), None)
 
 
 def unexpected_skips(
     junit_path: Path, files: Iterable[str], allowed: Mapping[str, str]
-) -> tuple[list[str], list[str]]:
-    """`(pulados sem permissão, permitidos que não pularam)` nos arquivos dados (R7/R8).
+) -> tuple[list[str], list[str], list[str]]:
+    """`(pulados sem permissão, permitidos que não pularam, arquivos sem teste executado)`.
 
-    `xfail` aparece como `<skipped type="pytest.xfail">` e entra na mesma conta.
+    Vale para função, classe e skip de módulo (R7/R8). `xfail` vem como
+    `<skipped type="pytest.xfail">`: conta como pulado na lista de skips e como executado na de
+    arquivos. JUnit ausente reprova (rc 0 sem resultado não é prova).
     """
-    if not junit_path.exists():
-        return [], []
     stems = {Path(name).stem for name in files}
+    if not junit_path.exists():
+        return ["<results.xml ausente>"], [], sorted(stems)
     skipped: set[str] = set()
-    seen: set[str] = set()
+    ran: set[str] = set()
     for case in ET.parse(junit_path).getroot().iter("testcase"):
-        classname = case.get("classname", "")
-        if not _case_in_files(classname, stems):
+        classname, name = case.get("classname", ""), case.get("name", "")
+        stem = _module_stem(classname, name, stems)
+        if stem is None:
             continue
-        case_id = f"{classname}::{case.get('name')}"
-        seen.add(case_id)
-        if case.find("skipped") is not None:
-            skipped.add(case_id)
+        mark = case.find("skipped")
+        if mark is None or mark.get("type") == "pytest.xfail":
+            ran.add(stem)
+        if mark is not None:
+            skipped.add(f"{classname or name}::{name}")
     forbidden = sorted(skipped - set(allowed))
     stale = sorted(
         case_id
         for case_id in allowed
-        if _case_in_files(case_id.split("::", 1)[0], stems) and case_id not in skipped
+        if _module_stem(case_id.split("::", 1)[0], "", stems) and case_id not in skipped
     )
-    return forbidden, stale
+    return forbidden, stale, sorted(stems - ran)
 
 
 _DB_URL = "postgresql://postgres:postgres@127.0.0.1:55322/postgres"
@@ -218,7 +233,7 @@ def _stack_env(status: Mapping[str, str]) -> dict[str, str]:
 
 
 def _check_skips(junit_path: Path) -> int:
-    forbidden, stale = unexpected_skips(
+    forbidden, stale, missing = unexpected_skips(
         junit_path, (*SECURITY_TEST_FILES, *INFRA_TEST_FILES), ALLOWED_SKIPS
     )
     if forbidden:
@@ -227,22 +242,15 @@ def _check_skips(junit_path: Path) -> int:
         print(
             f"audit gate: ALLOWED_SKIPS que não pulou (remova a entrada): {stale}", file=sys.stderr
         )
-    return 1 if forbidden or stale else 0
+    if missing:
+        print(f"audit gate: arquivo do gate sem nenhum teste executado: {missing}", file=sys.stderr)
+    return 1 if forbidden or stale or missing else 0
 
 
-def _skipped_security_tests(junit_path: Path) -> list[str]:
-    """Testes dos arquivos de segurança que ficaram `skipped` no JUnit (R21)."""
-    if not junit_path.exists():
-        return []
-    stems = {Path(name).stem for name in SECURITY_TEST_FILES}
-    skipped: list[str] = []
-    for case in ET.parse(junit_path).getroot().iter("testcase"):
-        classname = case.get("classname", "")
-        if not any(classname.endswith(f".{stem}") or classname == stem for stem in stems):
-            continue
-        if case.find("skipped") is not None:
-            skipped.append(f"{classname}::{case.get('name')}")
-    return skipped
+def pytest_targets() -> tuple[str, ...]:
+    """Ordem de execução. INFRA vem antes de SECURITY: `test_runtime_role_local` usa a senha que
+    `_runtime_dsn` deu ao `rpg_runtime`, e `test_rls_effective` (SECURITY) a troca depois."""
+    return (*INFRA_TEST_FILES, *SECURITY_TEST_FILES)
 
 
 def main() -> int:
@@ -304,15 +312,15 @@ def main() -> int:
                 sys.executable,
                 "-m",
                 "pytest",
-                *INFRA_TEST_FILES,
-                *SECURITY_TEST_FILES,
+                *pytest_targets(),
                 f"--junitxml={artifacts / 'results.xml'}",
             ],
             cwd=ROOT,
             env=env,
             check=False,
         ).returncode
-        return result_code or _check_skips(artifacts / "results.xml")
+        result_code = result_code or _check_skips(artifacts / "results.xml")
+        return result_code
     finally:
         # Only the child created above, never another developer's server.
         server.terminate()
