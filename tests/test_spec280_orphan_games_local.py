@@ -132,6 +132,9 @@ def test_auth_delete_of_tombstoned_owner_never_fails(db):
 def test_deleted_tombstone_owner_is_not_an_orphan_candidate(db):
     from scripts.admin_orphan_games import plan
 
+    # SPEC-440: `plan` recusa `auth.users` vazio (guarda da SPEC-280); num banco limpo do gate
+    # nenhum usuário sobrevive aos outros arquivos, então o arranjo põe um vivo (rollback no fim).
+    _auth_user(db)
     before = plan(db)
     owner = uuid4()
     _game(db, owner)
