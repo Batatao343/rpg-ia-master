@@ -1,6 +1,6 @@
 # SPEC-452 — Viagem em texto livre: nome próprio que não é lugar, movimento dentro da cena e "rumo ao/à" no router
 
-> **Status:** `implemented` (09/12: executada; revisão Sonnet em duas rodadas (`handoffs/SPEC-452-sol-review.md`): a rodada 1 deu `CHANGES_REQUIRED` por um P2 (nome de local com artigo, como "Pântano da Melancolia" e "O Trono", não casava com o resto e "Vou para <local atual>" perdia o "Você já está em"), consertado em `2b5be3f0` com teste visto falhar antes; a rodada 2 deu `APPROVED_WITH_FOLLOWUPS`, só P3 aceitos ("Pego a trilha para a Boca da caverna" em `ma_boca` responde "já está", mesmo critério da D3; "aos/às/as" da R7 sem caso próprio); suíte completa no CI do PR e smoke §6 pendentes; antes: 09/12: executor concluiu; suíte completa, revisão e smoke §6 pendentes) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1, D2 e D3 da §8 seguem a recomendação do autor, opção (a) nas três; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executada; revisão Sonnet em duas rodadas (`handoffs/SPEC-452-sol-review.md`): a rodada 1 deu `CHANGES_REQUIRED` por um P2 (nome de local com artigo, como "Pântano da Melancolia" e "O Trono", não casava com o resto e "Vou para <local atual>" perdia o "Você já está em"), consertado em `2b5be3f0` com teste visto falhar antes; a rodada 2 deu `APPROVED_WITH_FOLLOWUPS`, só P3 aceitos ("Pego a trilha para a Boca da caverna" em `ma_boca` responde "já está", mesmo critério da D3; "aos/às/as" da R7 sem caso próprio); smoke §6 rodado com DeepSeek (`docs/spec452/smoke.md`, 5 de 5 passos); suíte completa no CI do PR pendente; antes: 09/12: executor concluiu; suíte completa, revisão e smoke §6 pendentes) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1, D2 e D3 da §8 seguem a recomendação do autor, opção (a) nas três; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** itens 5, 6 e 7 de `docs/auditorias/followups-leva-435-451-2026-12-09.md` (follow-ups P2-1, R7/P3-2 e
 > P3-1 da revisão da SPEC-439, `handoffs/SPEC-439-sol-review.md:229-235`)
@@ -245,7 +245,7 @@ N/A — sem thread/async/cancelamento; funções puras chamadas dentro dos nós 
 - [x] `world_utils.py` sem diff; storyteller e `storyteller_node` com diff líquido 0; `tests/test_size_budget.py` verde.
 - [x] Nenhum `with_structured_output` novo (guard de FallbackLLM não se aplica).
 - [x] Saves antigos carregam (nenhuma chave nova, I8).
-- [ ] Smoke da §6 registrado em `docs/spec452/smoke.md`.
+- [x] Smoke da §6 registrado em `docs/spec452/smoke.md` (09/12, DeepSeek: 5 de 5 passos).
 - [ ] Suíte completa verde no CI do PR.
 
 ## 6. Smoke test com LLM real
@@ -309,3 +309,4 @@ em Nova Arcádia responde "já está" — aceitável, o jogador citou como desti
 - 2026-12-09 — draft (autor: spec-author Opus).
 - 2026-12-09 — approved (coordenador, por delegação): D1, D2 e D3 da §8 seguem a recomendação do autor, opção (a) nas três.
 - 2026-12-09 — revisada (Sonnet, 2 rodadas): P2-1 consertado pelo coordenador em `2b5be3f0`; veredito final `APPROVED_WITH_FOLLOWUPS`, só P3 aceitos.
+- 2026-12-09 — smoke §6 (coordenador, DeepSeek local): 5 de 5 passos; `docs/spec452/smoke.md`.
