@@ -286,3 +286,187 @@ def test_skip_locked_across_two_real_connections():
     finally:
         with psycopg.connect(dsn, autocommit=True) as cleanup:
             cleanup.execute("delete from app.shared_pool where origin_owner_id=%s", (owner,))
+
+
+# --- SPEC-441: view `app.shared_pool_tenant` (expansao) e contracao -----------------------------
+EXPAND_SQL = Path("supabase/migrations/20261209100000_shared_pool_tenant_view.sql")
+CONTRACT_SQL = Path("supabase/migrations/20261209100100_shared_pool_tenant_view_contract.sql")
+ROLLBACK_SQL = Path("docs/spec441/rollback.sql")
+
+
+@pytest.fixture
+def db_expand(db):
+    """297 (fixture `db`) + expansao, na mesma transacao com rollback."""
+    db.execute(EXPAND_SQL.read_text(encoding="utf-8"))
+    return db
+
+
+@pytest.fixture
+def db_contract(db_expand):
+    """297 + expansao + contracao, nessa ordem."""
+    db_expand.execute(CONTRACT_SQL.read_text(encoding="utf-8"))
+    return db_expand
+
+
+@pytest.fixture
+def tenant_store(db):
+    """Store que le pela view, como o pool de request depois de `assumes_request_role()`."""
+    from infrastructure.postgres_shared_pool import PostgresSharedPoolStore
+
+    class Pool:
+        def connection(self):
+            return nullcontext(db)
+
+        def assumes_request_role(self) -> bool:
+            return True
+
+    return PostgresSharedPoolStore(Pool())
+
+
+def _insert_origin(db, e, shingles):
+    db.execute(
+        """insert into app.shared_pool (entry_id, namespace, status, region_id, name, name_fold,
+           name_origin, document, origin_owner_id, origin_game_id, input_shingles, promote_after)
+           values (%s,'npc_template',%s,'nova_arcadia',%s,%s,'narrator','{}'::jsonb,%s,%s,%s,%s)""",
+        (
+            e.entry_id,
+            e.status.value,
+            e.name,
+            e.name_fold,
+            e.origin_owner_id,
+            e.origin_game_id,
+            shingles,
+            e.promote_after,
+        ),
+    )
+
+
+def test_tenant_view_matches_read_policy_local(db_expand):
+    db = db_expand
+    a, b = uuid4(), uuid4()
+    _as_system(db)
+    rows = [
+        ("own_h", "held", a),
+        ("own_l", "local_only", a),
+        ("own_r", "rejected", a),
+        ("own_p", "promoted", a),
+        ("for_p", "promoted", b),
+        ("for_h", "held", b),
+        ("nobody_p", "promoted", None),
+    ]
+    for key, status, owner in rows:
+        e = entry(entry_id=f"pool_t441_{key}", status=status, owner=owner, name=f"Nome {key}")
+        _insert_sql(db, e)
+    _as_tenant(db, a)
+    sql = "select entry_id from {rel} where entry_id like 'pool_t441_%' order by entry_id"
+    base = [r["entry_id"] for r in db.execute(sql.format(rel="app.shared_pool")).fetchall()]
+    view = [r["entry_id"] for r in db.execute(sql.format(rel="app.shared_pool_tenant")).fetchall()]
+    assert view == base
+    assert set(view) == {f"pool_t441_{k}" for k in ("own_h", "own_l", "own_r", "own_p")} | {
+        "pool_t441_for_p",
+        "pool_t441_nobody_p",
+    }
+
+
+def test_tenant_cannot_read_foreign_origin_local(db_contract):
+    db = db_contract
+    a, b = uuid4(), uuid4()
+    _as_system(db)
+    _insert_origin(
+        db, entry(entry_id="pool_t441_fo", status="promoted", owner=a, game="game-a"), ["s1", "s2"]
+    )
+    _as_tenant(db, b)
+    row = db.execute(
+        "select origin_owner_id, origin_game_id, input_shingles, name "
+        "from app.shared_pool_tenant where entry_id='pool_t441_fo'"
+    ).fetchone()
+    assert row["origin_owner_id"] is None and row["origin_game_id"] is None
+    assert row["input_shingles"] == [] and row["name"]
+    with pytest.raises(Exception, match="permission denied"), db.transaction():
+        db.execute("select origin_owner_id from app.shared_pool where entry_id='pool_t441_fo'")
+
+
+def test_tenant_reads_own_origin_local(db_contract, tenant_store):
+    from services import shared_pool as sp
+    from services.shared_pool_models import PoolNamespace
+
+    db = db_contract
+    a, b = uuid4(), uuid4()
+    _as_system(db)
+    own = entry(entry_id="pool_t441_own", status="held", owner=b, game="game-b", name="Beta Tres")
+    _insert_origin(db, own, ["z1"])
+    _insert_sql(db, entry(entry_id="pool_t441_fp", status="promoted", owner=a, game="game-a"))
+    _as_tenant(db, b)
+    row = db.execute(
+        "select origin_owner_id, origin_game_id, input_shingles "
+        "from app.shared_pool_tenant where entry_id='pool_t441_own'"
+    ).fetchone()
+    assert row["origin_owner_id"] == b and row["origin_game_id"] == "game-b"
+    assert row["input_shingles"] == ["z1"]
+    mine = sp.own_entries(PoolNamespace.NPC, game_id="game-b", store=tenant_store)
+    assert [e.entry_id for e in mine] == ["pool_t441_own"]
+    assert tenant_store.count_submissions(b, NOW - timedelta(days=3650)) == 1
+    found = sp.get_by_name_fold(
+        PoolNamespace.NPC, "Beta Tres", game_id="game-b", store=tenant_store
+    )
+    assert found is not None and found.entry_id == "pool_t441_own"
+    assert found.origin_game_id == "game-b"
+
+
+def test_tenant_insert_still_works_after_contract_local(db_contract):
+    db = db_contract
+    owner = uuid4()
+    _as_tenant(db, owner)
+    _insert_sql(db, entry(entry_id="pool_t441_ins", status="held", owner=owner))
+    with pytest.raises(Exception, match="row-level security"), db.transaction():
+        _insert_sql(db, entry(entry_id="pool_t441_in2", status="promoted", owner=owner))
+    with pytest.raises(Exception, match="row-level security"), db.transaction():
+        _insert_sql(db, entry(entry_id="pool_t441_in3", status="held", owner=uuid4()))
+    with pytest.raises(Exception, match="permission denied"), db.transaction():
+        db.execute("update app.shared_pool set status='promoted' where entry_id='pool_t441_ins'")
+    own = db.execute(
+        "select entry_id from app.shared_pool_tenant where entry_id='pool_t441_ins'"
+    ).fetchall()
+    assert [r["entry_id"] for r in own] == ["pool_t441_ins"]
+
+
+def test_cron_owner_values_after_contract_local(db_contract, store):
+    from workers import shared_pool_jobs as jobs
+
+    db = db_contract
+    user = uuid4()
+    _as_system(db)
+    db.execute(
+        "insert into auth.users (id, email, raw_user_meta_data) values (%s, %s, %s::jsonb)",
+        (user, f"{user}@example.test", '{"full_name": "Pessoa De Teste"}'),
+    )
+    e = entry(
+        entry_id="pool_t441_cron",
+        status="held",
+        owner=user,
+        game="game-c",
+        promote_after=NOW - timedelta(hours=1),
+    )
+    _insert_sql(db, e)
+    db.execute("grant rpg_runtime to current_user")  # so nesta transacao (rollback)
+    db.execute("set local role rpg_runtime")
+    due = [d for d in store.due(NOW, 50) if d.entry_id == "pool_t441_cron"]
+    assert len(due) == 1 and due[0].origin_owner_id == user and due[0].origin_game_id == "game-c"
+    values = jobs.make_owner_values(store.pool)(due[0])
+    assert f"{user}@example.test" in values and "Pessoa De Teste" in values
+
+
+def test_rollback_regrants_base_select_local(db_contract):
+    db = db_contract
+    a = uuid4()
+    _as_system(db)
+    _insert_sql(db, entry(entry_id="pool_t441_rb", status="held", owner=a))
+    text = ROLLBACK_SQL.read_text(encoding="utf-8")
+    block_a = text.split("-- (b)")[0]
+    db.execute(block_a)  # (a): desfaz a contracao
+    _as_tenant(db, a)
+    rows = db.execute("select entry_id from app.shared_pool where entry_id='pool_t441_rb'")
+    assert [r["entry_id"] for r in rows.fetchall()] == ["pool_t441_rb"]
+    _as_system(db)
+    db.execute(text)  # (a)+(b): a view sai e o tenant segue lendo a tabela base
+    assert db.execute("select to_regclass('app.shared_pool_tenant') t").fetchone()["t"] is None

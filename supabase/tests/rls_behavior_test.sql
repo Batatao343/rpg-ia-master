@@ -6,7 +6,7 @@
 --   creature_portraits / account_deletions: so select (sistema escreve).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(28);
 
 create function public.spec410_rows(q text) returns integer language plpgsql as $$
 declare n integer;
@@ -19,6 +19,13 @@ insert into app.operations (id, owner_id, kind, status, request_sha256) values
 insert into app.jobs (id, owner_id, kind, dedupe_key, status, payload, max_attempts) values
   ('00000000-0000-0000-0000-0000000410a2', '00000000-0000-0000-0000-0000000410c1', 'spec410', 'spec410-a', 'queued', '{}', 3),
   ('00000000-0000-0000-0000-0000000410b2', '00000000-0000-0000-0000-0000000410c2', 'spec410', 'spec410-b', 'queued', '{}', 3);
+-- SPEC-441: uma promovida de outro owner (com origem e shingles) e uma `held` do proprio owner.
+insert into app.shared_pool (entry_id, namespace, status, name, name_fold, name_origin, document,
+    origin_owner_id, origin_game_id, input_shingles, promote_after) values
+  ('spec441-p2', 'location', 'promoted', 'Alheia', 'alheia', 'engine', '{}',
+    '00000000-0000-0000-0000-0000000410c2', 'spec441-game-b', array['aaaa1111'], now()),
+  ('spec441-h1', 'location', 'held', 'Propria', 'propria', 'engine', '{}',
+    '00000000-0000-0000-0000-0000000410c1', 'spec441-game-a', array['bbbb2222'], now());
 
 set local role rpg_api;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000410c1', true);
@@ -107,6 +114,40 @@ select ok(
   not has_table_privilege('rpg_api', 'app.shared_pool', 'UPDATE')
   and not has_table_privilege('rpg_api', 'app.shared_pool', 'DELETE'),
   'shared_pool: tenant has no UPDATE/DELETE privilege (nobody self-promotes)'
+);
+
+-- SPEC-441 (R9/R11): depois da contracao o tenant le o pool so pela view `app.shared_pool_tenant`.
+select ok(
+  not has_table_privilege('rpg_api', 'app.shared_pool', 'SELECT'),
+  'shared_pool: tenant cannot SELECT the base table (contract applied)'
+);
+select ok(
+  has_table_privilege('rpg_api', 'app.shared_pool_tenant', 'SELECT'),
+  'shared_pool_tenant: tenant reads the masked view'
+);
+select ok(
+  has_table_privilege('rpg_api', 'app.shared_pool', 'INSERT'),
+  'shared_pool: tenant keeps INSERT on the base table'
+);
+select throws_like(
+  $$select origin_owner_id from app.shared_pool$$,
+  '%permission denied%',
+  'shared_pool: tenant select on the base table fails with permission denied'
+);
+select ok(
+  (select origin_owner_id is null and origin_game_id is null and cardinality(input_shingles) = 0
+     from app.shared_pool_tenant where entry_id = 'spec441-p2'),
+  'shared_pool_tenant: foreign promoted row has no origin owner, game or shingles'
+);
+select ok(
+  (select origin_owner_id = '00000000-0000-0000-0000-0000000410c1'::uuid
+          and origin_game_id = 'spec441-game-a' and cardinality(input_shingles) = 1
+     from app.shared_pool_tenant where entry_id = 'spec441-h1'),
+  'shared_pool_tenant: own row keeps owner, game and shingles'
+);
+select is(
+  (select count(*)::integer from app.shared_pool_tenant where entry_id in ('spec441-p2', 'spec441-h1')),
+  2, 'shared_pool_tenant: sees the foreign promoted row and its own held row'
 );
 
 -- Tabelas so de sistema (ou so de leitura) para o tenant: negativo de privilegio.
