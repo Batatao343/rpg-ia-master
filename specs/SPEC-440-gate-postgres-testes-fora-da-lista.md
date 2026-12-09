@@ -1,6 +1,6 @@
 # SPEC-440 — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
 
-> **Status:** `implemented` (Etapas 1–3 prontas e último run verde, `48286954709`; rodada 2 de correções do revisor aplicada; falta suíte completa e nova revisão; antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (Etapas 1–3 prontas e último run verde, `48286954709`; rodada 2 do revisor `APPROVED_WITH_FOLLOWUPS` em 09/12, condicionada ao run verde; `validate` do PR #90 verde em `4768acad`; `audit-local` vermelho 2× nesse sha por deadlock intermitente do `lease` da fila de jobs, bug real que vai na SPEC-447: o pouso espera a 447 na `main`; antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Depende de:** SPEC-337, SPEC-413, SPEC-416 e SPEC-435 (todas `done`; definem o gate atual, a regra de "sem skip" e o pgTAP no mesmo job)
 > **Desbloqueia:** I7 da SPEC-429 (`test_legacy_stream_interrupted_row_round_trips`, hoje sem lugar para rodar); a afirmação "coberto pelo CI" de qualquer spec que tenha teste `infra_local`
@@ -129,7 +129,7 @@ disparado pelo coordenador.
 
 - O oráculo do R1 lê texto: nome de variável montado por concatenação (`"RPG_TEST_" + "..."`) não é visto.
 - Helper de stack novo precisa entrar em `STACK_HELPERS` (`scripts/audit_local_gate.py`); hoje: `fakes.local_auth`, `fakes.local_image_finance`, `_supabase_status`.
-- Os dois testes de `ALLOWED_SKIPS` não rodam em lugar nenhum (follow-up na SPEC-443: arranjar o espólio pendente dentro do próprio teste; 2º servidor ou fixture em processo para o `post_response`).
+- Os dois testes de `ALLOWED_SKIPS` não rodam em lugar nenhum (follow-up na SPEC-448, reservada em 09/12; a SPEC-443 deixou o item fora porque o espólio pede `RPG_CARD_REWARDS=on` no processo servidor do gate, e o `post_response` pede 2º servidor ou fixture em processo).
 
 ### Fora de escopo
 
@@ -273,6 +273,7 @@ Lote B: arquivos mistos (`test_spec196_finops`, `test_spec197_daily_cap`, `test_
 |---|---|---|---|---|---|
 | `test_spec280_orphan_games_local` | `test_deleted_tombstone_owner_is_not_an_orphan_candidate` | 1 teste podre (arranjo) | `OrphanCleanupRefused: auth.users vazio` em `scripts/admin_orphan_games.py:56` (`_guards`, guarda intencional da SPEC-280); o teste chama `plan(db)` sem criar usuário vivo (os outros 4 chamam `_auth_user` antes de `plan` ou nem usam `plan`); passava só em banco com usuários residuais | o teste ganha `_auth_user(db)` no arranjo (rollback no fim); asserções do tombstone intactas; guarda do script intocada | `48285822039` |
 | `test_stripe_checkout_local`, `test_stripe_checkout_concurrency_local` | 26 (23 + 3), todos na fixture | 1 teste podre (relógio fixo) | `PricingUnavailable: rate card ausente ou stale` em `shard_pricing.py:185`; a fixture fixava `at = datetime(2026, 10, 13, 12)` (`:63`/`:70`), anterior ao card instalado de 04/12 (`age < 0`) | `at = card_epoch()` (helper de `tests/fakes/local_pricing.py`, já coberto por `test_card_epoch_is_inside_every_installed_window`); concorrência passa a `installed_card_max_age_seconds(at)`; nenhuma asserção mudou | `48155111252`; resolvida em `48156321944` |
+| `test_multiworker_local` | `test_dois_processos_commit_receipt_e_jobs_sem_duplicar` | 2 bug real, intermitente | `psycopg.errors.DeadlockDetected` em `infrastructure/postgres_jobs.py:155` (`PostgresJobQueue.lease`): dois workers com lote de 4 jobs de 2 donos; o trigger `app.guard_deleted_account_write()` toma um advisory lock por `owner_id` a cada linha do UPDATE e a ordem das linhas não é garantida. Verde em 4 runs (`48286954709`, `48288250527`, `48289308479`, `48289315706`), vermelho em 2 no mesmo sha `4768acad`, verde na reexecução | follow-up **SPEC-447** (reservada em 09/12). `xfail(strict=True)` do R9.2 não serve para falha intermitente (o `XPASS` reprovaria o gate nas vezes em que passa), e exclusão esconderia bug real: a 440 só pousa depois da 447 na `main`, com o teste verde nos runs seguidos que a 447 fixar | `48291985689` (tentativa 1) e `48291994986` vermelhos; `48291985689` tentativa 2 verde |
 
 ### 3.4 Arquivos
 
