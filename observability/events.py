@@ -265,6 +265,7 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "job.deferred": ("attempt", "delay_s", "kind", "reason"),
     "job.failed": ("attempt", "error_code", "error_type", "kind", "next_run_in_s", "will_retry"),
     "job.lease_lost": ("attempt", "kind"),
+    "job.lease_owner_busy": ("busy_owners", "leased", "rounds"),
     "job.started": ("attempt", "kind"),
     "kill_switches.load_failed": ("error_class", "snapshot_age_s"),
     "law.claims_failed": ("error",),

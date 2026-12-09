@@ -145,6 +145,35 @@ def _mark_poisoned_dead(connection, kinds: set[str]) -> None:
         _log_dead(dead_row["id"], "lease_expired_max_attempts")
 
 
+# SPEC-449: ate 3 escolhas por `lease`; cada rodada repete o SELECT sem os donos recusados.
+_LEASE_ROUNDS = 3
+
+_PICK_SQL = """
+    select id, owner_id from app.jobs
+    where kind = any(%s)
+      and (
+        (status in ('queued','retry') and available_at <= now()) or
+        (status='running' and lease_until < now() and attempts < max_attempts)
+      )
+      and (owner_id is null or owner_id <> all(%s::uuid[]))
+      and id <> all(%s::uuid[])
+    order by available_at, created_at, id
+    limit %s
+    for update skip locked
+"""
+
+
+def _pick_lease_round(
+    connection, kinds: set[str], remaining: int, refused: list[UUID], taken: list[UUID]
+) -> tuple[list[UUID], set[UUID]]:
+    """Uma rodada: ids liberados e donos recusados (lock de conta ocupado) nela."""
+    picked = connection.execute(_PICK_SQL, (list(kinds), refused, taken, remaining)).fetchall()
+    ids = _claim_owner_locks(connection, picked)
+    granted = set(ids)
+    busy = {row["owner_id"] for row in picked if row["id"] not in granted}
+    return ids, busy
+
+
 def _lease_rows(
     connection,
     kinds: set[str],
@@ -152,25 +181,23 @@ def _lease_rows(
     lease_token: UUID,
     worker_id: str,
     interval: timedelta,
-) -> list[dict[str, Any]]:
-    picked = connection.execute(
-        """
-        select id, owner_id from app.jobs
-        where kind = any(%s)
-          and (
-            (status in ('queued','retry') and available_at <= now()) or
-            (status='running' and lease_until < now() and attempts < max_attempts)
-          )
-        order by available_at, created_at, id
-        limit %s
-        for update skip locked
-        """,
-        (list(kinds), limit),
-    ).fetchall()
-    ids = _claim_owner_locks(connection, picked)
+) -> tuple[list[dict[str, Any]], int, int]:
+    """Devolve ``(linhas arrendadas, donos recusados, rodadas)``; nunca espera lock."""
+    ids: list[UUID] = []
+    refused: set[UUID] = set()
+    rounds = 0
+    while rounds < _LEASE_ROUNDS and len(ids) < limit:
+        rounds += 1
+        got, busy = _pick_lease_round(
+            connection, kinds, limit - len(ids), sorted(refused, key=str), list(ids)
+        )
+        ids += got
+        refused |= busy
+        if not busy:
+            break
     if not ids:
-        return []
-    return connection.execute(
+        return [], len(refused), rounds
+    rows = connection.execute(
         """
         update app.jobs j set
           status='running', attempts=j.attempts+1, lease_token=%s,
@@ -181,6 +208,13 @@ def _lease_rows(
         """,
         (lease_token, worker_id, interval, ids),
     ).fetchall()
+    return rows, len(refused), rounds
+
+
+def _log_owner_busy(busy_owners: int, rounds: int, leased: int) -> None:
+    from observability.telemetry import log_event
+
+    log_event("job", "lease_owner_busy", busy_owners=busy_owners, rounds=rounds, leased=leased)
 
 
 class PostgresJobQueue:
@@ -226,7 +260,11 @@ class PostgresJobQueue:
         interval = timedelta(seconds=self.lease_seconds)
         with admin_connection(self.pool) as connection, connection.transaction():
             _mark_poisoned_dead(connection, kinds)
-            rows = _lease_rows(connection, kinds, limit, lease_token, worker_id, interval)
+            rows, busy_owners, rounds = _lease_rows(
+                connection, kinds, limit, lease_token, worker_id, interval
+            )
+        if busy_owners:
+            _log_owner_busy(busy_owners, rounds, len(rows))
         return [
             LeasedJob(
                 job_id=row["id"],
