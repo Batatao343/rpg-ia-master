@@ -262,7 +262,7 @@ worker ativo drena a fila sem disputa. `jobs_succeeded == 4` continua valendo (I
 - [x] Saves antigos: não se aplica (nenhum formato persistido muda; colunas e estados de `app.jobs` iguais).
 - [x] Revisão `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`. (`handoffs/SPEC-447-sol-review.md`, `APPROVED_WITH_FOLLOWUPS`; P3-1 e P3-2 aplicados no fechamento; P2-1 na SPEC-449)
 - [x] Follow-ups A e B registrados pelo coordenador (reserva de spec ou linha no `ESTADO_ATUAL.md`). (SPEC-449, reservada em 09/12, com o P2-1 da revisão: dono ocupado na cabeça da fila)
-- [ ] R9 cumprido na SPEC-440 (critério de liberação dela; não bloqueia o `done` desta).
+- [x] R9 cumprido na SPEC-440 (`done` em 09/12: o arquivo entrou no gate do `audit-local`; marcado em 09/12 pelo coordenador).
 
 ## 6. Smoke test real
 
