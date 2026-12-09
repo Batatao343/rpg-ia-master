@@ -6,8 +6,8 @@ Marcador de texto em todo pino: `SPEC-446: caminho antigo até o corte`. "Mecân
 |---|---|---|
 | `test_ambient_consumers.py::test_combat_world_ctx_has_ambient` | caminho antigo | 1ª linha do teste |
 | `test_bug_combate_morte_aliados.py::test_scene_ally_damage_persists_between_rounds` | mecânica comum | 1ª linha do teste |
-| `test_card_effects_grammar.py::test_equivalencia_das_308_cartas_legadas_contra_o_motor_anterior` | golden 330 (caminho antigo) | tests/spec330_equivalence.py::run_card |
-| `test_card_effects_grammar.py::test_equivalencia_forma_lista_igual_a_forma_legada` | golden 330 (caminho antigo) | tests/spec330_equivalence.py::run_card |
+| `test_card_effects_grammar.py::test_equivalencia_das_308_cartas_legadas_contra_o_motor_anterior` | golden 330 (caminho antigo) | 1ª linha do teste (`monkeypatch.setenv`); o gerador `tests/spec330_equivalence.py` não muda |
+| `test_card_effects_grammar.py::test_equivalencia_forma_lista_igual_a_forma_legada` | golden 330 (caminho antigo) | 1ª linha do teste (`monkeypatch.setenv`); o gerador `tests/spec330_equivalence.py` não muda |
 | `test_card_piles.py::test_flag_default_off_e_invalida_vira_off` | virada do default (Etapa 4) | sem pino: o teste passou a afirmar o default `on` |
 | `test_combat_xp_outside_prose.py::test_combat_logs_have_no_reward_lines` | mecânica comum | 1ª linha do teste |
 | `test_conflict_summary_lifecycle.py::test_grafo_real_consume_combate_loot_e_summary_no_mesmo_invoke` | mecânica comum | 1ª linha do teste |

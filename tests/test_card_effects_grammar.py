@@ -86,8 +86,9 @@ def _list_form(card: dict) -> dict:
     return fx.materialize(out)
 
 
-def test_equivalencia_das_308_cartas_legadas_contra_o_motor_anterior():
+def test_equivalencia_das_308_cartas_legadas_contra_o_motor_anterior(monkeypatch):
     """D-3: golden gerado com o código da `main` PRÉ-330 (tests/spec330_equivalence.py)."""
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     with open(eq.GOLDEN, encoding="utf-8") as f:
         golden = json.load(f)
     legacy = eq.legacy_cards()
@@ -97,6 +98,7 @@ def test_equivalencia_das_308_cartas_legadas_contra_o_motor_anterior():
 
 
 def test_equivalencia_forma_lista_igual_a_forma_legada(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     catalog = cards._load_cards()
     with open(eq.GOLDEN, encoding="utf-8") as f:
         golden = json.load(f)
