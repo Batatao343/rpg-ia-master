@@ -512,6 +512,7 @@ CONNECTION_CALLERS: dict[str, str] = {
 # Unicos lugares que declaram `system_caller` (ponto de entrada, nunca metodo de store).
 SYSTEM_CALLER_ENTRYPOINTS = {
     "gamedata.py",  # boot: leitura do catalogo global no import
+    "scripts/pool_admin.py",  # SPEC-441 R14: main do CLI de moderacao
     "scripts/pool_promote.py",
     "services/cron_internal.py",  # _run: todo /internal/cron/*
     "workers/drain.py",  # drain_jobs

@@ -1,6 +1,6 @@
 # SPEC-441 — Pool compartilhado: tetos de texto, formato do id e leitura do `rpg_api` sem dados de origem
 
-> **Status:** `in-progress` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (Etapas 1 a 6 em 09/12, faltam CI, smoke e revisão; antes in-progress; 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-297 `done` (pool compartilhado). **Pousa depois da SPEC-440** (gate do `audit-local`): os testes de stack desta spec moram em `tests/test_spec297_shared_pool_local.py`, que só roda no CI depois que a 440 estiver na `main` (§3.6). A execução das Etapas 1 a 4 pode começar antes.
 > **Desbloqueia:** a decisão do dono de ligar `RPG_SHARED_POOL=on` em produção (a spec entrega a medição e o fechamento do P2-3; ligar não faz parte dela).
@@ -596,3 +596,15 @@ folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.opera
   `appearance` passa de 1.000 para 1.100 (máximo medido 1.062); a E0.3 passa a admitir `role` (72 → 101
   candidatas); os números do contexto, da D4 e da D5 passam à base nova (168 rejeitadas, 60
   `duplicate_curated`, 121 candidatos legítimos); o teto de avaliações do smoke sobe de 100 para 130.
+- **2026-12-09 (registro de implementação, Etapas 1 a 6, executor):** código e testes de Python entregues;
+  os testes `_local` e o pgTAP não rodaram (sem Postgres local): só `--collect-only` (19 testes no arquivo, 13
+  antigos + 6 novos). Migrações: `20261209100000_shared_pool_tenant_view.sql` (expansão) e
+  `20261209100100_shared_pool_tenant_view_contract.sql` (contração); `docs/spec441/rollback.sql`.
+  Desvios: (1) `fit_document` ganhou `_cut`, que reduz a `limit - 1` + `…` quando `cortar_frase` devolve
+  mais que o teto (palavra única maior que o teto; `cortar_frase` soma o `…` sem checar); (2) o evento
+  `pool.admin_action` ganhou o campo `old_code` (catálogo regerado); o campo `action` é redigido pelo logger,
+  então o teste conta `old_code`; (3) `scripts/pool_admin.py` entrou em `SYSTEM_CALLER_ENTRYPOINTS` de
+  `tests/test_rls_runtime_config.py` (lista fechada de pontos de entrada; mudança deliberada do R14); (4) o
+  `reprocess` imprime o resumo JSON na última linha do stdout (o `log_event` pode escrever antes); (5) o
+  corte e o `legacy_npc_id` usam `document["name"]` como pede o R6; (6) 7 asserts novos no pgTAP
+  (`plan(28)`), com duas linhas semeadas (`spec441-p2`, `spec441-h1`) antes do `set local role`.

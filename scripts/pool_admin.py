@@ -6,9 +6,14 @@ Uso (legacy; em hosted, rodar com a conexão de sistema configurada no runtime):
   bash scripts/dev/py.sh scripts/pool_admin.py veto <entry_id> --reason "texto"
   bash scripts/dev/py.sh scripts/pool_admin.py restore <entry_id>
   bash scripts/dev/py.sh scripts/pool_admin.py retire <entry_id>
+  bash scripts/dev/py.sh scripts/pool_admin.py reprocess [--dry-run | --apply] [--limit N]
 
 Cada ação gera o log `pool.admin_action` (sem conteúdo). O veto só tira a entrada do
 pool para jogos NOVOS: cópias já materializadas em saves ficam (decisão D2).
+
+`reprocess` (SPEC-441 R14) devolve a `held` as NPC rejeitadas SÓ por formato (`schema_too_long` em
+persona/appearance/role, `schema_bad_id` em id) que cabem nas regras atuais; o padrão é `--dry-run`
+(só contagens por código, nunca nome nem texto).
 """
 
 from __future__ import annotations
@@ -34,7 +39,72 @@ def _row(entry) -> dict:
     }
 
 
+_FORMAT_FIELDS = {
+    "schema_too_long": frozenset({"persona", "appearance", "role"}),
+    "schema_bad_id": frozenset({"id"}),
+}
+_MAX_FINDINGS = 19  # com 20 a lista pode ter sido truncada (`promote_due`)
+
+
+def _format_only_findings(entry) -> list[str] | None:
+    """`["code/field", ...]` se TODO achado da rejeição é de formato; senão None."""
+    findings = (entry.evaluation or {}).get("findings")
+    if not isinstance(findings, list) or not 1 <= len(findings) <= _MAX_FINDINGS:
+        return None
+    keys = []
+    for item in findings:
+        code, field = (item.get("code"), item.get("field")) if isinstance(item, dict) else (0, 0)
+        if field not in _FORMAT_FIELDS.get(code, ()):
+            return None
+        keys.append(f"{code}/{field}")
+    return keys
+
+
+def reprocess(store, *, apply: bool, limit: int | None = None) -> dict:
+    """R14: seleciona (e, com `apply`, restaura) NPC rejeitadas só por formato que hoje cabem."""
+    from observability.telemetry import log_event
+    from services.shared_pool_models import PoolNamespace, PoolStatus
+    from services.shared_pool_validators import validate_schema
+
+    candidates, by_code = [], {}
+    for entry in store.select(namespace=PoolNamespace.NPC, statuses=[PoolStatus.REJECTED]):
+        keys = _format_only_findings(entry)
+        if keys is None or validate_schema(entry):
+            continue
+        candidates.append(entry)
+        for key in set(keys):
+            by_code[key] = by_code.get(key, 0) + 1
+    picked = candidates[: max(0, int(limit))] if limit is not None else candidates
+    if apply:
+        for entry in picked:
+            old_code = str((entry.evaluation or {}).get("code", ""))
+            shared_pool.admin_restore(store, entry.entry_id)
+            log_event(
+                "pool",
+                "admin_action",
+                action="reprocess",
+                entry_id=entry.entry_id,
+                old_code=old_code,
+            )
+    return {
+        "mode": "apply" if apply else "dry-run",
+        "candidates": len(candidates),
+        "selected": len(picked),
+        "restored": len(picked) if apply else 0,
+        "by_code": dict(sorted(by_code.items())),
+    }
+
+
 def main(argv: list[str] | None = None, store=None) -> int:
+    from infrastructure.request_context import system_caller
+
+    # SPEC-441 R14: com `RPG_RLS_STRICT_PRINCIPAL=on` o CLI (sem principal) precisa da marca de
+    # sistema, como `scripts/pool_promote.py`; senão `list`/`show` levantariam `RlsScopeError`.
+    with system_caller("script:pool_admin"):
+        return _main(argv, store)
+
+
+def _main(argv: list[str] | None, store) -> int:
     parser = argparse.ArgumentParser(prog="pool_admin")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_list = sub.add_parser("list")
@@ -45,10 +115,17 @@ def main(argv: list[str] | None = None, store=None) -> int:
     p_veto = sub.add_parser("veto")
     p_veto.add_argument("entry_id")
     p_veto.add_argument("--reason", required=True)
+    p_re = sub.add_parser("reprocess")
+    mode = p_re.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--apply", action="store_true")
+    p_re.add_argument("--limit", type=int)
     args = parser.parse_args(argv)
     store = store or shared_pool.get_store()
 
-    if args.cmd == "list":
+    if args.cmd == "reprocess":
+        print(json.dumps(reprocess(store, apply=args.apply, limit=args.limit)))
+    elif args.cmd == "list":
         from services.shared_pool_models import PoolStatus
 
         statuses = [PoolStatus(args.status)] if args.status else None

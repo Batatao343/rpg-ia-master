@@ -298,7 +298,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `playtest.fallback` | — |
 | `plot.catalog_invalid` | `error` |
 | `plot.fallback` | — |
-| `pool.admin_action` | `action`, `entry_id` |
+| `pool.admin_action` | `action`, `entry_id`, `old_code` |
 | `pool.awaiting_curator` | `entry_id` |
 | `pool.cast_offered` | `count` |
 | `pool.cast_used` | `entry_id` |
