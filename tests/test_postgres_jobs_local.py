@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import wait as futures_wait
-from contextlib import contextmanager
 from decimal import Decimal
 from uuid import uuid4
 
@@ -11,6 +9,7 @@ import pytest
 
 from infrastructure.contracts import Conflict, JobRequest, LeaseHeld, Principal
 from services.usage_metering import normalize_attempts, operation_cost
+from tests.account_fence_support import call_with_ceiling, owner_lock_held, wait_owner_waiter
 
 pytestmark = pytest.mark.infra_local
 
@@ -579,32 +578,12 @@ def test_rate_limit_compartilhado(infra):
 _LEASE_CEILING_S = 3
 
 
-@contextmanager
-def _owner_lock_held(owner_id):
-    """Conexao crua (fora do pool) segurando o lock de conta do dono, como `begin`."""
-    import psycopg
-
-    conn = psycopg.connect(os.environ["RPG_TEST_DATABASE_URL"])
-    try:
-        conn.execute("select pg_advisory_xact_lock(hashtextextended(%s,190))", (str(owner_id),))
-        yield
-    finally:
-        try:
-            conn.rollback()
-        finally:
-            conn.close()
+_owner_lock_held = owner_lock_held
 
 
 def _lease_with_ceiling(queue, kinds, limit):
     """Roda `lease` numa thread; reprova (TimeoutError) se passar do teto sem esperar o lock."""
-    pool = ThreadPoolExecutor(max_workers=1)
-    future = pool.submit(queue.lease, "w-447", kinds, limit)
-    try:
-        return future.result(timeout=_LEASE_CEILING_S)
-    finally:
-        # o lease antigo destrava sozinho no lock_timeout (5 s); teto para nunca pendurar o CI
-        pool.shutdown(wait=False)
-        futures_wait([future], timeout=15)
+    return call_with_ceiling(queue.lease, "w-447", kinds, limit, ceiling_s=_LEASE_CEILING_S)
 
 
 def _job_row(queue, job_id):
@@ -655,3 +634,124 @@ def test_lease_envenenado_pula_dono_ocupado(infra):
         assert _job_row(queue, job_busy)["status"] == "running"
     assert queue.lease("w-447", {kind}, 4) == []
     assert _job_row(queue, job_busy)["status"] == "dead"
+
+
+# SPEC-449 Etapa 1: a cabeca da fila de um dono ocupado nao esconde jobs de outros donos.
+def _age_jobs(queue, minutes_by_job):
+    """Poe `available_at` em `now() - N min` (ordem da fila deterministica)."""
+    with queue.pool.connection() as connection, connection.transaction():
+        for job_id, minutes in minutes_by_job:
+            connection.execute(
+                "update app.jobs set available_at = now() - make_interval(mins => %s) where id=%s",
+                (minutes, job_id),
+            )
+
+
+def test_lease_cabeca_ocupada_devolve_job_de_tras(infra):
+    _, queue, _, _ = infra
+    kind, kind_2 = f"spec449-{uuid4()}", f"spec449-{uuid4()}"
+    busy, other = uuid4(), uuid4()
+    job_busy = queue.enqueue(JobRequest(kind, f"b-{uuid4()}", {}, owner_id=busy))
+    job_other = queue.enqueue(JobRequest(kind, f"o-{uuid4()}", {}, owner_id=other))
+    job_none = queue.enqueue(JobRequest(kind, f"n-{uuid4()}", {}, owner_id=None))
+    _age_jobs(queue, [(job_busy, 3), (job_other, 2), (job_none, 1)])
+    busy_2 = uuid4()
+    job_busy_2 = queue.enqueue(JobRequest(kind_2, f"b-{uuid4()}", {}, owner_id=busy_2))
+    job_none_2 = queue.enqueue(JobRequest(kind_2, f"n-{uuid4()}", {}, owner_id=None))
+    _age_jobs(queue, [(job_busy_2, 2), (job_none_2, 1)])
+    with owner_lock_held(busy), owner_lock_held(busy_2):
+        leased = _lease_with_ceiling(queue, {kind}, 1)
+        assert [job.job_id for job in leased] == [job_other]
+        skipped = _job_row(queue, job_busy)
+        assert skipped["status"] == "queued"
+        assert skipped["attempts"] == 0 and skipped["lease_token"] is None
+        # 2a fase (R3): job sem dono atras de um dono ocupado e arrendado na rodada seguinte
+        leased_2 = _lease_with_ceiling(queue, {kind_2}, 1)
+        assert [job.job_id for job in leased_2] == [job_none_2]
+        assert _job_row(queue, job_busy_2)["status"] == "queued"
+
+
+def test_lease_teto_de_rodadas(infra):
+    _, queue, _, _ = infra
+    kind = f"spec449-{uuid4()}"
+    heads = [uuid4() for _ in range(3)]
+    jobs = [
+        queue.enqueue(JobRequest(kind, f"h{i}-{uuid4()}", {}, owner_id=o))
+        for i, o in enumerate(heads)
+    ]
+    behind = queue.enqueue(JobRequest(kind, f"y-{uuid4()}", {}, owner_id=uuid4()))
+    _age_jobs(queue, [(jobs[0], 4), (jobs[1], 3), (jobs[2], 2), (behind, 1)])
+    with owner_lock_held(heads[0]), owner_lock_held(heads[1]), owner_lock_held(heads[2]):
+        assert _lease_with_ceiling(queue, {kind}, 1) == []  # R4: 3 rodadas, residual vazio
+    assert [job.job_id for job in queue.lease("w-449", {kind}, 1)] == [jobs[0]]
+
+
+# SPEC-449 Etapa 2: os writers de uma linha travam o dono ANTES da linha (ordem do `begin`).
+_BEGIN_UPDATE_SQL = """update app.jobs set status='cancelled',lease_token=null,lease_owner=null,
+                lease_until=null,payload='{}',result=null,last_error_code='account_deleted',updated_at=now()
+                where owner_id=%s"""
+_WRITERS = ("heartbeat", "complete", "fail", "defer", "lease_key", "cancel")
+
+
+def _writer_call(queue, writer, job_id, token, kind, dedupe_key):
+    calls = {
+        "heartbeat": lambda: queue.heartbeat(job_id, token),
+        "complete": lambda: queue.complete(job_id, token, {}),
+        "fail": lambda: queue.fail(job_id, token, "boom"),
+        "defer": lambda: queue.defer(job_id, token, 1.0, "pause"),
+        "lease_key": lambda: queue.lease_key("w-449", kind, dedupe_key),
+        "cancel": lambda: queue.cancel(job_id),
+    }
+    return calls[writer]
+
+
+@pytest.mark.parametrize("writer", _WRITERS)
+def test_writer_de_job_trava_dono_antes_da_linha(infra, writer):
+    _, queue, _, _ = infra
+    owner, kind, dedupe_key = uuid4(), f"spec449-{uuid4()}", f"w-{uuid4()}"
+    job_id = queue.enqueue(JobRequest(kind, dedupe_key, {}, owner_id=owner, max_attempts=3))
+    token = None
+    if writer not in ("lease_key", "cancel"):
+        token = queue.lease("w-449", {kind}, 1)[0].lease_token
+    call = _writer_call(queue, writer, job_id, token, kind, dedupe_key)
+    dsn = os.environ["RPG_TEST_DATABASE_URL"]
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        with owner_lock_held(owner) as raw:
+            future = pool.submit(call)
+            wait_owner_waiter(dsn, owner)
+            raw.execute("set local lock_timeout = '3s'")
+            raw.execute(_BEGIN_UPDATE_SQL, (owner,))  # hoje: ciclo, DeadlockDetected
+            raw.commit()
+        if writer in ("lease_key", "cancel"):
+            assert future.result(timeout=3) in (None, False)
+        else:
+            with pytest.raises(LeaseHeld):
+                future.result(timeout=3)
+    finally:
+        pool.shutdown(wait=False)
+    row = _job_row(queue, job_id)
+    assert row["status"] == "cancelled" and row["last_error_code"] == "account_deleted"
+
+
+def test_enqueue_dedupe_pede_dono_antes_da_linha(infra):
+    """Caracterizacao (I6, verde antes e depois): `enqueue` que colide pede o dono antes da linha."""
+    import psycopg
+
+    _, queue, _, _ = infra
+    owner, kind, dedupe_key = uuid4(), f"spec449-{uuid4()}", f"e-{uuid4()}"
+    request = JobRequest(kind, dedupe_key, {}, owner_id=owner)
+    job_id = queue.enqueue(request)
+    assert queue.lease("w-449", {kind}, 1)[0].job_id == job_id
+    dsn = os.environ["RPG_TEST_DATABASE_URL"]
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        with owner_lock_held(owner):
+            future = pool.submit(queue.enqueue, request)
+            wait_owner_waiter(dsn, owner)
+            with psycopg.connect(dsn) as third:
+                third.execute("select 1 from app.jobs where id=%s for update nowait", (job_id,))
+                third.rollback()
+        assert future.result(timeout=3) == job_id
+    finally:
+        pool.shutdown(wait=False)
