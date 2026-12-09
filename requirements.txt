@@ -33,7 +33,7 @@ charset-normalizer==3.5.2
     # via requests
 click==8.5.0
     # via uvicorn
-cryptography==50.0.2
+cryptography==51.0.0
     # via
     #   google-auth
     #   rpg-ia-master
