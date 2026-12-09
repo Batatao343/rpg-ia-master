@@ -102,7 +102,7 @@ OPTIONAL_FLAGS = (
     "RPG_COMBAT_OBJECTS",
     "RPG_COMPANION_ORDERS",
     "RPG_COMBAT_REINFORCEMENTS",
-    # SPEC-328..352: Cartas, off|on (ausente = off no codigo).
+    # SPEC-328..352: Cartas, off|on (ausente = off no codigo; RPG_CARD_DECK: ausente = on desde a SPEC-446).
     "RPG_CARD_DECK",
     "RPG_ENEMY_INTENT",
     "RPG_SCENE_CARDS",
@@ -171,7 +171,7 @@ WORLD_FLAGS = (
     "RPG_COMBAT_OBJECTS",
     "RPG_COMPANION_ORDERS",
     "RPG_COMBAT_REINFORCEMENTS",
-    # SPEC-328..352: Cartas, off|on (ausente = off no codigo).
+    # SPEC-328..352: Cartas, off|on (ausente = off no codigo; RPG_CARD_DECK: ausente = on desde a SPEC-446).
     "RPG_CARD_DECK",
     "RPG_ENEMY_INTENT",
     "RPG_SCENE_CARDS",

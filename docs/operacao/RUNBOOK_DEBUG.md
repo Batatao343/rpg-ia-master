@@ -152,6 +152,11 @@
    (`initiative|attack|save|damage|reaction|death_stage|flee|target_redirect`, dados, modificador, defesa, resultado;
    atores só por id de catálogo/`player`; ≤ 64 passos, `truncated` conta o excedente).
 3. `target_redirect` = o alvo pedido não estava ativo e o motor escolheu outro (antes era silencioso).
+4. Desligar o Baralho de Conflito sem deploy de código (SPEC-446: o default do código é `on`; o staging não tem mais a
+   variável): `vercel_env.py --flag RPG_CARD_DECK=off` + redeploy (com o `VERCEL_TOKEN` vencido, `vercel env add
+   RPG_CARD_DECK production` pela CLI logada e redeploy). Efeito: `POST /game/action` com `jogadas` devolve 409 `deck_off`;
+   quem está em combate com `combat.pilhas` segue pelo caminho antigo na rodada seguinte (Preparação restaurada, narração
+   por LLM); fora de combate o load restaura a Preparação. Valor presente fora de `off|shadow|on` também vale `off`.
 
 ## (j) O mundo/economia recusou algo
 

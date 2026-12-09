@@ -390,6 +390,16 @@ def test_action_queue_default_comes_from_the_code_not_the_preset():
     assert name not in json.loads(ve.STAGING_PRESET_PATH.read_text(encoding="utf-8"))["flags"]
 
 
+def test_card_deck_default_comes_from_the_code_not_the_preset():
+    """SPEC-446: ausente = on no codigo; o preset nao carrega a flag (a variavel e apagada)."""
+    name = "RPG_CARD_DECK"
+    assert name in ve.OPTIONAL_FLAGS and name in ve.WORLD_FLAGS
+    for value in ("off", "on"):
+        assert ve.build_env(FILES, world_flags={name: value})[0][name] == value
+    assert name in ve.stale_names(ve.build_env(FILES)[0])
+    assert name not in json.loads(ve.STAGING_PRESET_PATH.read_text(encoding="utf-8"))["flags"]
+
+
 def test_staging_marker_sent_to_staging_and_never_to_preview():
     """SPEC-411 R1.4: RPG_DEPLOY_ENV=staging so no projeto de staging (nunca no preview)."""
     prod, prev = ve.build_env(FILES)
