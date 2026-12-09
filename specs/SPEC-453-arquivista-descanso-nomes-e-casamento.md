@@ -1,6 +1,6 @@
 # SPEC-453 — arquivista-descanso-nomes-e-casamento
 
-> **Status:** `implemented` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executada; revisão Sonnet `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-453-sol-review.md`), só P3 e nenhum pede mudança de código: P3-1 e P3-2 são limites já aceitos na §7 (apelido que também é lugar ou palavra comum; apelido de companheiro que não é token do nome), P3-3 é o alcance do teste de `off`, e o P3-4 (`gen_event_catalog.py --check` reescreve `observability/events.py`) vai para a SPEC-458; faltam a suíte completa no CI do PR e o `shadow` da §6; antes: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-442 (`done`, marca do descanso com NPC apresentado), SPEC-422 (`in-progress`; o código do registro T1 está pousado com a flag `off`, e esta spec trabalha sobre ele). Não depende da promoção a `on`.
 > **Desbloqueia:** o pré-requisito "P3-3 resolvido antes de promover `RPG_ARCHIVE_RECORD`" (`handoffs/SPEC-442-sol-review.md:154`); fecha os itens 8 a 14 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:18-24`.
@@ -335,3 +335,4 @@ Ficam para aprovação (por delegação):
 - 2026-12-09 — draft (autor: spec-author Opus).
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor.
 - 2026-12-09 — implemented (executor): helper em `services/text.py`; validação de nomes em `services/rest_npc_mark.py` (R12: `archive_record` importa de lá); suíte completa, revisão e smoke §6 pendentes.
+- 2026-12-09 — implemented (executor Sonnet) e revisada (Sonnet, `APPROVED_WITH_FOLLOWUPS`, só P3; o P3-4 de tooling vai para a SPEC-458).
