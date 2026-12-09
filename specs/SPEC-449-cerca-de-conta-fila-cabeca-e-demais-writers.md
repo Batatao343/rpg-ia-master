@@ -1,6 +1,6 @@
 # SPEC-449 — Cerca de conta: cabeça da fila, writers de uma linha e `shared_pool.due`
 
-> **Status:** `in-progress` (Etapas 1 e 2 feitas em 09/12, Etapa 3 pendente; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: Etapas 1 a 3 implementadas na branch; falta a prova `infra_local` no `audit-local` e a revisão `spec-reviewer`; antes `in-progress`) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** follow-ups da SPEC-447 (`done`): achado P2-1 de `handoffs/SPEC-447-sol-review.md:73` e os
 > follow-ups A e B de `specs/SPEC-447-fila-jobs-lease-deadlock-entre-donos.md:99-108`
@@ -69,19 +69,19 @@ do dono. Com `begin(X)` aberto (segura X, `:448`) e o job de X já travado pelo 
   existente, ordem dono → linha, contrária à do `complete`. O conserto deste item também o remove (I6 prova a
   premissa).
 
-**Item 3 — `PostgresSharedPoolStore.due` e `update` (follow-up B) [F].** `due` (`postgres_shared_pool.py:193-207`,
+**Item 3 — `PostgresSharedPoolStore.due` e `update` (follow-up B) [F].** `due` (`postgres_shared_pool.py:198-212` depois da 441,
 chamado por `services/shared_pool.py:580` via `workers/shared_pool_jobs.py:101`, a partir do cron
 `services/cron_internal.py:230-248`, `limit` = `RPG_POOL_EVAL_PER_RUN`, padrão 25, `services/shared_pool.py:87-88`)
 tem o desenho do `lease` antigo: subselect `for update skip locked` + UPDATE de várias linhas, cada uma pedindo o lock
 de um `origin_owner_id`. Três defeitos:
 - **ciclo entre duas rodadas** simultâneas com lotes de donos cruzados (o defeito original da 447);
 - **ciclo com `finish(X)`**, não com `begin` (o brief cita "exclusão de conta"; `begin` não toca `shared_pool`): `finish`
-  segura X e apaga as linhas `held` de X (`:232-235`) enquanto `due` segura uma delas e espera X no trigger; sem ciclo,
+  segura X e apaga as linhas `held` de X (`:236-240`) enquanto `due` segura uma delas e espera X no trigger; sem ciclo,
   `due` espera o `export(X)` até o `lock_timeout` de 5 s (`infrastructure/postgres.py:93`, `:138`) e a rodada falha;
 - **rodada abortada por tombstone**: entre o commit de `begin(X)` (tombstone, `account_lifecycle.py:501-505`) e o
   `erase_owner` de `finish(X)`, uma entrada `held` vencida de X faz o trigger levantar `account_deleted`
   (`20261024100000_shared_pool.sql:103-104`) e derruba o UPDATE inteiro: nenhuma entrada da rodada avança.
-`update` (`:115-149`) é o writer de uma linha do pool: `select ... for update` (`:124`) e UPDATE; mesmo ciclo com o
+`update` (`:120-154`) é o writer de uma linha do pool: `select ... for update` (`:129`) e UPDATE; mesmo ciclo com o
 DELETE de `finish(X)`. É chamado por `promote_due` para cada entrada (`services/shared_pool.py:555` e seguintes).
 
 **Objetivo.** (1) `lease` repete a escolha sem os donos recusados, até 3 rodadas, ainda sem nenhuma espera, e loga
@@ -366,7 +366,7 @@ primeiro (vermelho no `audit-local`), depois a implementação.
      Hoje: `account_deleted`.
    - `test_pool_update_trava_dono_antes_da_linha`: `held` de X; X preso na conexão crua; `store.update(id,
      {"attempts": 1})` numa thread; `wait_owner_waiter`; a conexão crua roda o DELETE de `erase_owner`
-     (`postgres_shared_pool.py:232-235`) com `lock_timeout` 3 s e confirma; asserta DELETE sem exceção e `update` com
+     (`postgres_shared_pool.py:236-240`) com `lock_timeout` 3 s e confirma; asserta DELETE sem exceção e `update` com
      `KeyError`. Hoje: ciclo, `DeadlockDetected` de um lado.
 2. **Vermelho no CI**; 3. **Implementação:** `infrastructure/account_fence.py` (mover o helper e a constante), R11,
    R14; 4. **Verificação local:** `tests/test_postgres_jobs.py tests/test_rls_runtime_config.py
@@ -386,10 +386,10 @@ primeiro (vermelho no `audit-local`), depois a implementação.
       `TimeoutError`, `account_deleted`).
 - [ ] Verde depois: JUnit do `audit-local` com cada teste novo executado, sem `<skipped>` (R18; item 34 do guia).
 - [ ] `test_enqueue_dedupe_pede_dono_antes_da_linha` verde (premissa I6).
-- [ ] Catálogo de eventos regerado sem diff residual; `tests/test_log_event_registry.py` verde.
+- [x] Catálogo de eventos regerado sem diff residual; `tests/test_log_event_registry.py` verde.
 - [ ] `tests/test_job_logging.py`, `tests/test_rls_runtime_config.py`, `tests/test_size_budget.py` verdes; `ruff check`
       sem achado; `size_budget.py` rc 0.
-- [ ] Nenhuma migração; `supabase/migrations/` sem diff.
+- [x] Nenhuma migração; `supabase/migrations/` sem diff.
 - [ ] `uv run pytest` verde (suíte completa offline, no pouso).
 - [ ] Guard de FallbackLLM: não se aplica (sem LLM). Saves antigos: não se aplica (nenhum formato persistido muda).
 - [ ] Revisão `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.

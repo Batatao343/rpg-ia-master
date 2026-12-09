@@ -5,8 +5,9 @@ Perfis local/portable/hosted/hosted-supabase. Leituras e insert pela conexão do
 mudança de `status`, claim do job e contadores globais pela conexão de sistema (R19).
 
 `due()` faz um CLAIM por lease: `for update skip locked` + `promote_after = now + 15 min`
-numa só instrução, então dois workers nunca avaliam a mesma entrada (R18). Entrada cujo
-worker morreu volta a ficar elegível quando o lease expira.
+na mesma transação, então dois workers nunca avaliam a mesma entrada (R18). Entrada cujo
+worker morreu volta a ficar elegível quando o lease expira. SPEC-449: o lock de conta do dono
+é só tentado (sem esperar) e dono com tombstone é ignorado; `update` trava o dono antes da linha.
 """
 
 from __future__ import annotations
@@ -44,6 +45,12 @@ _UPDATABLE = frozenset(
 )
 _JSON_FIELDS = frozenset({"evaluation"})
 LEASE_MINUTES = 15
+# Dono com tombstone: o trigger levantaria `account_deleted` e derrubaria o UPDATE inteiro; a
+# entrada fica para o `erase_owner` de `finish`.
+_NOT_TOMBSTONED = (
+    "not exists (select 1 from app.account_deletions d "
+    "where d.owner_id = shared_pool.origin_owner_id)"
+)
 EMBEDDING_DIMENSIONS = 1024
 
 
@@ -124,7 +131,15 @@ class PostgresSharedPoolStore:
         unknown = set(fields) - _UPDATABLE
         if unknown:
             raise ValueError(f"campos não atualizáveis: {sorted(unknown)}")
+        from infrastructure.account_fence import ACCOUNT_FENCE_LOCK_SEED
+
         with self._admin() as db, db.transaction():
+            # SPEC-449: dono antes da linha (ordem do `finish`); sem linha travada enquanto espera
+            db.execute(
+                "select pg_advisory_xact_lock(hashtextextended(origin_owner_id::text, %s)) "
+                "from app.shared_pool where entry_id=%s and origin_owner_id is not null",
+                (ACCOUNT_FENCE_LOCK_SEED, entry_id),
+            )
             row = db.execute(
                 f"select {_COLUMNS} from app.shared_pool where entry_id=%s for update",
                 (entry_id,),
@@ -196,18 +211,29 @@ class PostgresSharedPoolStore:
         return [_row_to_entry(r) for r in rows]
 
     def due(self, now: datetime, limit: int) -> list[SharedPoolEntry]:
+        """Claim por lease sem esperar lock de conta (SPEC-449): mesma receita do `lease` (447)."""
+        from infrastructure.account_fence import claim_owner_locks
+
         with self._admin() as db, db.transaction():
+            picked = db.execute(
+                f"""
+                select entry_id as id, origin_owner_id as owner_id from app.shared_pool
+                 where status = 'held' and promote_after <= %s and {_NOT_TOMBSTONED}
+                 order by created_at, entry_id
+                 limit %s for update skip locked
+                """,
+                (now, max(0, int(limit))),
+            ).fetchall()
+            ids = claim_owner_locks(db, picked)
+            if not ids:
+                return []
             rows = db.execute(
                 f"""
                 update app.shared_pool set promote_after = %s + make_interval(mins => %s)
-                 where entry_id in (
-                   select entry_id from app.shared_pool
-                    where status = 'held' and promote_after <= %s
-                    order by created_at, entry_id
-                    limit %s for update skip locked)
+                 where entry_id = any(%s) and {_NOT_TOMBSTONED}
              returning {_COLUMNS}
                 """,
-                (now, LEASE_MINUTES, now, max(0, int(limit))),
+                (now, LEASE_MINUTES, ids),
             ).fetchall()
         return sorted((_row_to_entry(r) for r in rows), key=lambda e: (e.created_at, e.entry_id))
 

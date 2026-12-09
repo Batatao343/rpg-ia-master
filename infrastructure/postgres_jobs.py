@@ -10,6 +10,8 @@ from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 
+from infrastructure.account_fence import ACCOUNT_FENCE_LOCK_SEED as _ACCOUNT_FENCE_LOCK_SEED
+from infrastructure.account_fence import claim_owner_locks as _claim_owner_locks
 from infrastructure.contracts import JobRequest, LeasedJob, LeaseHeld, NotFound
 from infrastructure.db_log import conflict as _db_conflict
 from infrastructure.db_log import timed_call as _timed
@@ -88,32 +90,6 @@ def _log_dead(job_id: Any, reason: str) -> None:
     from observability.telemetry import log_event
 
     log_event("job", "dead", level="error", job_ref=_job_ref(job_id), reason=reason)
-
-
-# SPEC-447: mesma chave do advisory lock de conta, usada pelo trigger
-# app.guard_deleted_account_write (supabase/migrations/20261013173632_account_lifecycle.sql:72)
-# e por AccountLifecycle.begin/export (account_lifecycle.py).
-_ACCOUNT_FENCE_LOCK_SEED = 190
-
-
-def _claim_owner_locks(connection, rows: list[dict[str, Any]]) -> list[UUID]:
-    """Ids das linhas liberadas: dono nulo ou cujo lock de conta foi obtido sem esperar.
-
-    O trigger do UPDATE pede o lock de conta do dono e esperaria a exclusao/export dele (ciclo
-    entre workers com lotes de donos cruzados). Aqui cada dono distinto e tentado uma vez com
-    ``pg_try_advisory_xact_lock``; o lock fica na transacao e o do trigger passa a ser reentrante.
-    """
-    owners = sorted({row["owner_id"] for row in rows if row["owner_id"] is not None}, key=str)
-    granted: set[UUID] = set()
-    if owners:
-        # lock na lista de selecao (uma vez por elemento do unnest), nunca num where
-        got = connection.execute(
-            "select o as owner_id, pg_try_advisory_xact_lock(hashtextextended(o::text, %s)) "
-            "as got from unnest(%s::uuid[]) as o",
-            (_ACCOUNT_FENCE_LOCK_SEED, owners),
-        ).fetchall()
-        granted = {row["owner_id"] for row in got if row["got"]}
-    return [row["id"] for row in rows if row["owner_id"] is None or row["owner_id"] in granted]
 
 
 def _mark_poisoned_dead(connection, kinds: set[str]) -> None:
