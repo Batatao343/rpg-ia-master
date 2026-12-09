@@ -1339,7 +1339,7 @@ def storyteller_node(state: GameState):
     t.travel_intent = bool(
         t.last_user_input
         and not t.law_resolved
-        and is_travel_request(str(t.last_user_input), t.world)
+        and is_travel_request(str(t.last_user_input), t.world, t.state)
     )
     t.dest = find_travel_destination(t.world, t.last_user_input) if t.travel_intent else None
     _early = _story_travel_refusal(t)

@@ -294,6 +294,11 @@ def _alias_map(state: Mapping[str, Any], keys: list[str]) -> dict[str, str | Non
     return out
 
 
+def known_npc_aliases(state: Mapping[str, Any]) -> frozenset[str]:
+    """SPEC-452 R4: aliases normalizados dos NPCs conhecidos (inclusive os ambíguos)."""
+    return frozenset(_alias_map(state, _known_keys(state)))
+
+
 def scene_keys(state: Mapping[str, Any]) -> list[str]:
     from services import npc_layers
 

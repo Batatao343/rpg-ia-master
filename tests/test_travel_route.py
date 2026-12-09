@@ -286,3 +286,130 @@ def test_nenhum_nome_fora_de_k():
                 if loc["id"] not in conhecidos:
                     assert loc["name"] not in texto, (cur["id"], dest["id"], loc["name"])
     assert vistos > 400
+
+
+# ---------------------------------------------------------------- SPEC-452
+NARRA = "A cena segue calma e tensa."
+SEM_RECUSA = ("Você já está em", "Não há rota direta")
+DORN = {"Dorn": {"name": "Dorn", "role": "ferreiro"}}
+MAGDA = [{"name": "Velha Magda"}]
+
+
+def _vetado(monkeypatch, text, loc, **extra):
+    """Turno vetado: narrado pelo LLM falso, sem recusa e sem mover (I5)."""
+    state = _state(text, loc, **extra)
+    antes = dict(state["world"])
+    out = _run_node(monkeypatch, state, llm_ok=True)
+    msg = out["messages"][0].content
+    assert msg == NARRA, (text, msg)
+    w = out.get("world") or state["world"]
+    for k in ("current_location_id", "world_clock", "visited"):
+        assert w.get(k) == antes.get(k), (text, k)
+
+
+@pytest.mark.parametrize(
+    "text,extra",
+    [
+        ("Pego a trilha até o Dorn", {"npcs": DORN}),
+        ("Vou até o Dorn", {"npcs": DORN}),
+        ("Pego a estrada até a Velha Magda", {"party": MAGDA}),
+    ],
+)
+def test_npc_conhecido_nao_e_viagem(monkeypatch, text, extra):
+    _vetado(monkeypatch, text, "nova_arcadia", **extra)
+
+
+@pytest.mark.parametrize(
+    "text,loc",
+    [("Tomo a rota para o Norte", "nova_arcadia"), ("Sigo para o Norte", "brekmar")],
+)
+def test_ponto_cardeal_nao_e_viagem(monkeypatch, text, loc):
+    _vetado(monkeypatch, text, loc)
+
+
+@pytest.mark.parametrize(
+    "text,loc",
+    [
+        ("Pego o caminho para a taverna de Nova Arcádia", "nova_arcadia"),
+        ("Caminho até o mercado de Brekmar", "brekmar"),
+    ],
+)
+def test_movimento_na_cena_nao_e_ja_esta(monkeypatch, text, loc):
+    _vetado(monkeypatch, text, loc)
+
+
+@pytest.mark.parametrize(
+    "text", ["Pego a estrada para Brekmar", "Pego a estrada para Brekmar, sem parar."]
+)
+def test_ja_esta_com_resto_depois_do_nome(monkeypatch, text):
+    out = _run_node(monkeypatch, _state(text))
+    assert out["messages"][0].content == "Você já está em Brekmar."
+
+
+def test_local_citado_vence_cardeal():
+    w = _world("brekmar")
+    assert tr.is_travel_request("Tomo a rota para o Norte de Ophidia", w)
+    assert find_travel_destination(w, "Tomo a rota para o Norte de Ophidia")["id"] == "ophidia"
+
+
+def test_npc_desconhecido_segue_recusa(monkeypatch):
+    recusa_na = _run_node(monkeypatch, _state("Pego a trilha até o Grum", "nova_arcadia"))
+    assert recusa_na["messages"][0].content.startswith(
+        "Não há rota direta a partir de Nova Arcádia"
+    )
+    out = _run_node(monkeypatch, _state("Pego a estrada para Atlântida"))
+    assert out["messages"][0].content.startswith("Não há rota direta a partir de Brekmar")
+
+
+def _antigo(text, world):
+    """Regra de hoje recomposta: is_travel_intent OU frase de estrada com destino."""
+    return is_travel_intent(text, world) or tr._road_has_destination(text)
+
+
+def test_portao_novo_implica_antigo():
+    frases = [t for k in ("travel_pos", "travel_neg", "road_pos", "road_neg") for t in CORPUS[k]]
+    frases += [t for k in ("story_ok", "story_not_story") for t in CORPUS.get(k, [])]
+    frases += [
+        "Pego a trilha até o Dorn",
+        "Vou até o Dorn",
+        "Tomo a rota para o Norte",
+        "Sigo para o Norte",
+        "Pego o caminho para a taverna de Nova Arcádia",
+        "Caminho até o mercado de Brekmar",
+        "Pego a estrada para Brekmar, sem parar.",
+        "Tomo a rota para o Norte de Ophidia",
+        "Pego a trilha até o Grum",
+        "Tomo a estrada rumo ao Deserto de Zhur",
+    ]
+    st = {"npcs": DORN}
+    for loc in ("brekmar", "nova_arcadia"):
+        w = _world(loc)
+        for t in frases:
+            t = t if isinstance(t, str) else t[0]
+            if tr.is_travel_request(t, w, st):
+                assert _antigo(t, w), (loc, t)
+
+
+def test_cardeais_nao_colidem_com_mapa():
+    for loc in gamedata.WORLD_MAP["locations"]:
+        first = tr._text.fold(loc["name"], case="lower").split()[0]
+        assert first not in tr.CARDINAL_WORDS, loc["name"]
+
+
+def test_cardinal_veta_vizinho_fora_do_resto(monkeypatch):
+    text = "Deixo Brekmar para trás e sigo para o Norte"
+    w = _world("nova_arcadia")
+    assert find_travel_destination(w, text) is not None  # hoje moveria
+    assert not tr.is_travel_request(text, w)
+    _vetado(monkeypatch, text, "nova_arcadia")
+
+
+def test_aliases_so_quando_preciso(monkeypatch):
+    from services import interlocutor
+
+    def espiao(_s):
+        raise AssertionError("known_npc_aliases chamado sem necessidade")
+
+    monkeypatch.setattr(interlocutor, "known_npc_aliases", espiao)
+    w = _world("brekmar")
+    assert tr.is_travel_request("Pego a estrada para o Deserto de Zhur", w, {"npcs": DORN})

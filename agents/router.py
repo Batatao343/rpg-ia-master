@@ -481,7 +481,7 @@ def dm_router_node(state: GameState):
 
     # SPEC-229 R4: hostilidade explícita tem precedência; formas verbais fechadas.
     explicit_story = _EXPLICIT_STORY_RE.search(last_human) or (
-        _ROAD_STORY_RE.search(last_human) and is_travel_request(last_human, world)
+        _ROAD_STORY_RE.search(last_human) and is_travel_request(last_human, world, state)
     )  # SPEC-439 R10: estrada só com destino reconhecido (R1)
     if explicit_story and not _EXPLICIT_HOSTILITY_RE.search(last_human):
         return _tag(_resumed(_base_route_payload(RouteType.STORY, world)), "story_regex")

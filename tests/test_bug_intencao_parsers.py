@@ -202,3 +202,44 @@ def test_router_road_pos_sai_por_story_regex():
         router.reset_last_decision()
         dm_router_node({"world": _world(), "messages": [HumanMessage(content=text)]})
         assert router.last_decision().get("route_source") == "story_regex", text
+
+
+# ---------------------------------------------------------------- SPEC-452
+def _route_source(text, state_extra=None):
+    import agents.router as router
+
+    router.reset_last_decision()
+    st = {"world": _world(), "messages": [HumanMessage(content=text)], **(state_extra or {})}
+    out = dm_router_node(st)
+    return out, router.last_decision().get("route_source")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tomo a estrada rumo ao Deserto de Zhur",
+        "Pego a trilha rumo à Pradaria das Ruínas",
+        "Tomo a rota em direção ao Brekmar",
+    ],
+)
+def test_router_rumo_ao_sai_por_story_regex(monkeypatch, text):
+    import agents.router as router
+
+    def boom(*a, **k):
+        raise AssertionError("CLASSIFY chamado")
+
+    monkeypatch.setattr(router, "get_llm", boom)
+    out, src = _route_source(text)
+    assert src == "story_regex", text
+    assert out["next"] == "storyteller"
+
+
+def test_router_rumo_ao_com_hostilidade():
+    out, _ = _route_source("Tomo a estrada rumo ao Deserto de Zhur e ataco o bandido")
+    assert out["next"] == "combat_agent"
+
+
+def test_router_npc_na_trilha_nao_sai_por_story_regex():
+    npcs = {"Dorn": {"name": "Dorn", "role": "ferreiro"}}
+    _out, src = _route_source("Pego a trilha até o Dorn", {"npcs": npcs})
+    assert src != "story_regex"

@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import heapq
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import gamedata
 from services import text as _text
+from services.entity_identity import normalize_entity_label
 from world_utils import (
+    _ARTICLES,
     _TRAVEL_PREPS,
     _TRAVEL_VERBS,
     _all_location_names,
@@ -32,7 +34,23 @@ ROAD_PHRASE = r"(?:peg|tom)(?:o|amos)\s+(?:a|o)\s+(?:estrada|trilha|caminho|rota
 ROAD_ROUTER_PATTERN = (
     r"\b"
     + ROAD_PHRASE
-    + r"\b(?:\s+\w+){0,3}?\s+(?:para|pra|pro|ate|até|rumo\s+a|em\s+dire\w+\s+a)\b"
+    + r"\b(?:\s+\w+){0,3}?\s+(?:para|pra|pro|ate|até|rumo\s+(?:a|à|ao|aos|às|as)|em\s+dire\w+\s+(?:a|à|ao|aos|às|as))\b"
+)
+CARDINAL_WORDS = frozenset(
+    [
+        "norte",
+        "sul",
+        "leste",
+        "oeste",
+        "nordeste",
+        "noroeste",
+        "sudeste",
+        "sudoeste",
+        "oriente",
+        "ocidente",
+        "poente",
+        "nascente",
+    ]
 )
 UNKNOWN_MARK = "(terras que você ainda não conhece)"
 
@@ -61,10 +79,8 @@ def _rests(text: str) -> list[tuple[int, str]]:
     return sorted(found)
 
 
-def is_travel_request(text: str, world: Mapping[str, Any] | None = None) -> bool:
-    """`is_travel_intent` OU "pego/tomo a estrada (trilha, caminho, rota) para <lugar>"."""
-    if is_travel_intent(text, dict(world) if world is not None else None):
-        return True
+def _road_has_destination(text: str) -> bool:
+    """Regra de hoje para frase de estrada: local do mapa ou topônimo no resto (SPEC-439 R1)."""
     orig, folded = _words(text)
     if not folded or _QUESTION_RE.match(folded):
         return False
@@ -77,6 +93,92 @@ def is_travel_request(text: str, world: Mapping[str, Any] | None = None) -> bool
         if any(name and name in rest_text for name, _ in _all_location_names()):
             return True
         if looks_like_toponym(orig[len(fwords) - len(rest) :]):
+            return True
+    return False
+
+
+def _content(words: list[str]) -> list[str]:
+    return [w for w in words if w not in _ARTICLES]
+
+
+def _starts_with_current(rest: str, cur: str) -> bool:
+    """SPEC-452 R2/R3: as palavras de conteúdo do resto COMEÇAM pelo nome do local atual."""
+    name = (gamedata.get_location(cur) or {}).get("name", "") if cur else ""
+    name_words = re.findall(r"\w+", _text.fold(name, case="lower"))
+    content = _content(rest.split())
+    return bool(name_words) and content[: len(name_words)] == name_words
+
+
+def _is_known_npc(content: list[str], npc_aliases: Callable[[], frozenset[str]]) -> bool:
+    aliases = npc_aliases()
+    if not aliases:
+        return False
+    norm = [normalize_entity_label(w) for w in content]
+    pair = " ".join(norm)
+    return any(n in aliases for n in norm) or (len(norm) == 2 and pair in aliases)
+
+
+def _rest_counts(
+    rest: str,
+    orig_rest: list[str],
+    cur: str,
+    npc_aliases: Callable[[], frozenset[str]],
+) -> bool:
+    """SPEC-452 R1/R2: este resto conta como destino de viagem?"""
+    words = rest.split()
+    if not words:
+        return False
+    cited = {
+        lid
+        for name, lid in _all_location_names()
+        if (name and name in rest) or (lid and lid in words)
+    }
+    if cited - {cur}:
+        return True
+    if cited:
+        return _starts_with_current(rest, cur)
+    window = _content([_text.fold(w, case="lower") for w in orig_rest])[:2]
+    if any(w in CARDINAL_WORDS for w in window) or _is_known_npc(window, npc_aliases):
+        return False
+    return looks_like_toponym(orig_rest)
+
+
+def _lazy_aliases(state: Mapping[str, Any] | None) -> Callable[[], frozenset[str]]:
+    cache: list[frozenset[str]] = []
+
+    def get() -> frozenset[str]:
+        if not cache:
+            if state is None:
+                cache.append(frozenset())
+            else:
+                from services import interlocutor
+
+                cache.append(interlocutor.known_npc_aliases(state))
+        return cache[0]
+
+    return get
+
+
+def is_travel_request(
+    text: str,
+    world: Mapping[str, Any] | None = None,
+    state: Mapping[str, Any] | None = None,
+) -> bool:
+    """`is_travel_intent` OU "pego/tomo a estrada (trilha, caminho, rota) para <lugar>".
+
+    SPEC-452: a regra de hoje é pré-condição; além dela, algum resto precisa contar como
+    destino (nome próprio que não é lugar, ponto cardeal e movimento na cena não contam).
+    """
+    wd = dict(world) if world is not None else None
+    if not (is_travel_intent(text, wd) or _road_has_destination(text)):
+        return False
+    orig, folded = _words(text)
+    total = len(folded.split())
+    cur = str((wd or {}).get("current_location_id") or "")
+    aliases = _lazy_aliases(state)
+    for _start, rest in _rests(text):
+        n = len(rest.split())
+        if _rest_counts(rest, orig[total - n :], cur, aliases):
             return True
     return False
 
@@ -101,12 +203,6 @@ def named_destination(world: dict, text: str) -> dict | None:
             if loc.get("kind") != "interior" and loc.get("id") != cur:
                 return loc
     return None
-
-
-def _only_current_mentioned(world: dict, text: str) -> bool:
-    cur = (world or {}).get("current_location_id")
-    seen = {loc["id"] for _s, rest in _rests(text) for _p, loc in _mentions(rest)}
-    return bool(cur) and seen == {cur}
 
 
 def shortest_route(world: dict, dest_id: str, blocked: set) -> list[str] | None:
@@ -175,7 +271,8 @@ def route_reply(state: dict, world: dict, text: str) -> tuple[str, str]:
     cur = gamedata.get_location(world.get("current_location_id", "")) or {}
     dest = named_destination(world, text)
     if dest is None:
-        if _only_current_mentioned(world, text):
+        cur_id = world.get("current_location_id", "")
+        if any(_starts_with_current(rest, cur_id) for _s, rest in _rests(text)):
             return f"Você já está em {cur.get('name', 'seu local atual')}.", "here"
         return "", ""
     blocked = blocked_pairs(perceived_projection(state, state.get("world_projection") or {}))

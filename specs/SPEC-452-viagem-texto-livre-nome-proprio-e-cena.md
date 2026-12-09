@@ -1,6 +1,6 @@
 # SPEC-452 — Viagem em texto livre: nome próprio que não é lugar, movimento dentro da cena e "rumo ao/à" no router
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1, D2 e D3 da §8 seguem a recomendação do autor, opção (a) nas três; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executor concluiu; suíte completa, revisão e smoke §6 pendentes) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1, D2 e D3 da §8 seguem a recomendação do autor, opção (a) nas três; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** itens 5, 6 e 7 de `docs/auditorias/followups-leva-435-451-2026-12-09.md` (follow-ups P2-1, R7/P3-2 e
 > P3-1 da revisão da SPEC-439, `handoffs/SPEC-439-sol-review.md:229-235`)
@@ -240,11 +240,11 @@ N/A — sem thread/async/cancelamento; funções puras chamadas dentro dos nós 
 
 ## 5. Critérios de aceite
 
-- [ ] Evidências 1–4 vermelhas antes e verdes depois (saída do `pt.sh` no hand-back).
-- [ ] R1–R8 com teste; I1–I8 verdes; golden `story_travel_refused` sem diff.
-- [ ] `world_utils.py` sem diff; storyteller e `storyteller_node` com diff líquido 0; `tests/test_size_budget.py` verde.
-- [ ] Nenhum `with_structured_output` novo (guard de FallbackLLM não se aplica).
-- [ ] Saves antigos carregam (nenhuma chave nova, I8).
+- [x] Evidências 1–4 vermelhas antes e verdes depois (saída do `pt.sh` no hand-back).
+- [x] R1–R8 com teste; I1–I8 verdes; golden `story_travel_refused` sem diff.
+- [x] `world_utils.py` sem diff; storyteller e `storyteller_node` com diff líquido 0; `tests/test_size_budget.py` verde.
+- [x] Nenhum `with_structured_output` novo (guard de FallbackLLM não se aplica).
+- [x] Saves antigos carregam (nenhuma chave nova, I8).
 - [ ] Smoke da §6 registrado em `docs/spec452/smoke.md`.
 - [ ] Suíte completa verde no CI do PR.
 
