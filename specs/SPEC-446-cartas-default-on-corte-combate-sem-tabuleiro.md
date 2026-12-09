@@ -1,6 +1,6 @@
 # SPEC-446 — Baralho de Conflito ligado por padrão (384 G2 + G4)
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12, executor; falta o pouso do coordenador: suíte completa nos dois modos, revisão Opus, smoke §6, staging) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Escopo × slug:** o slug reservado diz "corte do combate sem tabuleiro", mas **esta spec não corta nada**. Ela faz a virada do default de `RPG_CARD_DECK` para `on` (trava G2 da SPEC-384) e o que a G4 pede (suíte e `playtest/` rodando `on` por omissão, com o caminho antigo coberto de propósito). O corte (R4.2 da SPEC-384) é outra spec, depois dos 7 dias sem incidente e da G3.
 > **Depende de:** SPEC-384 `done` com a G2 decidida (`specs/SPEC-384-poda-decisoes-dono-flags-perfis.md:632-637`); épico de cartas 342–362 `done` (G1: todas `done` em 09/12, conferido no cabeçalho de cada spec).
@@ -139,10 +139,10 @@ Ordem pensada para cada commit ter o seu vermelho-antes. As Etapas 1 a 3 **não*
 ### Etapa 0 — medições (antes de editar)
 
 - **M1 (coordenador, 1×, é suíte completa):** na branch sem edição, `RPG_CARD_DECK=on bash scripts/dev/full.sh`. Resultado: **medido em 09/12 (coordenador), no CI em vez de local:** PR #93 descartável (branch `spec-446-m1`, `7c12e3c4`), com uma linha trocada em `services/card_piles.py::mode` (ausente lido como `on`, que é o estado depois da virada; mais fiel que exportar a variável, porque teste com `delenv` também cai no default novo). `validate` run `48300231341`: **92 FAILED em 29 arquivos, 0 ERROR**; `api-fuzz`, `types`, `audit-local` e `eval-gates` verdes no mesmo sha. Lista completa em `docs/spec446/m1-failed.txt`. Por arquivo: `test_spec325_abandon` 19, `test_spec325_orders` 11, `test_spec325_objects` 8, `test_spec325_abandon_review` 8, `test_spec325_playtest` 7, `test_spec382_node_golden` 5, `test_encounter_lifecycle_reload` 4, `test_spec371_pressagio` 3, `test_spec325_chase_choices` 3, e 20 arquivos com 1 ou 2. O executor recebe a lista; não roda a suíte.
-- **M2 (executor, sem pytest):** `bash scripts/dev/py.sh -m playtest run --all --turns 30 --seed 0` duas vezes na `main`, sem a variável e com `RPG_CARD_DECK=on` (`run_in_background`, timeout explícito). Registrar por perfil: combates, violações de invariante, recusas com "não está na sua mão" no log, `no_progress`. `<MEDIR: recusas por mão e violações com on>`. Se houver recusa por mão, R8 entra (§8 D5).
-- **M3 (executor):** `bash scripts/dev/py.sh -m evals run` com as 13 suítes de `eval-gates.yml:80-88` e `--seed 7`, sem a variável e com `RPG_CARD_DECK=on`. Esperado: `regressions: []` e mesmo resultado por caso. `<MEDIR: diferença por caso>`. Qualquer diferença: parar, `EVAL_AUTHORING_REQUIRED` (§3.3).
-- **M4 (executor, foco, `-n 2`):** os consumidores de `tests/spec330_equivalence.py` (11 arquivos, `Grep spec330_equivalence`) e `tests/test_spec360_flags_off.py` com `RPG_CARD_DECK=on`. Esperado: falham (confirma R7). `<MEDIR: falhas>`.
-- **M5 (executor):** caracterizar R9 com um teste provisório: estado de combate do caminho antigo (montado com `tests/factories.py::make_state`; sem `pilhas`, `round ≥ 1`), `RPG_CARD_DECK` ausente com o código novo simulado por `monkeypatch.setenv("RPG_CARD_DECK","on")`, `_combat_node` com `combat_declaration` de ataque e depois com texto livre. Registrar: exceção?, texto devolvido, `combat.round`, se o conflito termina, se `pilhas` aparece no meio. `<MEDIR: resultado da M5>`.
+- **M2 (executor, sem pytest):** `bash scripts/dev/py.sh -m playtest run --all --turns 30 --seed 0` duas vezes na `main`, sem a variável e com `RPG_CARD_DECK=on` (`run_in_background`, timeout explícito). Registrar por perfil: combates, violações de invariante, recusas com "não está na sua mão" no log, `no_progress`. `**medido em 09/12 (executor, MockLLM, 16 perfis, 30 turnos, seed 0, cabeça 83432d43):** sem a variável (`off`) 0 violação em todos os perfis; com `on`: **5 recusas "não está na sua mão"** (agressivo 4, normal 1; as Cartas Preparadas são o baralho inteiro e o bot declarava Carta fora da mão) e **violações em 3 perfis: explorador 52, fujao 34, normal 38** (`action.declaration_matches` e `combat.no_progress`). Causa das violações, além das recusas: o bot de fuga manda texto livre com `combat_flee_attempt`, e o tabuleiro aberto recusa texto livre e fuga por texto (`agents/combat.py:2984`, `_combat_freetext_refusal`; o botão Fugir envia declaração `kind=flee`, `routes/turn.py:554`). R8 entra, ampliado (ver Desvios)`. Se houver recusa por mão, R8 entra (§8 D5).
+- **M3 (executor):** `bash scripts/dev/py.sh -m evals run` com as 13 suítes de `eval-gates.yml:80-88` e `--seed 7`, sem a variável e com `RPG_CARD_DECK=on`. Esperado: `regressions: []` e mesmo resultado por caso. `**medido em 09/12 (executor):** 13 suítes, `--seed 7`, 301 casos, na branch com a virada: sem a variável, `RPG_CARD_DECK=off` e `RPG_CARD_DECK=on` dão JSON de resultado idêntico (0 campo diferente fora de run_id/horários), `passed=true`, 0 erro, 0 pulado. Sem `EVAL_AUTHORING_REQUIRED`. (A comparação com a `main` fica coberta por `off` = `main` sem a variável e `on` = `main` com `on`.)`. Qualquer diferença: parar, `EVAL_AUTHORING_REQUIRED` (§3.3).
+- **M4 (executor, foco, `-n 2`):** os consumidores de `tests/spec330_equivalence.py` (11 arquivos, `Grep spec330_equivalence`) e `tests/test_spec360_flags_off.py` com `RPG_CARD_DECK=on`. Esperado: falham (confirma R7). `**medido em 09/12 (executor):** os 11 consumidores de `spec330_equivalence` + `test_spec360_flags_off.py` (sem o pino, com `RPG_CARD_DECK=on`): **4 falhas, 152 passam, 11 puladas** (`test_card_effects_grammar` x2 e `test_spec360_flags_off` x2: `golden_flags_off_byte_identico`, `zero_chamada_llm_nova`). Os outros 10 consumidores do golden 330 não dependem do `on`. R7 confirmado; com o pino (D4) os 4 passam sem tocar o JSON`.
+- **M5 (executor):** caracterizar R9 com um teste provisório: estado de combate do caminho antigo (montado com `tests/factories.py::make_state`; sem `pilhas`, `round ≥ 1`), `RPG_CARD_DECK` ausente com o código novo simulado por `monkeypatch.setenv("RPG_CARD_DECK","on")`, `_combat_node` com `combat_declaration` de ataque e depois com texto livre. Registrar: exceção?, texto devolvido, `combat.round`, se o conflito termina, se `pilhas` aparece no meio. `**medido em 09/12 (executor):** conflito aberto com `off` (sem `pilhas`, sem `deck`, round 1), carregado sem a variável: com declaração de ataque a rodada **resolve sem exceção** (round 1 → 2, texto não vazio, `pilhas` não aparece, o conflito termina em poucas rodadas); com **texto livre sem declaração** o nó devolve `BOARD_FREETEXT_REFUSAL` (round não avança) e, como a UI só mostra tabuleiro com `pilhas` (`api_presenters.py:1120`) e `jogadas` dá 409 `deck_off` sem `pilhas` (`routes/turn.py:404`), um jogador parado nesse estado só avança por declaração direta (ataque/fuga do cliente). Por D6 o produto **não muda** (a rodada resolve, texto não vazio); o achado fica para o coordenador (ver hand-back) e para a spec do corte. O próximo conflito abre o tabuleiro (`pilhas` + `deck`) e o save/load duplo é estável (testes de R9)`.
 - **M6 (coordenador):** `vercel env ls` no projeto de staging (confirma `RPG_CARD_DECK=on` e nada mais com esse nome) e `vercel project ls` (confirma que não há projeto de produção). **medido em 09/12 (coordenador):** `vercel project ls` lista um só projeto, `rpg-ia-master-staging` (não há projeto de produção); `vercel env ls production` nele tem `RPG_CARD_DECK` e `RPG_CARD_REWARDS` (valores cifrados, não lidos) e nenhuma outra variável com prefixo `RPG_CARD`. O `eval-gates` do PR #93 saiu verde com o default em `on`: prévia favorável da M3, que o executor ainda mede caso a caso.
 - Ler `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md` §§ persistência e api e marcar no hand-back o que não se aplica.
 
@@ -179,20 +179,27 @@ Ordem pensada para cada commit ter o seu vermelho-antes. As Etapas 1 a 3 **não*
 
 ## 5. Critérios de aceite
 
-- [ ] Sem `RPG_CARD_DECK`, `card_piles.mode() == "on"` (pytest que falhava antes, linha da falha no hand-back).
-- [ ] Todo valor presente devolve o mesmo que antes (I1); a mutação `env_choice(…, "on")` reprova o parametrizado.
-- [ ] `config/flags.yaml` com `default: "on"`, `kind: release`, `expires` decidido em §8 D7; `tests/test_flag_registry.py` verde.
-- [ ] Tabela `docs/spec446/m1-classificacao.md` com cada teste da M1, classe e linha do pino; todo pino com o marcador `SPEC-446: caminho antigo até o corte`.
-- [ ] Goldens 330 e 360 verdes sem regravar; `git diff main...HEAD -- tests/fixtures evals web` vazio.
-- [ ] M2 e M3 registradas; I3 registrado em `docs/spec446/oraculo-on.md`; nenhum `EVAL_AUTHORING_REQUIRED` aberto.
-- [ ] Se R8 entrou: 0 recusa "não está na sua mão" no playtest com `on`; `playtest/profiles.py` não cresceu.
-- [ ] R9, R10 e R12 com teste verde; round-trip save/load estável.
-- [ ] Preset do staging sem `RPG_CARD_DECK`; `vercel_env.py` com `RPG_CARD_DECK` em `stale_names` quando ausente (pytest).
-- [ ] Runbook com o item do interruptor.
+- [x] Sem `RPG_CARD_DECK`, `card_piles.mode() == "on"` (pytest que falhava antes, linha da falha no hand-back).
+- [x] Todo valor presente devolve o mesmo que antes (I1); a mutação `env_choice(…, "on")` reprova o parametrizado.
+- [x] `config/flags.yaml` com `default: "on"`, `kind: release`, `expires` decidido em §8 D7; `tests/test_flag_registry.py` verde.
+- [x] Tabela `docs/spec446/m1-classificacao.md` com cada teste da M1, classe e linha do pino; todo pino com o marcador `SPEC-446: caminho antigo até o corte`.
+- [x] Goldens 330 e 360 verdes sem regravar; `git diff main...HEAD -- tests/fixtures evals web` vazio.
+- [x] M2 e M3 registradas; I3 registrado em `docs/spec446/oraculo-on.md`; nenhum `EVAL_AUTHORING_REQUIRED` aberto.
+- [x] Se R8 entrou: 0 recusa "não está na sua mão" no playtest com `on`; `playtest/profiles.py` não cresceu.
+- [x] R9, R10 e R12 com teste verde; round-trip save/load estável.
+- [x] Preset do staging sem `RPG_CARD_DECK`; `vercel_env.py` com `RPG_CARD_DECK` em `stale_names` quando ausente (pytest).
+- [x] Runbook com o item do interruptor.
 - [ ] Suíte completa verde sem a variável e com `RPG_CARD_DECK=off` (Etapa 5).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
-- [ ] Saves antigos continuam carregando (R9).
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
+- [x] Saves antigos continuam carregando (R9).
 - [ ] Smoke §6 registrado.
+
+### Desvios da execução (09/12, executor)
+
+- **R8 ampliado (Etapa 2).** A M2 achou, além das recusas por mão, 124 violações em 3 perfis: o bot de fuga (`explorador`, `fujao`, `normal`) mandava texto livre e o tabuleiro aberto o recusa. `playtest/hand_cards.py::declaration_for` faz a fuga virar declaração `kind=flee` quando há `combat.pilhas` (o que o botão Fugir envia) e `playtest/runner.py` a chama no lugar das 3 linhas que montavam `combat_declaration` (arquivo e `run_campaign` encolheram em 1 linha; `profiles.py` encolheu 10; `tests/size_budget.json` apertado). Sem `pilhas` o comportamento é o de antes (teste com 60 sementes). Resultado: 0 violação e 0 recusa nos 16 perfis, e o mesmo turno a turno (480 turnos) sem a variável e com `RPG_CARD_DECK=on`.
+- **R6, contagem.** 91 dos 92 testes da M1 ganharam o pino `off`; 1 (`test_card_piles::test_flag_default_off_e_invalida_vira_off`) foi reescrito para afirmar o default novo (é o vermelho de R1). Nenhum foi ajustado ao `on` mantendo a asserção: a regra de "até 3 linhas" não se aplicou a nenhum. Tabela em `docs/spec446/m1-classificacao.md`.
+- **R10(a)** já é provado por `tests/test_api_jogadas.py::test_lista_recusada_com_baralho_desligado` (409 `deck_off`); não se duplicou. R10(b) e R12: `tests/test_spec346_saves.py`.
+- **I3** em `docs/spec446/oraculo-on.md`.
 
 ## 6. Smoke test real
 
