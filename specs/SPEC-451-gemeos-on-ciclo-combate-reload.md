@@ -1,6 +1,6 @@
 # SPEC-451 — Gêmeos `on` do ciclo de combate com reload
 
-> **Status:** `implemented` (09/12: executor concluiu; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executor concluiu; revisão Sonnet `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-451-sol-review.md`), com o P2-1 aplicado: o sinal de consumo da Carta agora exige `cards_used` do `run_round` real; falta a suíte completa no CI do PR e o pouso; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-446 (`done`: default de `RPG_CARD_DECK` = `on`, `services/card_piles.py:81-86`); SPEC-346 (`done`: tabuleiro abre pela história, rodada por declaração estruturada, texto livre recusado, R3/D5); SPEC-203 (`done`: ciclo do encontro com reload que os testes `off` fixam).
 > **Desbloqueia:** fecha o follow-up P2-1 da revisão da 446 (`handoffs/SPEC-446-sol-review.md:33,107`; `specs/SPEC-446-cartas-default-on-corte-combate-sem-tabuleiro.md:207`). A spec do corte (R4.2 da SPEC-384) pode apagar os três testes `off` sabendo que o `on` tem gêmeo. **Prazo:** pousar antes de 16/12 (fim dos 7 dias da G2, que contam de 09/12).
@@ -154,7 +154,7 @@ Idem, `test_replay_action_id_nao_duplica_resultado_on`.
 - [x] R10: `pt.sh --gates` verde, `dup_helpers` sem repetição, nenhum `skip`/`xfail` novo.
 - [x] Nenhum achado de produto aberto (R0) ou, se houve, registrado em "Desvios" com reprodução e devolvido ao coordenador.
 - [ ] `uv run pytest` verde (suíte completa, coordenador no pouso).
-- [ ] Revisão Sonnet `APPROVED`/`APPROVED_WITH_FOLLOWUPS`.
+- [x] Revisão Sonnet `APPROVED`/`APPROVED_WITH_FOLLOWUPS` (09/12, `handoffs/SPEC-451-sol-review.md`; P2-1 aplicado).
 - [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
 - [ ] Saves antigos: não se aplica (nenhum formato muda; os gêmeos usam o save atual via `persistence._state_to_save_data`/`_raw_to_state`).
 
@@ -190,8 +190,10 @@ Nenhum defeito de produto (R0 não disparou). Registros da execução:
 - **Desenho.** O espião guarda o `run_round` original em constante de módulo (`_REAL_ROUND`); guardar `orch.run_round` dentro de cada espião encadeava o espião do replay no da 1ª chamada. A `jogadas` chega ao `run_round` como `TurnDeclaration` (pydantic), não dict; o espião lê por `getattr`. O helper `_open_on` ganhou `plan`/`calls`/`mode` (canário R8 passa `mode="off"`).
 - **R9 (mutação, `mode` do `_open_on` trocado para `off`, revertido):** `test_fluxo_completo_ate_exploracao_on` falhou em `SPEC-451 caminho on: _deck_mode=None`; `test_fluxo_derrota_morte_mantem_death_pending_on` idem; `test_replay_action_id_nao_duplica_resultado_on` idem. Reverter deixou o diff igual ao anterior.
 - **I4:** 10 rodadas seguidas de `-k _on`, 4 passed em todas.
+- **Revisão (Sonnet, 09/12), P2-1 aplicado pelo coordenador.** O sinal (c) da Evidência passava sem a Carta ser jogada: `services/card_deck_round.py:224-244` descarta a mão sobrante no fim da rodada, então "estava na mão e `descarte`+`exaurida` subiu" vale mesmo com `jogadas: [{"kind": "pass"}]` (mutação do revisor: os 3 gêmeos seguiam verdes). Conserto no teste: o espião registra `out["cards_used"]` do `run_round` real (`services/card_deck_round.py:157-163`: só Carta de fato resolvida entra ali) e `_assert_card_consumed` exige `("player", <card_id>)` nessa lista; o gêmeo do replay exige o mesmo e `cards_used` igual nas duas passadas. Mutação `pass` repetida depois do conserto (em `_card_decl`, revertida): `test_fluxo_completo_ate_exploracao_on` e `test_fluxo_derrota_morte_mantem_death_pending_on` falham em `SPEC-451 caminho on: a Carta declarada não foi jogada`; `test_replay_action_id_nao_duplica_resultado_on` falha em `SPEC-451 caminho on: Carta não jogada` (rodado sozinho: o `pt.sh` para na 2ª falha). Depois da reversão: 63 passed no escopo (`test_encounter_lifecycle_reload`, `test_spec346_board_no_llm`, `test_spec346_outcome`) e 5 rodadas de `-k _on` com 4 passed. P3-1 a P3-3 da revisão não pedem mudança.
 
 ## Histórico
 
 - 2026-12-09 — draft (autor: spec-author Opus), a partir do P2-1 de `handoffs/SPEC-446-sol-review.md`.
 - 2026-12-09 — approved (coordenador, por delegação): D1 (fim do arquivo dos testes `off`), D2 (`run_round` real dentro do espião), D3 (sem gêmeo da rendição) e D4 (Carta da mão com `jogadas`).
+- 2026-12-09 — implemented (executor Sonnet) e revisada (Sonnet, `APPROVED_WITH_FOLLOWUPS`); P2-1 aplicado pelo coordenador.

@@ -351,6 +351,10 @@ def _spy_round(plan, calls):
         out = real(scene, actors_by_id, sides, round_state, **kw)
         assert not out.get("deck_refused"), f"{_ON}: deck_refused"
         assert not out.get("action_refused"), f"{_ON}: action_refused"
+        # só uma Carta de fato jogada entra em `cards_used` (a mão sobrante vai ao descarte sem jogar)
+        calls[-1]["cards_used"] = [
+            (u.get("actor_id"), u.get("card_id")) for u in out.get("cards_used") or []
+        ]
         return _force_step(step, out, actors_by_id, sides)
 
     return spy
@@ -423,14 +427,16 @@ def _play_on(monkeypatch, plan, *, seed):
     return state, phases, out, calls, rounds
 
 
-def _assert_card_consumed(rounds):
-    """A Carta declarada foi para o descarte/exaurida (a mão inteira é descartada e
-    redistribuída no fim da rodada; a pilha de destino é confirmada na Etapa 0)."""
+def _assert_card_consumed(rounds, calls):
+    """A Carta declarada foi JOGADA pelo baralho (`cards_used` do `run_round` real) e
+    saiu da mão para o descarte/exaurida. Só as pilhas não bastam: a mão sobrante é
+    descartada no fim da rodada mesmo sem jogada (revisão P2-1)."""
     cid, before, after = rounds[0]["card"], rounds[0]["antes"], rounds[0]["pilhas"]
 
     def spent(piles):
         return (piles["descarte"] + piles["exaurida"]).count(cid)
 
+    assert ("player", cid) in calls[0]["cards_used"], f"{_ON}: a Carta declarada não foi jogada"
     assert cid in before["mao"], f"{_ON}: a Carta não saiu da mão declarada"
     assert spent(after) > spent(before), f"{_ON}: Carta não consumida pelo baralho"
 
@@ -448,7 +454,7 @@ def test_fluxo_completo_ate_exploracao_on(monkeypatch):
     assert "dead" in events
     assert len(calls) == 2 and all(c["mode"] == "on" and c["piles"] for c in calls)
     assert all(c["jogadas"] for c in calls)
-    _assert_card_consumed(rounds)
+    _assert_card_consumed(rounds, calls)
     state = _reload(_finalize(state))
     resp = api.format_response(state)
     assert resp.combat_result["outcome"] == "victory"
@@ -477,7 +483,7 @@ def test_fluxo_derrota_morte_mantem_death_pending_on(monkeypatch):
     assert phases[-1] == "ended" and state["combat"]["outcome"] == "death"
     assert out["death_pending"] is True
     assert len(calls) == 2 and all(c["mode"] == "on" and c["piles"] for c in calls)
-    _assert_card_consumed(rounds)
+    _assert_card_consumed(rounds, calls)
     assert _reload(_merge(state, out))["death_pending"] is True
     assert em.next_step(state["combat"]) == "explore"
 
@@ -487,7 +493,8 @@ def test_replay_action_id_nao_duplica_resultado_on(monkeypatch):
     calls1, calls2 = [], []
     state = _open_on(monkeypatch, ["kill"], calls1, seed=9)
     state["player"]["xp"] = 0
-    state["combat_declaration"] = _card_decl(state)
+    decl = _card_decl(state)
+    state["combat_declaration"] = decl
     random.seed(9)
     out1 = combat.combat_node(copy.deepcopy(state))
     monkeypatch.setattr(orch, "run_round", _spy_round(["kill"], calls2))
@@ -501,6 +508,10 @@ def test_replay_action_id_nao_duplica_resultado_on(monkeypatch):
     assert len(calls1) == len(calls2) == 1
     assert calls1[0]["mode"] == calls2[0]["mode"] == "on"
     assert calls1[0]["jogadas"] == calls2[0]["jogadas"]
+    assert ("player", decl["acao"]["card_id"]) in calls1[0]["cards_used"], (
+        f"{_ON}: Carta não jogada"
+    )
+    assert calls1[0]["cards_used"] == calls2[0]["cards_used"]
     merged = _merge(state, out1)
     xp_after = merged["player"]["xp"]
     fin = turn_finalizer_node(merged)
