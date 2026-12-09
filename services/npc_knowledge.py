@@ -79,21 +79,6 @@ RELATIONS = ("observed_by", "told_to", "believed_by")
 CHANNELS = ("witness", "messenger", "local_rumor", "player")
 SUBJECT_KINDS = ("event", "memory_fact", "rumor")  # SPEC-312: "rumor" = boato de semente
 _RELATION_RANK = {"observed_by": 0, "believed_by": 1, "told_to": 2}
-_TITLE_WORDS = {
-    "lorde",
-    "protetor",
-    "comandante",
-    "mestre",
-    "velha",
-    "velho",
-    "senhor",
-    "senhora",
-    "irmao",
-    "irma",
-    "capitao",
-    "dama",
-    "lady",
-}
 
 
 # --------------------------------------------------------------------------- #
@@ -427,13 +412,13 @@ def _entity_names(state: dict, entity_id: str) -> set[str]:
 
 def _mentions(folded_text: str, names: set[str]) -> bool:
     for name in names:
-        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", folded_text):
+        if _text.mentions_whole(folded_text, name):
             return True
         for token in re.findall(r"\w+", name):
             if (
                 len(token) >= 5
-                and token not in _TITLE_WORDS
-                and re.search(rf"(?<!\w){re.escape(token)}(?!\w)", folded_text)
+                and token not in _text.TITLE_WORDS
+                and _text.mentions_whole(folded_text, token)
             ):
                 return True
     return False
