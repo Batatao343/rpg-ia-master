@@ -64,8 +64,26 @@ Retratos de criatura entram pelo catálogo curado (`data/visual_assets.json`), c
 ```
 <pasta>/criaturas/enemy_goblin.png      # nome do arquivo = id do bestiário (pool: bst_{id}.png)
 <pasta>/familias/bruto.png              # nome do arquivo = família
+<pasta>/npcs/npc_vorrnak.png            # nome do arquivo = id de entidade `npc` do grafo (SPEC-445)
 ```
 
 e rode `bash scripts/dev/py.sh scripts/import_bestiary_art.py <pasta>`. O script falha se o id não existir em
 `data/bestiary.json`/`FAMILIAS`, gera `thumbnail`+`display` (dentro dos tetos do validador) em `web/public/art/v1/bestiario/`, grava o `sha256` (trocar a arte de um id exige `--force`; tudo é validado antes de escrever) e é
 idempotente (reimportar o mesmo arquivo não muda nada). O tabuleiro usa a arte sozinho; sem arte, mostra o ícone da família.
+
+Reimportar o handoff (`import_visual_assets.py`, com ou sem `--prune`) preserva as entradas `BESTIARY_ART` e os
+arquivos de `bestiario/`.
+
+### Pacote aprovado `valoria_artes` (gerado em 2026-10-18; importado em 2026-12-09, SPEC-445)
+
+Originais fora do repositório (nunca commitar o PNG); o `source.sha256` do catálogo é o do arquivo aprovado.
+
+| Arquivo do pacote | Sujeito | SHA-256 |
+|---|---|---|
+| `VAL-P3-CRE-URSO_TITA-001.png` | `creature:mon_urso_tita` | `a77845f0c43b38ae37c379085d2b580a6db9dedebb293d33a409e67def128d36` |
+| `VAL-P3-CRE-URSO_ESPINHA-001.png` | `creature:mon_urso_de_espinha` | `f1707bf65c4af2e103357156becbc14a87639ccb0f2359261602775158f9119a` |
+| `VAL-P3-CRE-VORRNAK-001.png` | `npc:npc_vorrnak` | `c81020b05bf42ad611a1782cf7848cb87849d541dc1e3817a69280519583ca2c` |
+| `VAL-P3-CRE-GENERAL_SEM_NOME-001.png` | `npc:npc_o_general_sem_nome` | `cf749acc4e2dab159fe15f534c405f28b48767a85be4688e4d0a8be113046c34` |
+
+Não mapeadas (sem entrada de bestiário, entidade ou ficha; criar perigo conceitual novo é proibido, SPEC-349):
+`VAL-P3-CRE-LEVIATA_NAO_CACADO-001.png` (só verbete `monster` do Codex) e `VAL-P3-CRE-PROLE_URATH-001.png` (idem).

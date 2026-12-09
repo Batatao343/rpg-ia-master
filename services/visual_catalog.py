@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / "data" / "visual_assets.json"
 WEB_PUBLIC = ROOT / "web" / "public"
 LEDGER_LIMIT = 64
+BESTIARY_BUNDLE = "BESTIARY_ART"  # `source.bundle` das entradas de scripts/import_bestiary_art.py
 
 
 def sha256_file(path: Path) -> str:

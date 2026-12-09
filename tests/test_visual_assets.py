@@ -202,3 +202,157 @@ def test_importer_rejects_hash_mismatch_before_writing(tmp_path):
     source.write_bytes(b"not the expected bytes")
     with pytest.raises(ValueError, match="SHA-256"):
         verify_source_entry(source, "0" * 64)
+
+
+# --- SPEC-445: retratos aprovados do bestiario ------------------------------------------------
+def _handoff_fixture(tmp_path, monkeypatch):
+    """Handoff falso (1 arte por tabela) + catalogo de partida com 1 entrada BESTIARY_ART."""
+    import hashlib
+
+    from PIL import Image
+
+    from scripts import import_visual_assets as iva
+
+    root = tmp_path / "repo"
+    source = tmp_path / "handoff"
+    (source / "manifests").mkdir(parents=True)
+    tables = {
+        "RACE_SOURCES": {"race_humanos": "r.png"},
+        "CLASS_SOURCES": {"Sangromante": "c.png"},
+        "LOCATION_SOURCES": {"nova_arcadia": "l.png"},
+        "NPC_SOURCES": {"npc_grum": "n.png"},
+    }
+    rows = []
+    for table, mapping in tables.items():
+        monkeypatch.setattr(iva, table, mapping)
+        for filename in mapping.values():
+            Image.new("RGB", (600, 400), (40, 30, 20)).save(source / filename)
+            sha = hashlib.sha256((source / filename).read_bytes()).hexdigest()
+            rows.append(
+                {
+                    "asset_id": f"VAL-{filename}",
+                    "handoff_relative_path": filename,
+                    "status": "approved",
+                    "visibility": "public",
+                    "sha256_expected": sha,
+                }
+            )
+    (source / "manifests" / "game_art_manifest.json").write_text(json.dumps(rows), encoding="utf-8")
+    monkeypatch.setattr(iva, "LOCATION_FALLBACKS", {})
+    monkeypatch.setattr(iva, "ROOT", root)
+    output_root = root / "web" / "public" / "art" / "v1"
+    kept = output_root / "bestiario" / "criaturas" / "x" / "abc.thumb.webp"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"webp")
+    entry = {
+        "asset_id": "VAL-BST-CRI-X-001",
+        "subject_type": "creature",
+        "subject_id": "x",
+        "source": {"bundle": "BESTIARY_ART", "sha256": "0" * 64},
+        "variants": {"thumbnail": {"url": "/art/v1/bestiario/criaturas/x/abc.thumb.webp"}},
+    }
+    catalog = root / "data" / "visual_assets.json"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text(json.dumps({"schema_version": 1, "assets": [entry]}), encoding="utf-8")
+    return iva, source, catalog, output_root, entry, kept
+
+
+def test_handoff_reimport_keeps_bestiary_entries(tmp_path, monkeypatch):
+    iva, source, catalog, out, entry, kept = _handoff_fixture(tmp_path, monkeypatch)
+    iva.import_assets(source, catalog, out)
+    assets = json.loads(catalog.read_text(encoding="utf-8"))["assets"]
+    assert entry in assets and len(assets) == 5
+    assert kept.read_bytes() == b"webp"
+
+
+def test_handoff_reimport_with_prune_keeps_bestiary_files(tmp_path, monkeypatch):
+    iva, source, catalog, out, entry, kept = _handoff_fixture(tmp_path, monkeypatch)
+    iva.import_assets(source, catalog, out, prune=True)
+    assert entry in json.loads(catalog.read_text(encoding="utf-8"))["assets"]
+    assert kept.read_bytes() == b"webp"
+
+
+def test_handoff_check_ignores_bestiary_entries(tmp_path, monkeypatch):
+    iva, source, catalog, out, entry, kept = _handoff_fixture(tmp_path, monkeypatch)
+    iva.import_assets(source, catalog, out)
+    data = json.loads(catalog.read_text(encoding="utf-8"))
+    data["assets"].append(entry)  # o importador do bestiario acrescenta no fim
+    catalog.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    iva.import_assets(source, catalog, out, check=True)  # nao levanta
+
+
+APPROVED_PACK = [
+    (
+        "creature",
+        "mon_urso_tita",
+        "a77845f0c43b38ae37c379085d2b580a6db9dedebb293d33a409e67def128d36",
+    ),
+    (
+        "creature",
+        "mon_urso_de_espinha",
+        "f1707bf65c4af2e103357156becbc14a87639ccb0f2359261602775158f9119a",
+    ),
+    ("npc", "npc_vorrnak", "c81020b05bf42ad611a1782cf7848cb87849d541dc1e3817a69280519583ca2c"),
+    (
+        "npc",
+        "npc_o_general_sem_nome",
+        "cf749acc4e2dab159fe15f534c405f28b48767a85be4688e4d0a8be113046c34",
+    ),
+]
+NOT_MAPPED_SHA = {
+    "5779188be187bc6ec2c649feaf5d9ad459ab715f448fcab6608266ec120ae335",  # Leviata
+    "6e817dabd96946e65f1e978665cb2cbf8e0034568b496f3cb16322358e43ed85",  # Prole de Urath
+}
+
+
+@pytest.mark.parametrize("kind,sid,sha", APPROVED_PACK)
+def test_approved_pack_portraits_resolve_in_catalog(kind, sid, sha):
+    from services import visual_catalog
+
+    asset = visual_catalog.visual_for(kind, sid)
+    assert asset is not None
+    root = Path(__file__).resolve().parent.parent
+    rows = json.loads((root / "data" / "visual_assets.json").read_text(encoding="utf-8"))["assets"]
+    raw = next(a for a in rows if (a["subject_type"], a["subject_id"]) == (kind, sid))
+    assert raw["source"]["bundle"] == "BESTIARY_ART" and raw["source"]["sha256"] == sha
+    for variant in asset["variants"].values():
+        assert variant["url"].startswith("/art/v1/bestiario/")
+    assert asset["variants"]["display"]["width"] <= 768
+
+
+def test_not_mapped_pack_art_stays_out():
+    root = Path(__file__).resolve().parent.parent
+    assets = json.loads((root / "data" / "visual_assets.json").read_text(encoding="utf-8"))
+    assert not NOT_MAPPED_SHA & {a["source"]["sha256"] for a in assets["assets"]}
+    names = {p.name for p in (root / "web/public/art/v1/bestiario").rglob("*") if p.is_file()}
+    assert all(n.endswith(".webp") or n == ".gitkeep" for n in names)
+
+
+def test_combat_view_uses_curated_bear_portrait(monkeypatch):
+    import api
+    from services import visual_catalog
+    from tests.test_spec352_creature_portraits import _combat_state, _live
+
+    _live(monkeypatch, price=3)
+    state = _combat_state(1)
+    state["enemies"] = [{"id": "mon_urso_de_espinha_1", "name": "Urso-de-Espinha"}]
+    portrait = api._combat_block(state)["enemies"][0]["retrato"]
+    asset = visual_catalog.visual_for("creature", "mon_urso_de_espinha")
+    assert portrait["estado"] == "pronto" and portrait["gerar"] is None
+    assert portrait["src"] == asset["variants"]["thumbnail"]["url"]
+
+
+def test_creature_dossier_has_bear_art():
+    from services import dossiers
+
+    entry = {
+        "id": "mon_urso_tita",
+        "name": "Urso-Titã",
+        "tier": 1,
+        "tier_name": "avistado",
+        "knowledge": {},
+        "notes": [],
+    }
+    assert (
+        dossiers.creature_dossier(entry, {})["art"]["asset_id"] == "VAL-BST-CRI-MON_URSO_TITA-001"
+    )

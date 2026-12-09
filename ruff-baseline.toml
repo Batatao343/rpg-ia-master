@@ -478,7 +478,6 @@
 "tests/test_turn_effects_atomicity.py" = ["SIM117"]
 "tests/test_turn_trace_logs.py" = ["F401", "SIM105"]
 "tests/test_usage_metering.py" = ["C401"]
-"tests/test_visual_assets.py" = ["F401"]
 "tests/test_wallet_local.py" = ["I001", "SIM117"]
 "tests/test_wallet_spend_guard.py" = ["SIM117"]
 "tests/test_worker_fence_local.py" = ["SIM117"]

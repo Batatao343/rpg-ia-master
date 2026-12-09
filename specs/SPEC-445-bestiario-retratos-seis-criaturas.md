@@ -1,6 +1,6 @@
 # SPEC-445 — retratos aprovados do bestiário: seis artes, quatro entram no jogo
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executor concluiu; CI, suíte completa e smoke de staging com o coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-347 `done` (catálogo `creature`, `scripts/import_bestiary_art.py`, `retrato` na view do combate) · SPEC-352 `done` (registro de retratos gerados; regra D-352-6 "a curada vence").
 > **Desbloqueia:** nada bloqueado; dá rosto a 2 criaturas do bestiário e a 2 NPCs canônicos.
@@ -172,12 +172,12 @@ N/A — sem thread/async/cancelamento. Os dois importadores são CLIs manuais de
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R9 cobertos pelos testes das Etapas 1–3, cada teste novo vermelho antes da implementação (registrar no hand-back).
-- [ ] `scripts/validate_content.py` sem erro; `size_budget.py` verde; `ruff check` limpo nos `.py` tocados.
-- [ ] `git diff main --stat`: nenhum `.png`, nada em `docs/descricao_projeto/`, só adições em `data/visual_assets.json` (I3).
+- [x] R1–R9 cobertos pelos testes das Etapas 1–3, cada teste novo vermelho antes da implementação (registrar no hand-back).
+- [x] `scripts/validate_content.py` sem erro; `size_budget.py` verde; `ruff check` limpo nos `.py` tocados.
+- [x] `git diff main --stat`: nenhum `.png`, nada em `docs/descricao_projeto/`, só adições em `data/visual_assets.json` (I3).
 - [ ] `uv run pytest` verde (suíte completa offline, coordenador, no pouso).
-- [ ] Guard de FallbackLLM: N/A (sem structured output).
-- [ ] Saves antigos continuam carregando: N/A (nenhum campo de save muda; o catálogo não é salvo no jogo).
+- [x] Guard de FallbackLLM: N/A (sem structured output).
+- [x] Saves antigos continuam carregando: N/A (nenhum campo de save muda; o catálogo não é salvo no jogo).
 - [ ] Smoke §6 local e no staging registrados na spec.
 
 ## 6. Smoke test real (sem LLM)

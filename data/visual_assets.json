@@ -1350,6 +1350,126 @@
         }
       },
       "placeholder_color": "#241d1a"
+    },
+    {
+      "asset_id": "VAL-BST-CRI-MON_URSO_DE_ESPINHA-001",
+      "subject_type": "creature",
+      "subject_id": "mon_urso_de_espinha",
+      "title": "Urso-de-Espinha",
+      "alt": "Retrato de Urso-de-Espinha",
+      "visibility": "public",
+      "source": {
+        "bundle": "BESTIARY_ART",
+        "relative_path": "criaturas/mon_urso_de_espinha.png",
+        "sha256": "f1707bf65c4af2e103357156becbc14a87639ccb0f2359261602775158f9119a"
+      },
+      "variants": {
+        "thumbnail": {
+          "url": "/art/v1/bestiario/criaturas/mon_urso_de_espinha/f1707bf65c4a.thumb.webp",
+          "width": 384,
+          "height": 216,
+          "bytes": 35218,
+          "sha256": "4fb60a0267d3971ff2cf394cd5620eea0e40355e7d838365d63f051ad54168a8"
+        },
+        "display": {
+          "url": "/art/v1/bestiario/criaturas/mon_urso_de_espinha/f1707bf65c4a.display.webp",
+          "width": 768,
+          "height": 432,
+          "bytes": 160104,
+          "sha256": "d9eff22af8762883c0f76b19b0dd2c882481ca48f232d63b504cac856eab21df"
+        }
+      },
+      "placeholder_color": "#241d1a"
+    },
+    {
+      "asset_id": "VAL-BST-CRI-MON_URSO_TITA-001",
+      "subject_type": "creature",
+      "subject_id": "mon_urso_tita",
+      "title": "Urso-Titã",
+      "alt": "Retrato de Urso-Titã",
+      "visibility": "public",
+      "source": {
+        "bundle": "BESTIARY_ART",
+        "relative_path": "criaturas/mon_urso_tita.png",
+        "sha256": "a77845f0c43b38ae37c379085d2b580a6db9dedebb293d33a409e67def128d36"
+      },
+      "variants": {
+        "thumbnail": {
+          "url": "/art/v1/bestiario/criaturas/mon_urso_tita/a77845f0c43b.thumb.webp",
+          "width": 384,
+          "height": 216,
+          "bytes": 31438,
+          "sha256": "77717c6932f5baaf059b41f352532ba9c80d6a3a7b124df18b80d1afcdbe6acd"
+        },
+        "display": {
+          "url": "/art/v1/bestiario/criaturas/mon_urso_tita/a77845f0c43b.display.webp",
+          "width": 768,
+          "height": 432,
+          "bytes": 148066,
+          "sha256": "b59e7726f861aa70c264210bcdf945b1bd068fab36fc490c63bc0a0aff41f769"
+        }
+      },
+      "placeholder_color": "#241d1a"
+    },
+    {
+      "asset_id": "VAL-BST-NPC-NPC_O_GENERAL_SEM_NOME-001",
+      "subject_type": "npc",
+      "subject_id": "npc_o_general_sem_nome",
+      "title": "O General-sem-nome",
+      "alt": "Retrato de O General-sem-nome",
+      "visibility": "public",
+      "source": {
+        "bundle": "BESTIARY_ART",
+        "relative_path": "npcs/npc_o_general_sem_nome.png",
+        "sha256": "cf749acc4e2dab159fe15f534c405f28b48767a85be4688e4d0a8be113046c34"
+      },
+      "variants": {
+        "thumbnail": {
+          "url": "/art/v1/bestiario/npcs/npc_o_general_sem_nome/cf749acc4e2d.thumb.webp",
+          "width": 384,
+          "height": 216,
+          "bytes": 31522,
+          "sha256": "f437ff6b4722f0d13f8a8faab7d8896908a167ad8b811f7731693a62145e1518"
+        },
+        "display": {
+          "url": "/art/v1/bestiario/npcs/npc_o_general_sem_nome/cf749acc4e2d.display.webp",
+          "width": 768,
+          "height": 432,
+          "bytes": 145956,
+          "sha256": "339fb323d2723c3dd95f1daa053d45f53cb27cbfbf34dd900ae57a8695d5e682"
+        }
+      },
+      "placeholder_color": "#241d1a"
+    },
+    {
+      "asset_id": "VAL-BST-NPC-NPC_VORRNAK-001",
+      "subject_type": "npc",
+      "subject_id": "npc_vorrnak",
+      "title": "Vorrnak",
+      "alt": "Retrato de Vorrnak",
+      "visibility": "public",
+      "source": {
+        "bundle": "BESTIARY_ART",
+        "relative_path": "npcs/npc_vorrnak.png",
+        "sha256": "c81020b05bf42ad611a1782cf7848cb87849d541dc1e3817a69280519583ca2c"
+      },
+      "variants": {
+        "thumbnail": {
+          "url": "/art/v1/bestiario/npcs/npc_vorrnak/c81020b05bf4.thumb.webp",
+          "width": 384,
+          "height": 216,
+          "bytes": 27576,
+          "sha256": "e4df2999a409a86ed7c22c3de398bbefe75811f041a344ecdc4dfb71b5752223"
+        },
+        "display": {
+          "url": "/art/v1/bestiario/npcs/npc_vorrnak/c81020b05bf4.display.webp",
+          "width": 768,
+          "height": 432,
+          "bytes": 130794,
+          "sha256": "22aac7e670a5db8d46ab2455995567173afbd6c6de93cc0e402a445fc455852d"
+        }
+      },
+      "placeholder_color": "#241d1a"
     }
   ],
   "creation": {

@@ -4,6 +4,7 @@ Pasta de entrada::
 
     <pasta>/criaturas/{id_do_bestiario}.png     # ex.: criaturas/enemy_goblin.png  (pool: bst_{id}.png -> `bst:{id}`)
     <pasta>/familias/{familia}.png              # ex.: familias/bruto.png  (familias de services/enemy_decks.FAMILIAS)
+    <pasta>/npcs/{entity_id}.png                # ex.: npcs/npc_vorrnak.png  (entidade `npc` do grafo; SPEC-445)
 
 Uso::
 
@@ -23,6 +24,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Mapping
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -36,16 +38,17 @@ if str(ROOT) not in sys.path:
 from observability.telemetry import log_fallback  # noqa: E402
 from services import asset_pipeline  # noqa: E402
 from services.enemy_decks import FAMILIAS  # noqa: E402
+from services.visual_catalog import BESTIARY_BUNDLE as BUNDLE  # noqa: E402
 
 CATALOG = ROOT / "data" / "visual_assets.json"
 BESTIARY = ROOT / "data" / "bestiary.json"
 OUT_DIR = ROOT / "web" / "public" / "art" / "v1" / "bestiario"
 URL_BASE = "/art/v1/bestiario"
-BUNDLE = "BESTIARY_ART"
 EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 THUMB_CEILING = 120_000
 DISPLAY_CEILING = 300_000
 DISPLAY_BOUNDS = (768, 768)
+ASSET_PREFIX = {"criaturas": "CRI", "familias": "FAM", "npcs": "NPC"}
 BST_RE = re.compile(r"^bst_[a-z0-9][a-z0-9_-]*$")
 
 
@@ -83,7 +86,24 @@ def pool_warnings(folder: Path, known: set[str] | None) -> list[str]:
     return out
 
 
-def _subject_for(kind: str, stem: str, names: dict[str, str]) -> tuple[str, str, str]:
+def _npc_names() -> dict[str, str]:
+    """`{entity_id: name}` das entidades `npc` do grafo (o mesmo conjunto do validador)."""
+    from services.graph_resolver import load_entities
+
+    return {
+        str(eid): str(row.get("name") or eid)
+        for eid, row in load_entities().items()
+        if row.get("type") == "npc"
+    }
+
+
+def _subject_for(
+    kind: str, stem: str, names: dict[str, str], npc_names: Mapping[str, str]
+) -> tuple[str, str, str]:
+    if kind == "npcs":
+        if stem not in npc_names:
+            raise ImportErrorArt(f"npc inexistente no grafo (type npc): {stem!r}")
+        return "npc", stem, npc_names[stem]
     if kind == "familias":
         if stem not in FAMILIAS:
             raise ImportErrorArt(f"familia desconhecida: {stem!r} (validas: {', '.join(FAMILIAS)})")
@@ -111,17 +131,21 @@ def _encode_display(payload: bytes) -> tuple[bytes, int, int]:
 
 
 def _plan(
-    folder: Path, names: dict[str, str], entries: dict[tuple[str, str], dict[str, Any]], force: bool
+    folder: Path,
+    names: dict[str, str],
+    entries: dict[tuple[str, str], dict[str, Any]],
+    force: bool,
+    npc_names: Mapping[str, str],
 ) -> tuple[list[dict[str, Any]], int]:
     """Valida e codifica tudo em memoria. Nada e escrito aqui."""
     plans: list[dict[str, Any]] = []
     unchanged = 0
-    for kind in ("criaturas", "familias"):
+    for kind in ("criaturas", "familias", "npcs"):
         directory = folder / kind
         for src in sorted(directory.glob("*") if directory.is_dir() else []):
             if src.suffix.lower() not in EXTS:
                 continue
-            subject_type, subject_id, title = _subject_for(kind, src.stem, names)
+            subject_type, subject_id, title = _subject_for(kind, src.stem, names, npc_names)
             payload = src.read_bytes()
             digest = hashlib.sha256(payload).hexdigest()
             current = entries.get((subject_type, subject_id))
@@ -167,12 +191,15 @@ def import_folder(
     out_dir: Path = OUT_DIR,
     url_base: str = URL_BASE,
     force: bool = False,
+    npc_names: Mapping[str, str] | None = None,
 ) -> dict[str, int]:
     names = _bestiary_ids(bestiary_path)
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     original = catalog["assets"]
     entries = {(a["subject_type"], a["subject_id"]): a for a in original}
-    plans, unchanged = _plan(folder, names, entries, force)
+    if npc_names is None:
+        npc_names = _npc_names() if (folder / "npcs").is_dir() else {}
+    plans, unchanged = _plan(folder, names, entries, force, npc_names)
     if not plans:
         return {"added": 0, "unchanged": unchanged}
     written: list[Path] = []
@@ -180,7 +207,7 @@ def import_folder(
     try:
         for plan in plans:
             slug = plan["subject_id"].replace(":", "-")
-            sub = "familias" if plan["kind"] == "familias" else "criaturas"
+            sub = plan["kind"]
             target = out_dir / sub / slug
             target.mkdir(parents=True, exist_ok=True)
             variants: dict[str, Any] = {}
@@ -204,7 +231,7 @@ def import_folder(
                     "sha256": hashlib.sha256(data).hexdigest(),
                 }
             entries[(plan["subject_type"], plan["subject_id"])] = {
-                "asset_id": f"VAL-BST-{'FAM' if sub == 'familias' else 'CRI'}-{slug.upper()}-001",
+                "asset_id": f"VAL-BST-{ASSET_PREFIX[sub]}-{slug.upper()}-001",
                 "subject_type": plan["subject_type"],
                 "subject_id": plan["subject_id"],
                 "title": plan["title"],
