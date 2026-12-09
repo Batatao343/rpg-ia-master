@@ -5,9 +5,9 @@
 > **Depende de:** SPEC-297 `done` (pool compartilhado). **Pousa depois da SPEC-440** (gate do `audit-local`): os testes de stack desta spec moram em `tests/test_spec297_shared_pool_local.py`, que só roda no CI depois que a 440 estiver na `main` (§3.6). A execução das Etapas 1 a 4 pode começar antes.
 > **Desbloqueia:** a decisão do dono de ligar `RPG_SHARED_POOL=on` em produção (a spec entrega a medição e o fechamento do P2-3; ligar não faz parte dela).
 > **Risco:** `alto`. Mexe em persistência compartilhada entre jogadores (migração com RLS e revoke de privilégio), no conteúdo que atravessa de um mundo para o prompt de outro jogador, e reprocessa entradas reais do staging. Revisor: `spec-reviewer` (Opus) obrigatório.
-> **Requer:** staging (2 migrações, 1 deploy, smoke com DeepSeek de no máximo 100 avaliações `CLASSIFY` e 24 turnos). Nada de web. Nada de dono além da decisão futura de produção.
+> **Requer:** staging (2 migrações, 1 deploy, smoke com DeepSeek de no máximo 130 avaliações `CLASSIFY` e 24 turnos). Nada de web. Nada de dono além da decisão futura de produção.
 > **Domínios de revisão:** sql-rls, persistência, llm-structured (guia: `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`)
-> **Evidência:** (1) testes que falham antes, com as formas reais medidas no staging: `persona` de 1.168 e 2.296 caracteres e `appearance` de 622 e 989 reprovam hoje com `schema_too_long`; o `document.id` que o próprio motor gera para os nomes "Mor-Than" e "Élia" reprova hoje com `schema_bad_id`. (2) Teste `_local` e pgTAP: hoje o `rpg_api` do tenant B lê `origin_owner_id`/`origin_game_id` de uma entrada promovida do tenant A (falha antes, passa depois). (3) Oráculo de equivalência: o conjunto de linhas que o `rpg_api` vê pela view nova é igual ao que a policy atual entrega. (4) Smoke §6 no staging com o critério numérico do R15.
+> **Evidência:** (1) testes que falham antes, com as formas reais medidas no staging (Etapa 0, 09/12): `persona` de 1.171 e 2.296 caracteres, `appearance` de 622 e 1.062 e `role` de 74 e 113 reprovam hoje com `schema_too_long`; o `document.id` que o próprio motor gera para os nomes "Mor-Than" e "Élia" reprova hoje com `schema_bad_id`. (2) Teste `_local` e pgTAP: hoje o `rpg_api` do tenant B lê `origin_owner_id`/`origin_game_id` de uma entrada promovida do tenant A (falha antes, passa depois). (3) Oráculo de equivalência: o conjunto de linhas que o `rpg_api` vê pela view nova é igual ao que a policy atual entrega. (4) Smoke §6 no staging com o critério numérico do R15.
 
 ---
 
@@ -21,12 +21,19 @@ todas pelo validador determinístico. Foram 62 por `schema_too_long`, 40 por `du
 correta) e 17 por `schema_bad_id`. Sem as duplicatas de curado, 79 de 88 candidatos legítimos (90 %) caíram por
 formato. As 9 que chegaram à LLM foram todas promovidas.
 
-As duas causas de formato estão no nosso código, não no modelo:
+A medição da Etapa 0 (09/12, §4) ampliou a base: das 306 entradas NPC do staging, 168 estão `rejected` e 20
+`promoted`. Entre as rejeitadas, 126 têm `persona` acima do teto, 126 têm `appearance` acima do teto, **46 têm
+`role` acima do teto de 60** (causa que o smoke de 06/12 não tinha separado), 39 têm id fora do regex, 60 são
+`duplicate_curated` e 5 têm achado de conteúdo (`injection` 3, `secrets` 2). 101 rejeitadas têm **só** achados
+de formato.
 
-- **Teto de texto.** `TEXT_LIMITS` (`services/shared_pool_models.py:80-87`) limita `persona` a 600 e
-  `appearance` a 300 caracteres, mas o prompt de geração do próprio pool pede "a detailed persona and
-  appearance" (`agents/npc.py:434-435`). O gerador real escreve `persona` com mediana de 1.168 (máx. 2.296) e
-  `appearance` com mediana de 622 (máx. 989). O MockLLM e a fixture de teste escrevem textos curtos, por isso
+As causas de formato estão no nosso código, não no modelo:
+
+- **Teto de texto.** `TEXT_LIMITS` (`services/shared_pool_models.py:80-87`) limita `persona` a 600,
+  `appearance` a 300 e `role` a 60 caracteres, mas o prompt de geração do próprio pool pede "a detailed persona
+  and appearance" (`agents/npc.py:434-435`) e não pede papel curto. O gerador real escreve `persona` com
+  mediana de 1.171 (p99 1.989, máx. 2.296), `appearance` com mediana de 622 (p99 975, máx. 1.062) e `role` com
+  mediana de 38 (p90 74, p99 88, máx. 113). O MockLLM e a fixture de teste escrevem textos curtos, por isso
   nada disso apareceu na suíte.
 - **Formato do id.** O motor monta o id como `f"npc_{name.lower().replace(' ', '_')}"` (`agents/npc.py:526`),
   que mantém hífen e acento. O validador exige `^[a-z0-9_]{1,80}$` (`services/shared_pool_validators.py:83`,
@@ -49,16 +56,20 @@ e dá um parecer que nunca promove sozinho (fail-closed, SPEC-297 R17).
 
 ### 2.1 Tetos de texto
 
-- **R1 — Tetos por namespace.** Para `npc_template`, os tetos de `persona` e `appearance` passam a 2.400 e
-  1.000 caracteres. Os outros tetos não mudam: `name` 60, `role` 60, `legend` 160, `description` 600 (itens e
-  locais) e `appearance` 300 de criatura (SPEC-361 R23). Hoje `TEXT_LIMITS` é um dicionário único aplicado a
-  todos os namespaces (`services/shared_pool_validators.py:314-321`); subir `appearance` nele afrouxaria as
-  criaturas. Teste em tabela (`tests/test_spec297_validators.py`): NPC com `persona` de 1.168, 2.296 e 2.400
-  passa, 2.401 reprova; `appearance` de 622, 989 e 1.000 passa, 1.001 reprova; criatura com `appearance` de
-  301 reprova; local com `description` de 601 reprova.
+- **R1 — Tetos por namespace.** Para `npc_template`, os tetos passam a `persona` 2.400, `appearance` 1.100 e
+  `role` 120 caracteres, todos logo acima do máximo medido (2.296, 1.062 e 113). Os outros tetos não mudam:
+  `name` 60, `legend` 160, `description` 600 (itens e locais), `role` 60 fora de NPC e `appearance` 300 de
+  criatura (SPEC-361 R23). Hoje `TEXT_LIMITS` é um dicionário único aplicado a todos os namespaces
+  (`services/shared_pool_validators.py:314-321`); subir `appearance` nele afrouxaria as criaturas. Teste em
+  tabela (`tests/test_spec297_validators.py`): NPC com `persona` de 1.171, 2.296 e 2.400 passa, 2.401 reprova;
+  `appearance` de 622, 1.062 e 1.100 passa, 1.101 reprova; `role` de 38, 88, 113 e 120 passa, 121 reprova;
+  criatura com `appearance` de 301 reprova; local com `description` de 601 reprova.
 - **R2 — Corte na submissão, só acima do teto.** `shared_pool.submit` aplica, para `npc_template`, um corte em
-  fim de frase (`cortar_frase`, `services/creature_gen.py:102-112`, importado dentro da função) em `persona` e
-  `appearance` que passem do teto do R1. Texto dentro do teto fica idêntico, byte a byte. O corte vale só para
+  fim de frase (`cortar_frase`, `services/creature_gen.py:102-112`, importado dentro da função) em `persona`,
+  `appearance` e `role` que passem do teto do R1. Sem fim de frase na segunda metade do trecho, o corte é na
+  última palavra inteira, com `…` (comportamento de `cortar_frase`); é o caso típico do `role`, que é uma
+  expressão curta. Uma `appearance` maior que a de 1.062 medida, por exemplo, sai com no máximo 1.100
+  caracteres, terminando na última frase completa. Texto dentro do teto fica idêntico, byte a byte. O corte vale só para
   a cópia que vai ao pool: a ficha local que `_submit_generated_npc` devolve ao jogo de origem
   (`agents/npc.py:564-593`) mantém o texto inteiro. Cada corte emite `pool.text_fitted` (namespace e nomes dos
   campos, sem texto), registrado no catálogo de eventos.
@@ -128,8 +139,12 @@ e dá um parecer que nunca promove sozinho (fail-closed, SPEC-297 R17).
 - **R14 — `pool_admin.py reprocess`.** Subcomando novo em `scripts/pool_admin.py`, com `--dry-run` (padrão) ou
   `--apply` e `--limit N`. Seleciona entradas `npc_template` com status `rejected` em que (a)
   `evaluation.findings` tem de 1 a 19 itens (com 20 a lista pode ter sido truncada, `services/shared_pool.py:599`);
-  (b) todo item é `schema_too_long` em `persona`/`appearance` ou `schema_bad_id` em `id`; (c) a entrada passa
-  no `validate_schema` novo. `--dry-run` imprime só contagens por código, sem nome nem texto. `--apply` chama
+  (b) todo item é `schema_too_long` em `persona`/`appearance`/`role` ou `schema_bad_id` em `id`; (c) a entrada
+  passa no `validate_schema` novo. O documento gravado não é reescrito (a porta do store não atualiza conteúdo,
+  `infrastructure/postgres_shared_pool.py:118-121`), então a entrada precisa caber nos tetos novos como está; com
+  os tetos do R1 as 101 medidas cabem. O filtro (b) exige que **todo** achado seja de formato, então as 3
+  rejeitadas por `injection`, as 2 por `secrets` e as 60 por `duplicate_curated` nunca voltam, mesmo que também
+  tenham achado de formato. `--dry-run` imprime só contagens por código, sem nome nem texto. `--apply` chama
   `admin_restore` em cada uma (`services/shared_pool.py:713-727`), o que devolve a entrada a `held`, e loga
   `pool.admin_action` com `action="reprocess"` e o código antigo. Entradas com qualquer outro achado
   (`duplicate_curated`, `pii`, `injection`, `secrets`…) não são tocadas. Uma segunda execução encontra 0. O
@@ -143,7 +158,9 @@ e dá um parecer que nunca promove sozinho (fail-closed, SPEC-297 R17).
     da lista: **≤ 5 %**;
   - (b) taxa de promoção entre candidatos legítimos: **≥ 70 %, com n ≥ 40**. Candidato legítimo é a entrada NPC
     processada pelo job cuja rejeição, se houver, não é `duplicate_curated`, `duplicate_name`,
-    `duplicate_signature` nem `near_duplicate`. Hoje a taxa é 9 de 88 (10 %);
+    `duplicate_signature`, `near_duplicate`, `injection`, `pii` nem `secrets`. Base de hoje (Etapa 0): 20
+    promovidas + 101 rejeitadas só por formato = 121 candidatos legítimos, dos quais 20 promovidos (**16,5 %**).
+    Depois do reprocesso, o alvo pede pelo menos 85 dos 121 (ou 70 % da base da janela, se ela crescer);
   - (c) 0 `pool.promote_failed`; depois da contração, 0 `npc.pool_own_read_failed`, 0
     `bestiary.pool_view_failed`, 0 `npc.pool_submit_failed` e 0 erro `permission denied` no log;
   - (d) conta B com `pool.cast_offered` ≥ 1 depois da contração;
@@ -201,7 +218,7 @@ e dá um parecer que nunca promove sozinho (fail-closed, SPEC-297 R17).
 
 ### 3.2 Arquivos alterados
 
-- `services/shared_pool_models.py`: `NPC_TEXT_LIMITS = {"persona": 2400, "appearance": 1000}`, junto de
+- `services/shared_pool_models.py`: `NPC_TEXT_LIMITS = {"persona": 2400, "appearance": 1100, "role": 120}`, junto de
   `TEXT_LIMITS`, que não muda.
 - `services/shared_pool_validators.py`: `validate_schema` usa o teto por namespace (R1) e a regra de id do R6;
   `legacy_npc_id(name: str) -> str` público.
@@ -326,7 +343,9 @@ Sem thread, `asyncio`, timeout nem retry novos. Os eventos de ordem são de depl
 
 ### Etapa 0 — Medição no staging (coordenador, só leitura)
 
-Consultas com a conexão de sistema, saída só com contagens. Preenchem a tabela abaixo antes de `approved`.
+**Feita em 09/12, medida pelo coordenador** (projeto do staging, `app.shared_pool`, `namespace =
+'npc_template'`, 306 entradas, só leitura). A consulta de `role` (E0.2b) e a E0.3 revisada foram acrescentadas
+depois que a primeira rodada disparou a Parada; a E0.3 abaixo já é a revisada.
 
 ```sql
 -- E0.0 estado atual
@@ -343,34 +362,46 @@ select k, count(*) n,
          where namespace = 'npc_template' and document ? 'persona'
         union all
         select 'appearance', length(document->>'appearance') from app.shared_pool
-         where namespace = 'npc_template' and document ? 'appearance') t
+         where namespace = 'npc_template' and document ? 'appearance'
+        union all  -- E0.2b, acrescentada na revisão de 09/12
+        select 'role', length(document->>'role') from app.shared_pool
+         where namespace = 'npc_template' and document ? 'role') t
  group by k;
 -- E0.3 candidatas ao reprocesso (estimativa; a contagem exata é o --dry-run do R14)
 select count(*) from app.shared_pool s
  where namespace = 'npc_template' and status = 'rejected'
    and jsonb_array_length(evaluation->'findings') between 1 and 19
    and coalesce(length(document->>'persona'), 0) <= 2400
-   and coalesce(length(document->>'appearance'), 0) <= 1000
+   and coalesce(length(document->>'appearance'), 0) <= 1100
+   and coalesce(length(document->>'role'), 0) <= 120
    and not exists (select 1 from jsonb_array_elements(evaluation->'findings') f
-                    where not ((f->>'code' = 'schema_too_long' and f->>'field' in ('persona', 'appearance'))
+                    where not ((f->>'code' = 'schema_too_long'
+                                and f->>'field' in ('persona', 'appearance', 'role'))
                             or (f->>'code' = 'schema_bad_id' and f->>'field' = 'id')));
 ```
 
-| Medida | Valor |
+| Medida (09/12, medido pelo coordenador) | Valor |
 |---|---|
-| E0.0 NPC por status | <MEDIR: SQL E0.0 no staging> |
-| E0.1 achados por código e campo | <MEDIR: SQL E0.1 no staging> |
-| E0.2 `persona` p50/p90/p95/p99/máx | <MEDIR: SQL E0.2 no staging> |
-| E0.2 `appearance` p50/p90/p95/p99/máx | <MEDIR: SQL E0.2 no staging> |
-| E0.3 candidatas ao reprocesso | <MEDIR: SQL E0.3 no staging> |
+| E0.0 NPC por status | `held` 1, `local_only` 116, `promoted` 20, `rejected` 168, `vetoed` 1 (total 306) |
+| E0.1 achados das rejeitadas (código/campo: entradas distintas) | `schema_too_long`/`appearance` 126; `schema_too_long`/`persona` 126; `duplicate_curated`/`name` 60; `schema_too_long`/`role` 46; `schema_bad_id`/`id` 39; `injection`/`persona` 3; `secrets`/`name` 1; `secrets`/`persona` 1 |
+| E0.2 `persona` (n = 306) | p50 1.171, p90 1.583, p95 1.777, p99 1.989, máx. 2.296; acima de 2.400: 0 |
+| E0.2 `appearance` (n = 306) | p50 622, p90 840, p95 902, p99 975, máx. 1.062; acima de 1.000: 1 (0,33 %); acima de 1.100: 0 |
+| E0.2b `role` (n = 306) | p50 38, p90 74, p95 80, p99 88, máx. 113; acima de 80: 7; acima de 120: 0 |
+| E0.3 candidatas ao reprocesso | 72 admitindo só `persona`/`appearance`/`id` (versão original); **101** admitindo também `role` (versão revisada). 29 entradas ficam presas só pelo `role` |
 
-**Parada:** se E0.1 mostrar `schema_too_long` em campo que não seja `persona`/`appearance`, ou se mais de 1 %
-das entradas passar de 2.400/1.000 em E0.2, a spec volta ao autor antes da Etapa 1.
+E0.1 lista só os achados determinísticos: a rejeição pela avaliação `CLASSIFY` grava `evaluation` sem
+`findings` (`services/shared_pool.py:655-662`) e não aparece nessa consulta.
+
+**Parada:** se E0.1 mostrar `schema_too_long` em campo que não seja `persona`/`appearance`/`role`, ou se mais de
+1 % das entradas passar dos tetos do R1 em E0.2, a spec volta ao autor antes da Etapa 1. **Histórico:** a
+primeira versão só admitia `persona`/`appearance` e a Parada disparou em 09/12 pelo `role` (46 entradas); a
+revisão da mesma data incluiu o `role` no R1, no R2 e no R14 (D7). Com os números acima, nenhuma condição de
+parada vale mais.
 
 ### Etapa 1 — Tetos por namespace (R1, R5, I2)
 
 1. **Testes** (`tests/test_spec297_validators.py`): `test_npc_text_limits_real_shapes` (tabela do R1, falha hoje
-   em 1.168 e 622); `test_other_namespaces_limits_unchanged` (I2); `test_injection_scans_full_long_persona` e
+   em `persona` 1.171, `appearance` 622 e 1.062 e `role` 74 e 113); `test_other_namespaces_limits_unchanged` (I2); `test_injection_scans_full_long_persona` e
    `test_literal_player_text_scans_full_long_persona` (R5); o teste de `:19-24` passa a usar 2.401. Antes de
    mexer, `Grep "schema_too_long"` em `tests/` (hoje em `tests/test_spec297_validators.py:24` e
    `tests/test_spec361_pool.py:81`, este de criatura e inalterado).
@@ -379,8 +410,9 @@ das entradas passar de 2.400/1.000 em E0.2, a spec volta ao autor antes da Etapa
 
 ### Etapa 2 — Corte na submissão (R2, R4, I9)
 
-1. **Testes:** `test_fit_document_cuts_only_above_limit` (abaixo do teto, saída idêntica; 2.600 caracteres,
-   corte em fim de frase e ≤ 2.400; criatura intocada); propriedade com `hypothesis` (3 sementes, pasta
+1. **Testes:** `test_fit_document_cuts_only_above_limit` (abaixo do teto, saída idêntica; `persona` de 2.600
+   caracteres, corte em fim de frase e ≤ 2.400; `appearance` de 1.200 com frases, corte na última frase completa
+   e ≤ 1.100; `role` de 130 sem ponto, corte na última palavra com `…` e ≤ 120; criatura intocada); propriedade com `hypothesis` (3 sementes, pasta
    `.hypothesis` limpa): a saída nunca passa do teto, é prefixo do texto com espaços colapsados (mais `…`
    quando o corte é por palavra) e é idempotente; `test_submit_logs_text_fitted`;
    `test_local_copy_keeps_full_persona` (I9); `test_evaluate_receives_full_persona` (R4).
@@ -417,7 +449,8 @@ das entradas passar de 2.400/1.000 em E0.2, a spec volta ao autor antes da Etapa
 ### Etapa 6 — `reprocess` (R14)
 
 1. **Testes** (`tests/test_spec297_admin.py`, store JSON): `test_reprocess_selects_only_format_rejections`
-   (rejeitadas por formato, por `duplicate_curated`, por `pii` e com 20 achados: só a primeira volta);
+   (rejeitadas só por formato em `persona`, `appearance`, `role` e `id` voltam; rejeitadas por formato **e**
+   `duplicate_curated`, `injection` ou `secrets`, e rejeitada com 20 achados, não voltam);
    `test_reprocess_dry_run_changes_nothing_and_prints_counts_only` (saída sem nome nem texto);
    `test_reprocess_is_idempotent`; `test_pool_admin_runs_under_system_caller`.
 2. **Implementação:** subcomando e `system_caller`.
@@ -433,7 +466,7 @@ pgTAP verde e os testes novos de `tests/test_spec297_shared_pool_local.py` execu
 
 ## 5. Critérios de aceite
 
-- [ ] Tabela da Etapa 0 preenchida e nenhuma condição de parada disparada
+- [x] Tabela da Etapa 0 preenchida (09/12, coordenador) e nenhuma condição de parada pendente depois da revisão
 - [ ] R1–R8 cobertos pelos testes das Etapas 1–3, que falhavam antes nas formas medidas
 - [ ] R10 coberto; I4 verde
 - [ ] `audit-local` da branch verde, com os testes novos executados e sem skip, e pgTAP verde (R13, I5–I7)
@@ -447,7 +480,8 @@ pgTAP verde e os testes novos de `tests/test_spec297_shared_pool_local.py` execu
 
 ## 6. Smoke test com LLM real (staging, DeepSeek)
 
-Teto total: **100 avaliações `CLASSIFY`** atribuíveis ao smoke (contadas em `app.operations` com
+Teto total: **130 avaliações `CLASSIFY`** atribuíveis ao smoke (101 reprocessadas, as novas da conta A e
+folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.operations` com
 `kind = 'pool_evaluation'` na janela) e **24 turnos** de jogo. Custo esperado: centavos.
 
 **Parte A — expansão e código novo**
@@ -456,11 +490,12 @@ Teto total: **100 avaliações `CLASSIFY`** atribuíveis ao smoke (contadas em `
    `select r.rolsuper, r.rolbypassrls from pg_views v join pg_roles r on r.rolname = v.viewowner where
    v.schemaname = 'app' and v.viewname = 'shared_pool_tenant'` → um dos dois verdadeiro.
 2. Deploy da branch no staging (`RPG_SHARED_POOL=on` já está no preset).
-3. `pool_admin.py reprocess` (dry-run) → contagens no README; comparar com E0.3. Depois `--apply`.
-4. Disparar `POST /internal/cron/shared-pool` até esvaziar as restauradas (25 por rodada) ou esperar o cron de
-   30 min. Registrar promovidas e rejeitadas por código.
+3. `pool_admin.py reprocess` (dry-run) → contagens no README; esperado 101 (E0.3), diferença acima de 5
+   entradas para e volta ao autor. Depois `--apply`.
+4. Disparar `POST /internal/cron/shared-pool` até esvaziar as restauradas (25 por rodada, 5 rodadas) ou esperar
+   o cron de 30 min. Registrar promovidas e rejeitadas por código.
 5. Conta A: 8 turnos de exploração que gerem NPCs novos. Conferir por SQL (só contagens) que as entradas novas
-   nasceram `held` com `persona` ≤ 2.400 e `appearance` ≤ 1.000, e contar `pool.text_fitted`.
+   nasceram `held` com `persona` ≤ 2.400, `appearance` ≤ 1.100 e `role` ≤ 120, e contar `pool.text_fitted`.
 6. Conta B: 8 turnos numa região com ≥ 2 promovidas: `pool.cast_offered` ≥ 1, 0 erro de turno.
 
 **Parte B — contração**
@@ -473,7 +508,7 @@ Teto total: **100 avaliações `CLASSIFY`** atribuíveis ao smoke (contadas em `
 
 ## Não rodou e por quê
 
-- Nada foi executado nesta etapa de autoria (spec `draft`).
+- A Etapa 0 já rodou (09/12, coordenador, só leitura); os valores estão na §4.
 - Previsto desde já: os testes `_local` e o pgTAP não rodam nesta máquina (D-36, sem Postgres local); a prova é
   o `audit-local` da branch (Etapa 7), disparado pelo coordenador.
 - Produção não é tocada; migrações, cron e flag de produção ficam com o dono (§7).
@@ -490,12 +525,15 @@ Teto total: **100 avaliações `CLASSIFY`** atribuíveis ao smoke (contadas em `
   novo: só aumenta o texto que o avaliador precisa ler. R4 e R5 provam que nenhum trecho fica sem varredura. O
   embrulho da persona como dado no jogo B fica fora de escopo.
 - **Custo de contexto.** A `persona` entra só no prompt do NPC quando ele fala; uma `persona` de 2.400
-  caracteres dá cerca de 600 tokens (estimativa de 4 caracteres por token), a mediana de 1.168 cerca de 290. É o
+  caracteres dá cerca de 600 tokens (estimativa de 4 caracteres por token), a mediana de 1.171 cerca de 290. É o
   mesmo custo que os NPCs locais já têm hoje, porque o gerador não tem teto. A `appearance` já é cortada pelos
   consumidores: 120 no bloco de elenco (`services/shared_pool.py:877-884`), 240 no arquivista
-  (`agents/archivist.py:954`), 500 na arte (`services/art_brief.py:251`). A avaliação `CLASSIFY` cresce até ~450
+  (`agents/archivist.py:954`), 500 na arte (`services/art_brief.py:251`). O `role` entra inteiro na linha
+  `Ocupação:` do prompt do NPC (`agents/npc.py:1194`) e cortado em 60 no bloco de elenco
+  (`services/shared_pool.py:882`); 120 caracteres são cerca de 30 tokens, contra 15 da mediana. A avaliação `CLASSIFY` cresce até ~450
   tokens de entrada por entrada; com o teto de 200 avaliações por dia, centavos.
-- **Fidelidade.** Com o teto acima do máximo medido, o corte do R2 só pega a cauda, em fim de frase. O R15 (e)
+- **Fidelidade.** Com os tetos acima do máximo medido (nenhuma das 306 entradas passaria), o corte do R2 só
+  pega a cauda futura: em fim de frase na `persona` e na `appearance`, em fim de palavra no `role`. O R15 (e)
   mede a cauda.
 - **Colisão de id.** O id derivado é função do nome; dois NPCs com o mesmo id teriam o mesmo `name_fold` e já
   caem em `duplicate_name`. Resta o caso antigo de NPC gerado cujo id coincide com id de NPC curado de nome
@@ -512,9 +550,12 @@ Teto total: **100 avaliações `CLASSIFY`** atribuíveis ao smoke (contadas em `
 
 ## 8. Decisões que o dono precisa tomar (recomendação do autor)
 
-- **D1 — Tetos de texto.** Recomendação: subir o teto do NPC para `persona` 2.400 e `appearance` 1.000, cortar
+- **D1 — Tetos de texto.** Recomendação: subir o teto do NPC para `persona` 2.400 e `appearance` 1.100, cortar
   em fim de frase na submissão só o que passar disso, e não mexer no gerador. Os números ficam logo acima do
-  máximo medido (2.296 e 989), então quase nada é cortado; o jogador não escreve a persona, então o teto maior
+  máximo medido na Etapa 0 (2.296 e 1.062; p99 1.989 e 975), então nenhuma entrada de hoje seria cortada. A
+  versão anterior propunha 1.000 para a `appearance`; a única entrada medida acima disso (1.062) seria cortada em
+  fim de frase numa submissão nova, mas, já gravada, não poderia ser reprocessada, porque o documento não é
+  reescrito. Por isso o teto sobe para 1.100; o jogador não escreve a persona, então o teto maior
   não cria canal de injeção; e o custo por turno fica igual ao dos NPCs locais de hoje. Limitar o gerador mudaria
   o estilo de todos os NPCs dos jogos com o pool ligado e pediria eval próprio.
 - **D2 — Formato do id.** Recomendação: aceitar o id que o motor gera quando ele é exatamente o derivado do
@@ -526,13 +567,32 @@ Teto total: **100 avaliações `CLASSIFY`** atribuíveis ao smoke (contadas em `
   alheias, com o store escolhendo a view no caminho de request, e duas migrações (expansão e depois contração).
   Grant por coluna quebraria as leituras das linhas próprias (§3.3); a view preserva o comportamento atual e o
   caminho de sistema não muda.
-- **D4 — As 119 rejeitadas do staging.** Recomendação: reprocessar só as rejeitadas apenas por formato (cerca
-  de 79; contagem exata pelo `--dry-run`) com o `reprocess`, e deixar como estão as 40 `duplicate_curated` e
-  qualquer outra. São NPCs legítimos já pagos, reavaliar custa centavos, e esse reprocesso é a própria amostra
-  do critério.
+- **D4 — As 168 rejeitadas do staging.** Recomendação: reprocessar só as 101 rejeitadas apenas por formato
+  (E0.3; contagem exata pelo `--dry-run`) com o `reprocess`, e deixar como estão as 60 `duplicate_curated`, as 3
+  `injection`, as 2 `secrets` e qualquer outra que tenha achado de conteúdo. São NPCs legítimos já pagos,
+  reavaliar custa centavos (cerca de 101 chamadas `CLASSIFY`), e esse reprocesso é a própria amostra do critério.
 - **D5 — Critério de "pode ligar em produção".** Recomendação: o R15, com promoção ≥ 70 % dos candidatos
-  legítimos (n ≥ 40), rejeição por formato ≤ 5 %, corte ≤ 5 % e zero erro de permissão depois da contração. Hoje
-  a taxa é 10 %; as 9 entradas que chegaram à LLM passaram todas, então 70 % deixa margem para o avaliador sem
-  aceitar um pool que continua vazio.
+  legítimos (n ≥ 40), rejeição por formato ≤ 5 %, corte ≤ 5 % e zero erro de permissão depois da contração. A
+  conta com a base da Etapa 0: candidatos legítimos = 101 rejeitadas só por formato + 20 promovidas = 121; hoje 20
+  promovidas, 16,5 %. O alvo de 70 % pede pelo menos 85 dos 121, ou seja, que cerca de 65 das 101 reprocessadas
+  passem na avaliação. Até 06/12 todas as entradas que chegaram à LLM foram promovidas (9 de 9), então 70 % deixa
+  margem para o avaliador sem aceitar um pool que continua quase vazio. O n ≥ 40 fica folgado com 121.
 - **D6 — Contração no staging dentro desta spec.** Recomendação: sim, aplicar no staging na parte B do smoke.
   Sem isso o P2-3 não fica provado em ambiente real, e o rollback é um `grant` de uma linha.
+- **D7 — `role` do NPC (achado da Etapa 0).** Recomendação: subir o teto do `role` para 120 caracteres só em
+  `npc_template`, com corte em fim de palavra na submissão acima disso. O máximo medido é 113 (p99 88, p90 74),
+  então 120 aceita todas as 306 entradas e libera as 29 que hoje ficam presas só pelo `role` (72 → 101
+  candidatas). O olhar da D1 vale igual: o `role` é escrito pela LLM a partir da semente, não pelo jogador, e é
+  varrido pelos mesmos validadores, então não abre canal de injeção; o custo é de cerca de 15 tokens a mais
+  por fala de NPC; e cortar um papel no meio estraga a frase, por isso o teto fica acima da cauda medida em vez
+  de cortar a partir de 80. Deixar como está manteria 29 NPCs legítimos fora do pool e a rejeição por formato
+  acima do alvo do R15 (a).
+
+## Histórico
+
+- **2026-12-08:** `draft` inicial (D1–D6), com os números do smoke de 06/12.
+- **2026-12-09:** Etapa 0 medida no staging pelo coordenador (306 entradas NPC). A Parada disparou: 46
+  rejeitadas têm `role` acima do teto de 60. Revisão: o `role` entra no R1, R2 e R14 com teto 120 (D7); a
+  `appearance` passa de 1.000 para 1.100 (máximo medido 1.062); a E0.3 passa a admitir `role` (72 → 101
+  candidatas); os números do contexto, da D4 e da D5 passam à base nova (168 rejeitadas, 60
+  `duplicate_curated`, 121 candidatos legítimos); o teto de avaliações do smoke sobe de 100 para 130.
