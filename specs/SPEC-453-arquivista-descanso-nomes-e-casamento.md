@@ -1,6 +1,6 @@
 # SPEC-453 — arquivista-descanso-nomes-e-casamento
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-442 (`done`, marca do descanso com NPC apresentado), SPEC-422 (`in-progress`; o código do registro T1 está pousado com a flag `off`, e esta spec trabalha sobre ele). Não depende da promoção a `on`.
 > **Desbloqueia:** o pré-requisito "P3-3 resolvido antes de promover `RPG_ARCHIVE_RECORD`" (`handoffs/SPEC-442-sol-review.md:154`); fecha os itens 8 a 14 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:18-24`.
@@ -53,7 +53,7 @@ chamada de LLM nova (`AGENTS.md` § Convenções).
 - **P3-5.** `_run_story` (`tests/test_archive_record.py:192-226`) não anota retorno; `_rest_state`
   devolve `dict` e vai para `archivist._archive_node` tipado com `GameState`
   (`tests/test_archive_record_npc.py:247`). O revisor contou 9 erros de inferência no teste
-  (`handoffs/SPEC-442-sol-review.md:172`). Contagem atual: `<MEDIR: bash scripts/dev/py.sh -m basedpyright tests/test_archive_record_npc.py | tail -3>`.
+  (`handoffs/SPEC-442-sol-review.md:172`). Contagem atual: 9 erros (medido pelo coordenador em 09/12 na base `42ddfdff`, `bash scripts/dev/py.sh -m basedpyright tests/test_archive_record_npc.py`).
   `tests/` está fora do gate `types` (`pyproject.toml:167-187`).
 
 ## 2. Requisitos
@@ -287,7 +287,7 @@ dos motivos, para a SPEC-422 R12(b) decidir onde está o resto.
 ## Não rodou e por quê
 
 - Da escrita da spec: só leitura (Grep, Read, `spec_index.py show`). Nenhum teste, nenhum basedpyright
-  (contagem de P3-5 como `<MEDIR:>`), nenhuma chamada de LLM, nenhum acesso ao staging.
+  (a contagem de P3-5 foi medida depois pelo coordenador: 9 erros), nenhuma chamada de LLM, nenhum acesso ao staging.
 - Quantos dos 5 `npc_not_in_narration` de 09/12 eram apelido parcial: o log não guarda nome (por desenho);
   o item 2 da §6 separa descritor dos demais a partir desta spec.
 - Hospedado (Postgres + pgvector) não roda local (D-36); a mudança não toca gravação vetorial.
@@ -329,3 +329,8 @@ Ficam para aprovação (por delegação):
 - **D4 — Alcance da unicidade (R7.4, R8).** (a) todas as fichas em `t.new_npcs`; (b) só as em cena.
   **Recomendação: (a)**, a mais conservadora: um homônimo fora de cena também confunde o resumo que o
   narrador lê no turno seguinte. Custo: alguns descansos a mais no LLM.
+
+## Histórico
+
+- 2026-12-09 — draft (autor: spec-author Opus).
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor.
