@@ -1,6 +1,6 @@
 # SPEC-440 — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
 
-> **Status:** `in-progress` (Etapa 1 e Lote A em execução; antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (Etapas 1–3 prontas e último run verde, `48286954709`; falta suíte completa, revisão e o canário do §6.3; antes `approved` em 08/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas"; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-08
 > **Depende de:** SPEC-337, SPEC-413, SPEC-416 e SPEC-435 (todas `done`; definem o gate atual, a regra de "sem skip" e o pgTAP no mesmo job)
 > **Desbloqueia:** I7 da SPEC-429 (`test_legacy_stream_interrupted_row_round_trips`, hoje sem lugar para rodar); a afirmação "coberto pelo CI" de qualquer spec que tenha teste `infra_local`
@@ -245,7 +245,7 @@ job `infra-browser` 3 min 56 s (20:12:40 → 20:16:36 UTC), skips no JUnit do ar
 | B | `ed4c1b99` | `48155111252` | 78 s | 3 min 45 s | 312 / 26 / 1 / 0 |
 | B (2ª rodada) | `092bf810` | `48156321944` | 79 s | 3 min 52 s | 338 / 0 / 1 / 0 |
 | C | `8215786a` | `48285822039` | 78 s | 3 min 53 s | 412 / 1 / 2 / 0 |
-| C (conserto) + D | (commit do lote D; run pendente) | | | | |
+| C (conserto) + D | `5508fa3e` | `48286954709` | 76 s | 3 min 44 s | 417 / 0 / 2 / 0 |
 
 Execução (executor, 08/12): Etapa 1 em `ee3fef97`; Lote A incluído no commit seguinte, run pendente
 (coordenador). Decisões: (1) o skip do baseline, `test_espolio_replay_with_same_action_id_pays_once`,
@@ -260,6 +260,7 @@ R5 proibiria; o R6 impede que sobre no `done`); (3) lote A: login contra a API d
 Lote A: 119 testes em 25 arquivos; 35 novos todos executados e sem skip (`test_rls_effective` 11, `test_spec297_shared_pool_local` 13, `test_runtime_role_local` 5, `test_session_hardening_local` 2, `test_owner_tables_inventory` 2, `test_account_auth_gotrue_local` 1, `test_hosted_supabase_local` 1); nenhuma falha a classificar.
 Lote C: único login contra a API do gate está em `test_projection_db_local::test_http_stream_post_response_db_e2e`, que exige servidor em `post_response`; ficou em `ALLOWED_SKIPS` (R9.3b, `ambiente`) porque ligar o modo no servidor compartilhado mudaria os outros testes. Logins novos: 0.
 Lote D: `RPG_BROWSER_BASE_URL` = URL da API do gate (o job já instala Playwright/Chromium); `test_multiworker_local` e `test_chaos_local` só usam o DSN; logins novos: 0.
+Fechamento (run `48286954709`, 09/12): 419 testes em 57 arquivos; +335 testes e +13 s no passo do gate contra o baseline (63 s -> 76 s; job 3 min 56 s -> 3 min 44 s), muito abaixo do teto do R14. Os 84 do baseline seguem verdes (I1). Por arquivo novo, todos os testes executados e passed, sem `xfail` (nenhum bug real, nenhum follow-up reservado): Lote A 35 testes (lista acima); Lote B `test_bug_finops_wallet_jobs_local` 15 (inclui `test_legacy_stream_interrupted_row_round_trips`, I7 da SPEC-429, executado e passed), `test_spec194_196_postgres_local` 10, `test_spec195_postgres_local` 10, `test_spec195_followups` 13, `test_spec195_reconciliation` 38, `test_spec196_finops` 47, `test_spec197_daily_cap` 22, `test_daily_quota_postgres` 4, `test_shard_pricing_local` 1, `test_speech_finance_local` 6, `test_image_quotes_local` 22, `test_stripe_checkout_local` 23, `test_stripe_checkout_concurrency_local` 3, `test_spec235_reclaim_local` 3, `test_spec236_races_local` 3; Lote C `test_account_read_model_local` 1, `test_audit_export_local` 7, `test_game_delete_purges_blobs` 5, `test_game_transfer_local` 1, `test_operation_recovery_local` 1, `test_pgvector_memory_local` 2, `test_postgres_migration_local` 1, `test_projection_db_local` 8 + 1 skip permitido (`test_http_stream_post_response_db_e2e`), `test_spec222_privacy_local` 5, `test_spec222_retention_local` 1, `test_spec234_pgvector_profile_local` 1, `test_spec279_usage_retention_local` 4, `test_spec280_orphan_games_local` 5, `test_spec352_creature_portraits_db` 33; Lote D `test_multiworker_local` 1, `test_chaos_local` 1, `test_browser_local` 2. `test_rls_effective` 11 executados, nenhum skip. Falhas de primeira rodada: 26 de Stripe (relógio fixo) e 1 de órfãos (arranjo), ambas R9.1. Estado final: `EXCLUDED_TEST_FILES` = só `tests/test_auth_sessions.py` (`sem-stack`); `ALLOWED_SKIPS` = espólio (`test_mutation_api_local`) e `test_http_stream_post_response_db_e2e` (servidor em `post_response`). Pendente: canário do skip (§6.3) e seus dois run ids.
 Lote B: arquivos mistos (`test_spec196_finops`, `test_spec197_daily_cap`, `test_spec195_followups`, `test_spec195_reconciliation`) entram inteiros (R13); logins novos na API do gate: 0 (total 3).
 
 | Arquivo | Teste | Classe (R9) | Evidência | Ação | Run |
@@ -359,23 +360,23 @@ Para cada lote:
 
 ## 5. Critérios de aceite
 
-- [ ] `test_every_stack_test_file_is_gated_or_excluded` vermelho antes da Etapa 1 com 40 caminhos (saída anexada ao
+- [x] `test_every_stack_test_file_is_gated_or_excluded` vermelho antes da Etapa 1 com 40 caminhos (saída anexada ao
       Histórico) e verde depois.
-- [ ] Todos os testes novos da Etapa 1 (R2–R8, I2, I3, I5) verdes local (contagem no hand-back).
-- [ ] `EXCLUDED_TEST_FILES` sem `pendente-lote`; cada `ambiente` com o que falta e data; `test_no_pending_batch_exclusions`
+- [x] Todos os testes novos da Etapa 1 (R2–R8, I2, I3, I5) verdes local (contagem no hand-back).
+- [x] `EXCLUDED_TEST_FILES` sem `pendente-lote`; cada `ambiente` com o que falta e data; `test_no_pending_batch_exclusions`
       sem `xfail`.
-- [ ] `test_rls_effective.py` em `SECURITY_TEST_FILES`, executado sem `<skipped>` no JUnit do último run.
-- [ ] `test_legacy_stream_interrupted_row_round_trips` executado (não pulado) no JUnit de um run do `audit-local`,
+- [x] `test_rls_effective.py` em `SECURITY_TEST_FILES`, executado sem `<skipped>` no JUnit do último run.
+- [x] `test_legacy_stream_interrupted_row_round_trips` executado (não pulado) no JUnit de um run do `audit-local`,
       com o resultado registrado na §3.3.
-- [ ] Último run do `audit-local` da branch verde; a §3.3 lista, por arquivo novo, testes executados, pulados
+- [x] Último run do `audit-local` da branch verde; a §3.3 lista, por arquivo novo, testes executados, pulados
       (com entrada em `ALLOWED_SKIPS`) e `xfail` (com spec de follow-up).
-- [ ] Toda falha de primeira rodada classificada na §3.3; nenhum bug real virou exclusão ou skip.
-- [ ] Os 84 testes do baseline continuam executados e verdes (I1).
-- [ ] Passo do gate e job dentro do teto do R14, ou decisão registrada na §8.
-- [ ] `R11`: comentário do orçamento de login atualizado, total ≤ 15.
-- [ ] `ruff check` limpo; `tests/test_size_budget.py` verde.
+- [x] Toda falha de primeira rodada classificada na §3.3; nenhum bug real virou exclusão ou skip.
+- [x] Os 84 testes do baseline continuam executados e verdes (I1).
+- [x] Passo do gate e job dentro do teto do R14, ou decisão registrada na §8.
+- [x] `R11`: comentário do orçamento de login atualizado, total ≤ 15.
+- [x] `ruff check` limpo; `tests/test_size_budget.py` verde.
 - [ ] `uv run pytest` verde (suíte completa offline, coordenador no pouso).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`). Saves antigos: não se aplica.
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`). Saves antigos: não se aplica.
 - [ ] Revisão `spec-reviewer` (Opus) aprovada, cobrindo asserção por asserção os testes alterados nas classes 1 e 4.
 
 ## 6. Smoke test

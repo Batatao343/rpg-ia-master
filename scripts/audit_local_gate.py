@@ -295,10 +295,10 @@ def main() -> int:
         # e dividem o limiter de auth (`account_security.IP_ATTEMPTS` = 20 por 15 min).
         # Hoje são 3 POST /auth/login (2 em test_http_idor_local, 1 em
         # test_mutation_api_local); o storage loga direto no GoTrue e não conta. SPEC-440
-        # lote A soma 0: test_session_hardening_local usa TestClient em processo (outro IP,
-        # outras chaves), os demais não logam; lote B soma 0 (TestClient em processo ou só SQL); lote C soma 0 (o único login, em test_projection_db_local, fica pulado em ALLOWED_SKIPS). Teto do R11: 15 por run. Arquivo
-        # novo: login com escopo de módulo, nunca por teste. Nunca afrouxar o limiter de
-        # produção para caber aqui.
+        # (lotes A-D) soma 0: os arquivos novos usam TestClient em processo (outro IP, outras
+        # chaves) ou só SQL; o único login novo, em test_projection_db_local, fica pulado em
+        # ALLOWED_SKIPS. Total 3, teto do R11: 15 por run. Arquivo novo: login com escopo de
+        # módulo, nunca por teste. Nunca afrouxar o limiter de produção para caber aqui.
         result_code = subprocess.run(
             [
                 sys.executable,
