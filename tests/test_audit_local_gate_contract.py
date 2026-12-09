@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from scripts import audit_local_gate as gate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,7 +162,6 @@ def test_security_marked_files_are_security_gated():
         assert path in gate.SECURITY_TEST_FILES or (exc and exc.kind in ok_kinds), path
 
 
-@pytest.mark.xfail(strict=True, reason="SPEC-440: some quando o último lote entrar")
 def test_no_pending_batch_exclusions():
     """R6: nada `pendente-lote` no `done`."""
     pending = [p for p, e in gate.EXCLUDED_TEST_FILES.items() if e.kind == "pendente-lote"]
@@ -277,6 +274,11 @@ def test_gate_xfails_are_strict_and_cite_a_spec():
         assert _xfail_violations(source) == [], name
 
 
+def test_gate_provides_browser_url_for_lote_d():
+    source = (ROOT / "scripts" / "audit_local_gate.py").read_text(encoding="utf-8")
+    assert '"RPG_BROWSER_' + 'BASE_URL": url' in source
+
+
 def test_gate_provides_env_for_lote_a(monkeypatch):
     """SPEC-440 R9.3a: GoTrue e `rpg_runtime` não pulam por falta de variável no gate."""
     monkeypatch.setattr(gate, "_runtime_dsn", lambda: "postgresql://rpg_runtime:x@127.0.0.1:1/db")
@@ -315,12 +317,17 @@ def test_gate_includes_lote_a_after_the_original_files():
     assert "tests/test_rls_effective.py" in gate.SECURITY_TEST_FILES
 
 
-def test_gate_includes_lotes_b_and_c_in_order():
+def test_gate_includes_lotes_b_c_and_d_in_order():
     """SPEC-440 §3.2: lote B (carteira, finops, cotas, cobrança) segue o lote A, incluindo o I7 da 429."""
     infra = gate.INFRA_TEST_FILES
     assert infra[21] == "tests/test_bug_finops_wallet_jobs_local.py"
     assert infra[35] == "tests/test_spec236_races_local.py"
-    assert len(infra) == 50
+    assert len(infra) == 53
+    assert infra[50:] == (
+        "tests/test_multiworker_local.py",
+        "tests/test_chaos_local.py",
+        "tests/test_browser_local.py",
+    )
     assert infra[36] == "tests/test_account_read_model_local.py"
     assert infra[49] == "tests/test_spec352_creature_portraits_db.py"
 

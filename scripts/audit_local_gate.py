@@ -83,6 +83,10 @@ INFRA_TEST_FILES = (
     "tests/test_spec279_usage_retention_local.py",
     "tests/test_spec280_orphan_games_local.py",
     "tests/test_spec352_creature_portraits_db.py",
+    # SPEC-440 lote D (processos e browser):
+    "tests/test_multiworker_local.py",  # 2 processos via scripts.load_test, só o DSN
+    "tests/test_chaos_local.py",  # kill/restart via scripts.chaos_test, só o DSN
+    "tests/test_browser_local.py",  # pede RPG_BROWSER_BASE_URL (main)
 )
 
 
@@ -110,10 +114,6 @@ EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
         _SINCE,
         "CSRF e cookies em memória; nenhum teste lê banco e todos passam na suíte default",
     ),
-    **{
-        f"tests/{name}.py": _pending("D")
-        for name in ("test_multiworker_local", "test_chaos_local", "test_browser_local")
-    },
 }
 
 # SPEC-440 R7/R8: skip ou xfail em arquivo do gate só passa se o id (`classname::name`) está aqui,
@@ -253,6 +253,7 @@ def main() -> int:
         "RPG_FORCE_MOCK": "1",
         "RPG_VISUAL_BROWSER": "1",
         "RPG_AUDIT_BROWSER_URL": url,
+        "RPG_BROWSER_BASE_URL": url,  # SPEC-440 lote D: test_browser_local pula sem ela
         "RPG_TEST_DATABASE_URL": _DB_URL,
     }
     status = _supabase_status()  # SPEC-337 R20: sem estas, test_storage_security_local pula
