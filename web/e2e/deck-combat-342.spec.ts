@@ -106,11 +106,17 @@ for (const width of [1440, 390]) {
 
     test("focus after arm / single target / remove", async ({ page, backend }) => {
       armDeck(backend, { enemies: [["e1", "Saqueador"]] });
+      backend.previewDelayMs = 200; // guarda: a prévia chega depois do clique seguinte se o teste não esperar
       await openCombat(page);
+      const preview = () => page.waitForResponse(/\/game\/combat\/preview/); // alvo único: armar dispara a prévia
+      let armed = preview();
       await card(page, "golpe").click();
       await expect(page.locator("[data-play-confirm]")).toBeFocused(); // 1 alvo: direto no "Jogar em X"
+      await armed; // enfileirar antes da resposta abortaria a prévia (SPEC-443 R20)
       await page.locator("[data-play-confirm]").click();
+      armed = preview();
       await card(page, "corte").click();
+      await armed;
       await page.locator("[data-play-confirm]").click();
       await page.locator(".play-queue__item").first().click();
       await page.getByRole("button", { name: "Cancelar Golpe do Véu" }).click();
@@ -292,13 +298,16 @@ test.describe("baralho 342 desktop", () => {
 
   test("shortcuts inert when combat tab hidden; listed in the sheet", async ({ page, backend }) => {
     armDeck(backend, { enemies: [["e1", "Saqueador"]] });
+    backend.previewDelayMs = 200; // guarda (o atraso torna a corrida determinística): a prévia ainda está a caminho quando o teste aperta Escape (SPEC-443 R20)
     await openCombat(page);
     await page.getByRole("tab", { name: "Personagem" }).click();
     await page.keyboard.press("1");
     await expect(page.locator(".deck-card[data-card='golpe']")).toHaveAttribute("aria-pressed", "false");
     await page.getByRole("tab", { name: "Combate" }).click();
+    const preview = page.waitForResponse(/\/game\/combat\/preview/); // alvo único: armar dispara a prévia
     await page.keyboard.press("1");
     await expect(page.locator(".deck-card[data-card='golpe']")).toHaveAttribute("aria-pressed", "true");
+    await preview; // Escape antes disso abortaria a prévia (comportamento certo do app, falha na fixture)
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Combate" }).focus();
     await page.keyboard.press("?");
