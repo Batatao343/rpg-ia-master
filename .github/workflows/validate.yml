@@ -52,6 +52,8 @@ jobs:
     if: github.event_name != 'schedule' && needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04  # pin: ubuntu-latest migra de imagem sem aviso
     timeout-minutes: 30
+    env:
+      RPG_CARD_DECK: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
