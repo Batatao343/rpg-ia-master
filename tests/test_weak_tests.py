@@ -273,3 +273,14 @@ def test_arquivo_antigo_que_nao_parseia_e_fail(tmp_path: Path) -> None:
 def test_help_documenta_a_regra(capsys: pytest.CaptureFixture[str]) -> None:
     assert wt.main(["--help"]) == 0
     assert "palavra inteira" in capsys.readouterr().out
+
+
+def test_private_local_helper_counts_as_assert() -> None:
+    """SPEC-443 R11: `_foo` com assert, chamado como `_foo()`, vale como asserção."""
+    src = "def _foo(x):\n    assert x == 1\n\ndef test_a():\n    _foo(1)\n"
+    assert wt.weak_new_tests(None, src) == []
+
+
+def test_private_helper_without_assert_still_weak() -> None:
+    src = "def _bar():\n    return 1\n\ndef test_b():\n    _bar()\n"
+    assert wt.weak_new_tests(None, src) == ["test_b"]

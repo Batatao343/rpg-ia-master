@@ -266,7 +266,7 @@ def local_assert_helpers(tree: ast.Module) -> set[str]:
     """Funcoes do modulo com asserção propria (um nivel so)."""
     al = _aliases(tree)
     return {
-        n.name
+        n.name.lstrip("_")  # `_call_base` tira o `_` de quem chama (SPEC-443 R11)
         for n in tree.body
         if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
         and not n.name.startswith("test_")
