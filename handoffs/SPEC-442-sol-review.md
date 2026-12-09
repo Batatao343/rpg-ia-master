@@ -1,6 +1,6 @@
 # SPEC-442 — revisão sol (review)
 
-> **Revisor:** Opus 5.5 / Sol (`spec-reviewer`) · **Data:** 2026-12-09 · **Commit revisado:** `7d435c19` (cabeça `ef002c13`, base `6d39abc8`)
+> **Revisor:** Opus 5.5 / Sol (`spec-reviewer`) · **Data:** 2026-12-09 · **Commit revisado:** `b8de5f9e` (rodada 2; rodada 1 em `7d435c19`, hoje `11fa423f` após o rebase)
 
 ## Escopo
 
@@ -63,7 +63,7 @@ Conferido no código, item a item do pedido do coordenador:
    de inferência no arquivo de teste (P3-5). O job `types` (`[tool.basedpyright] include`) não
    cobre `tests/` nem `services/archive_record.py`, então não reprova o CI.
 
-## Achados
+## Achados (rodada 1)
 
 | ID | Sev. | Arquivo:linha | Problema | Correção |
 |---|---|---|---|---|
@@ -75,9 +75,32 @@ Conferido no código, item a item do pedido do coordenador:
 | P3-5 | P3 | `tests/test_archive_record_npc.py:61,62,74,111,246,247` | basedpyright acusa 11 erros (índice `str` num retorno inferido como sequência; `dict` passado como `GameState`) e há um `assert AIMessage` que só existe para usar o import. Fora do escopo do job `types`. | Anotar o retorno de `_run_story` como `dict` (ou `cast`) e remover o import e o assert inúteis. |
 | P3-6 | P3 | `services/archive_record.py:137` | `_rest_without_hook` deixou de ser usado em produção (só em teste); `story_marks` chama `_rest_unmarked_reasons` direto. | Usar `_rest_without_hook` em `story_marks` ou declarar na docstring que é ponto de teste. |
 
+## Rodada 2 (delta `0ecc2147..b8de5f9e`, cabeça `b8de5f9e`, após rebase: implementação `11fa423f`)
+
+Conferido no código:
+
+- **P1-1 corrigido.** `services/archive_record.py:100` agora usa
+  `re.search(rf"(?<!\w){re.escape(fold(name))}(?!\w)", narration)` (`re` já importado, linha 13).
+  Comportamento medido com um script avulso:
+  - "admira", "família" e "cabana" não casam mais.
+  - Com pontuação colada ("Mira,", "— Mira.", aspas), com nome composto e com título, casa.
+  - "Urso-Espinha" casa inteiro e **não** casa em "Urso-Espinhaço".
+  - "d'Arc" casa com o mesmo apóstrofo e não casa com `’` (curvo) contra `'` (reto). É conservador: o turno cai no LLM.
+  - "Mira's" conta como menção de "Mira". É uma menção de fato, então está correto pela R1.2.
+  - Quebra de linha ou espaço duplo dentro do nome composto na narração não casa. Também é conservador.
+  - Único caso frouxo que sobra: o nome como componente de um composto com hífen (a regex casa "Urso" em "Urso-Espinha" e "Mira" em "Mira-Lua"). É raro e menor que o P1. Fica como P3-7.
+- **Regex duplicada × helper comum.** A cópia de uma linha é aceitável. `npc_knowledge._mentions` é privado e mais frouxo (casa token ≥ 5 letras), então reusá-lo reabriria o P1. Extrair `mentions_whole(folded_text, name)` em `services/text.py` vale como follow-up (P3-8), sem bloquear.
+- **Uma fonte só para decisão e log** (ponto 5 da rodada 1). Sem `_rest_without_hook`, `story_marks` calcula `reasons = _rest_unmarked_reasons(t, rumor_new)` uma vez: com motivos, registra o log e sai sem marca; sem motivos, marca. Mesma lista (`_rest_hooks`), sem caminho paralelo. Nenhuma referência sobrou no repo (`grep`), e a spec foi ajustada em §3 e na Etapa 1.
+- **P3-1 corrigido.** O teste afirma `event == "archivist.rest_unmarked"`. Os campos, descontados os de correlação e `event`, são exatamente `{"reasons"}`.
+- **P3-5, parte mecânica.** O import e o `assert AIMessage` saíram.
+- **P3-6.** `_rest_without_hook` foi removida.
+- **Limites conhecidos na spec.** P3-2, P3-3 e P3-4 foram registrados, mais o apelido parcial ("Lady Mira" narrada só como "Mira"). Esse quarto é só perda de cobertura: `rest_npc_names` devolve `npc_not_in_narration`, o descanso fica sem marca e roda o arquivista com LLM, como na `main`. Não é erro.
+- **Pyright: 11 erros, nenhum real.** Corrijo a rodada 1: 2 deles estão em `services/archive_record.py:170`, linha que já existe na `main` (`int(mark.get("turn"))`, protegida por `try/except (TypeError, ValueError)`). Os outros 9 estão no teste e vêm da anotação do retorno de `storyteller_node`/`_archive_node` (índice `str` num tipo inferido como sequência; `dict` passado como `GameState`). Em runtime os acessos são válidos e os testes passam. O job `types` não cobre nenhum dos dois arquivos. Pode ficar como follow-up.
+- **CI.** O veredito vale com o `validate` (suíte, `api-fuzz`, `types`) e o `audit-local` do PR #92 verdes na cabeça `b8de5f9e`. Não há rota nova nem arquivo no escopo do `types`, então não espero falha atribuível a esta spec. Se algum job falhar por causa dela, o veredito cai.
+
 ## Evidência verificada
 
-`bash scripts/dev/red_green.sh 442` (cabeça `ef002c13` contra `main` `6d39abc8`):
+`bash scripts/dev/red_green.sh 442` na rodada 2 (cabeça `b8de5f9e` contra a `main`):
 
 | teste | main | branch | veredito |
 |---|---|---|---|
@@ -93,6 +116,8 @@ Conferido no código, item a item do pedido do coordenador:
 | tests/test_archive_record_npc.py::test_marca_rest_com_npc_apresentado | vermelho | verde | OK |
 | tests/test_archive_record_npc.py::test_marca_rest_com_npc_conhecido_que_volta | vermelho | verde | OK |
 | tests/test_archive_record_npc.py::test_marca_sem_nome_duplicado | vermelho | verde | OK |
+| tests/test_archive_record_npc.py::test_nome_com_pontuacao_e_composto_contam | vermelho | verde | OK |
+| tests/test_archive_record_npc.py::test_nome_dentro_de_outra_palavra_nao_conta | vermelho | verde | OK |
 | tests/test_archive_record_npc.py::test_npc_nao_resolvido_usa_llm | vermelho | verde | OK |
 | tests/test_archive_record_npc.py::test_off_identico_com_npc_apresentado | verde | verde | FAIL: nao prova a mudanca |
 | tests/test_archive_record_npc.py::test_rest_unmarked_bate_com_a_decisao | vermelho | verde | OK |
@@ -101,13 +126,11 @@ Conferido no código, item a item do pedido do coordenador:
 | tests/test_archive_record_npc.py::test_rest_unmarked_so_em_descanso | verde | verde | FAIL: nao prova a mudanca |
 | tests/test_archive_record_npc.py::test_round_trip_descanso_com_npc | vermelho | verde | OK |
 
-`red_green: 12/19 OK`. Os 7 `FAIL: nao prova a mudanca` são guardas/oráculos (justificativa no
-item 7 do Escopo); as duas provas declaradas no campo `Evidência` da spec
-(`test_marca_rest_com_npc_apresentado`, `test_descanso_com_npc_nao_chama_llm`) são vermelhas na
-`main`. O oráculo `test_descanso_com_npc_estrutural_igual_ao_llm` e o golden da 382 sem diff estão
-presentes.
+`red_green: 14/21 OK`. Os 7 `FAIL: nao prova a mudanca` são os mesmos guardas e oráculos da rodada 1, justificados no item 7 do Escopo. As duas provas do campo `Evidência` da spec são vermelhas na `main`.
 
-Reprodução do P1-1 (script avulso no scratchpad, `story_marks` com `RPG_ARCHIVE_RECORD=on`):
+Contra a `main`, os testes novos do P1 são vermelhos só porque `rest_npc_names` não existe lá. Por isso a correção foi provada contra o código **anterior a ela**: troquei temporariamente `services/archive_record.py` pela versão de `0ecc2147` e depois restaurei com `git checkout`. Resultado: `test_nome_dentro_de_outra_palavra_nao_conta` falha em `[Mira-…admira…]` e `[Ana-…cabana…]` (`pt.sh` com `-x`/`-n 2`: 2 failed antes de chegar ao caso "Lia"). Na cabeça, os 3 passam. Os positivos (`test_nome_com_pontuacao_e_composto_contam`) são guardas contra regex estrita demais e já passavam com a substring.
+
+Rodada 1 (cabeça `ef002c13`): `red_green: 12/19 OK`, mesma composição. Reprodução do P1-1 naquela cabeça:
 
 ```text
 Mira | O herói admira as estrelas e dorme. -> {'archive_record': {'kind': 'rest', 'turn': 5, 'npcs': ['Mira']}}
@@ -117,26 +140,37 @@ Ana | Na cabana, ninguém aparece. -> {'archive_record': {'kind': 'rest', 'turn'
 
 ## Correções aplicadas
 
-(a preencher pelo executor após a revisão; commit por item)
+- P1-1: casamento por palavra inteira, com testes negativos e positivos (`b8de5f9e`).
+- P3-1: a checagem de campos do `rest_unmarked` agora prova o que diz (`b8de5f9e`).
+- P3-5 (parte mecânica): saíram o import e o `assert AIMessage` (`b8de5f9e`).
+- P3-6: `_rest_without_hook` removida, spec §3 e Etapa 1 ajustadas (`b8de5f9e`).
+- P3-2, P3-3 e P3-4, mais o apelido parcial: registrados em "Limites conhecidos" da spec (`b8de5f9e`).
 
 ## Pendências
 
-- P1-1 obrigatório antes do pouso (com teste negativo vermelho antes).
-- P3-1..P3-6: podem ir no mesmo commit da correção ou virar follow-up; P3-3 (jogador/companheiro)
-  merece linha em "Riscos" da spec se não for corrigido.
-- Itens da spec ainda abertos e fora desta revisão: suíte completa no pouso, smoke real §6 1–4,
-  `shadow` de staging §6 5, CI do PR #92.
+Follow-ups aceitos. Dono: coordenador. Destino: spec de follow-up da 442, ou a próxima que tocar `archive_record`.
+
+- P3-2: o log `rest_unmarked` acumula todos os motivos de NPC, não só o primeiro.
+- P3-3: excluir o nome do jogador e de companheiros da frase. É o mais relevante dos quatro e precisa estar resolvido antes da promoção a `on`.
+- P3-4: capitalizar a 1ª letra da frase.
+- P3-5: anotar o retorno de `_run_story` como `dict`, ou usar `cast`, para os 9 erros de Pyright do teste.
+- P3-7: tratar hífen e apóstrofo como parte da palavra nos lookarounds (`(?<![\w'’-])…(?![\w'’-])`), para "Mira" não casar em "Mira-Lua".
+- P3-8: helper comum `mentions_whole` em `services/text.py`, reusável por `npc_knowledge`.
+
+Ainda abertos na spec e fora desta revisão: suíte completa no pouso, smoke real §6 itens 1–4, `shadow` de staging §6 item 5, CI do PR #92 na cabeça `b8de5f9e`.
 
 ## Comandos rodados
 
 ```text
-bash scripts/dev/red_green.sh 442 → 12/19 OK (7 guardas verdes justificados)
-bash scripts/dev/pt.sh tests/test_archive_record.py tests/test_archive_record_npc.py tests/test_archivist_policy.py tests/test_spec382_node_golden.py tests/test_size_budget.py tests/test_log_event_registry.py tests/test_flag_registry.py → 209 passed
+rodada 1 (ef002c13): red_green 12/19 OK; pt.sh focados 209 passed; dup_helpers limpo; ruff limpo; probe substring 3/3 marcados
+rodada 2 (b8de5f9e):
+bash scripts/dev/red_green.sh 442 → 14/21 OK (7 guardas verdes justificados)
+archive_record.py de 0ecc2147 + pt.sh test_nome_* → 2 failed (vermelho antes da correção); restaurado com git checkout
+bash scripts/dev/pt.sh tests/test_archive_record.py tests/test_archive_record_npc.py tests/test_archivist_policy.py tests/test_spec382_node_golden.py tests/test_size_budget.py tests/test_log_event_registry.py tests/test_flag_registry.py → 217 passed
+ruff check services/archive_record.py tests/test_archive_record_npc.py → limpo
 bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → nenhuma função nova com nome já usado
-ruff check / ruff format --check (3 arquivos) → limpos
-basedpyright tests/test_archive_record_npc.py services/archive_record.py → 11 erros, todos no teste (fora do job types)
-git diff 6d39abc8 -- tests/fixtures/ agents/ → vazio (golden não regravado, agents/ intacto)
-probe substring (scratchpad) → 3/3 nomes não narrados marcados (P1-1)
+basedpyright tests/test_archive_record_npc.py services/archive_record.py → 11 erros: 9 de inferência no teste, 2 em código pré-existente (linha 170, já na main); fora do job types
+probe apóstrofo/hífen/quebra de linha (scratchpad) → comportamento descrito na Rodada 2
 ```
 
-> **Veredito:** `CHANGES_REQUIRED`
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
