@@ -8,21 +8,21 @@
 
 ## Estado em 10 linhas
 
-- **staging = `e1e6d290` (09/12)**, com a 437, a 438 e a 439 e as 51 dependências do PR #85: card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; fila de uma ação ligada pelo default do código (436); `RPG_ARCHIVE_RECORD` em `shadow`. 7 crons. Kill switch `image_generation` desligado lá.
+- **staging = `e1e6d290` (09/12)**, com 437–439 e as 51 dependências do PR #85: card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; fila de uma ação ligada pelo default do código (436); `RPG_ARCHIVE_RECORD` em `shadow`. 7 crons. Kill switch `image_generation` desligado lá.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
 - **Fechadas de 06 a 09/12:** 297, 413, 423, 427, 428 (NO_GO por medição), 435, 436, 437, 438, 439. PR #85 do Dependabot mesclado.
 - **Pool compartilhado (297):** o validador rejeita 90 % dos NPCs reais por formato. Não ligar `on` em produção antes da 441.
-- **Leva de 08/12** (dono: "termina tudo ai", "inclusive o das outras conversas"): achados viram spec, uma por vez. `done`: **437**, **438** (um só veredito de luta), **439** (viagem responde com a rota). Em execução: **440** (PR #90). Escrita: **441**.
+- **Leva de 08/12** (dono: "termina tudo ai"): achados viram spec, uma por vez. `done`: **437**, **438**, **439**. **440** (PR #90) aprovada na revisão, mas parada: o gate dela achou deadlock real no `lease` da fila de jobs (**447**, em execução). Implementada: **441**. Aprovadas: 442, 443.
 - **Por delegação, veto do dono possível** (§8 de cada spec): 437, falha do ator de NPC falha o turno; 438, golpe letal mata NPC canônico e fecha quests dele, sobrevivente sai com relação ≤ 2; 439, local do mapa não visitado recebe a rota.
 - **`in-progress` que só andam com o dono:** 197, 198, 222, 380, 425, 429, 433 (tabela abaixo). A 422 espera a 442.
-- **CI:** 40 arquivos de teste de Postgres não rodavam em nenhum workflow (440: lotes A e B já no `audit-local`, 84 → 339 testes). Pouso da leva: PR da branch roda o `validate` (dono, 08/12).
-- Suíte: última completa local em 06/12, 12538 passed; e2e completo 541 passed. Desde 08/12 roda no CI dos PRs. Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio, no CI); `test_eval_baseline::test_compare_sai_0…` sob carga; e2e "F17 workspace_modes", `a11y-label-in-name` (axe estoura 30 s sob carga), `deck-combat-342.spec.ts:293` (corrida do teste, 443) e `effects.spec.ts:569` (perf sob carga).
+- **CI:** 40 arquivos de teste de Postgres não rodavam em nenhum workflow (440, na branch: 84 → 419 testes no `audit-local`). Pouso da leva: PR da branch roda o `validate` (dono, 08/12).
+- Suíte: última completa local em 06/12 (12538 passed; e2e 541). Desde 08/12 roda no CI dos PRs. Flakes: `test_spec361_gate::test_prazo_real_por_thread`; `test_spec361_integracao::test_turno_nao_chama_llm_de_geracao` (relógio); `test_eval_baseline::test_compare_sai_0…`; e2e "F17 workspace_modes", `a11y-label-in-name`, `deck-combat-342.spec.ts:293` (443) e `effects.spec.ts:569`; `test_multiworker_local` (447).
 
 ## Próximos passos
 
-1. **Leva em curso:** **440** lotes C e D, revisão e pouso; **441** (tetos 2.400/1.000, id derivado do nome, view `app.shared_pool_tenant`; falta a Etapa 0 no staging; pousa depois da 440).
-2. **Reservadas, só o TEMPLATE:** 442 (422 (b): NPC do descanso gravado sem IA), 443 (tooling de pouso e a corrida do e2e), 444 (timeout de embedding sem log; memória vetorial em caminho com acento), 445 (6 retratos do bestiário), 446 (baralho por default, 384 G2). Detalhe: `CHANGELOG.md`, 04 a 08/12.
-3. **Até 24/12:** renovar os 4 rate cards. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
+1. **Leva em curso, nesta ordem:** **447** (`lease` tenta o lock do dono sem esperar; revisão Opus) → **440** (rebase, 8 runs verdes do `audit-local`, pouso) → **441** (revisão, pouso, smoke no staging com 2 migrações, medição 24 h depois). Em paralelo: 442 e 443.
+2. **Sem spec escrita:** 444 (embedding sem log, memória vetorial com acento; em autoria), 445 (6 retratos do bestiário), 446 (baralho por default, 384 G2), 448 (os 2 testes pulados do gate da 440). Follow-ups sem spec: da 447, da 438 e da 439 (`CHANGELOG.md`, 08 e 09/12).
+3. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
 4. **429 §6.3:** conferir o 1º `stream_interrupted` no staging (nenhum desde 05/12).
 
 ## Bloqueios no dono
@@ -37,7 +37,7 @@ Só ação externa do dono; "quando ele disser" = o que o coordenador executa na
 | **SPEC-429** | liberar ~US$ 0,01 na chave Groq (§6.1–6.2); saldo no DeepSeek e `GOOGLE_API_KEY` no staging | "pode calibrar" → `done` |
 | **SPEC-380** | aprovar o lote no `eval-governance` (D6) e criar o environment `llm-playtest` com as 3 chaves (D2) | "feito" → smoke e playtest semanal |
 | **Dependabot** | #83: um teste de eval fixa `@playwright/test` em `^1.64.1` (snapshot visual); #81 pede `eval-governance`; #77 e #75 são major | resposta por PR |
-| **Branches** | apagar `spec-214` (NO_GO, 1 commit), `spec-383-etapa4-wip` (superada pela 392), o stash da 349 e as remotas antigas já contidas na `main`: o classificador de permissões nega isso ao coordenador | comandos no relatório de 08/12 |
+| **Branches** | apagar `spec-214`, `spec-383-etapa4-wip`, o stash da 349 e as remotas antigas já contidas na `main` (o classificador nega ao coordenador) | comandos no relatório de 08/12 |
 | **Vídeos** | assistir os shorts; confirmar que as artes do pacote foram feitas com IA | — |
 | Supabase Auth | ligar proteção contra senha vazada no painel | — |
 | Conta no staging (R-01) | entrar no staging e confirmar o e-mail | "confirmei" → fechar R-01 |
@@ -55,6 +55,8 @@ Decididas por delegação em 09/11, 22/11, 05/12, 06/12 e 08/12 (§8 de cada spe
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
+- 2026-12-09 · SPEC-448 `draft` — gate-postgres-dois-testes-pulados
+- 2026-12-09 · SPEC-447 `draft` — fila-jobs-lease-deadlock-entre-donos
 - 2026-12-08 · SPEC-446 `draft` — cartas-default-on-corte-combate-sem-tabuleiro
 - 2026-12-08 · SPEC-445 `draft` — bestiario-retratos-seis-criaturas
 - 2026-12-08 · SPEC-444 `draft` — embedding-timeout-log-e-memoria-vetorial-acento
@@ -72,7 +74,7 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 
 Só o coordenador escreve aqui (≤ 6 linhas por frente); nova onda → mover para `CHANGELOG.md`.
 
-- Piso de RAM liberado pelo dono só em 08/12; desde 09/12 vale de novo (abaixo de ~3 GB não dispara agente). CI por PR vale para toda a leva.
+- Piso de RAM liberado pelo dono só em 08/12; desde 09/12 vale de novo. CI por PR vale para toda a leva.
 - Achados das gravações sem spec, por decisão: gênero na fala (SPEC-202), fala atribuída ao jogador e herói inconsciente (desenho da 286).
 
 ## Como rodar

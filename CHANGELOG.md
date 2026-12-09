@@ -5,6 +5,45 @@
 
 ---
 
+## 2026-12-09 — O gate de Postgres da 440 acha um deadlock real na fila de jobs (SPEC-447); 443 e 447 aprovadas; 448 reservada
+
+Pedido do dono no dia: "continua ai". O piso de RAM voltou a valer (liberação de 08/12 era só do dia).
+
+- **440, rodada 2 da revisão Opus:** `APPROVED_WITH_FOLLOWUPS` (handoff `4a25fbf7`), condicionada ao `audit-local`
+  verde. Os achados da rodada 1 foram fechados (skip de módulo, teste em classe, arquivo sem teste executado e JUnit
+  ausente agora reprovam; `summary.json` leva o código de saída certo; oráculo de inventário estendido). O revisor
+  rodou o vermelho dos testes novos contra o código antigo: 14 falham. `validate` do PR #90 verde em `4768acad`.
+- **Deadlock real achado pelo gate:** no mesmo sha, `tests/test_multiworker_local.py` falhou em dois runs do
+  `audit-local` (`48291985689` tentativa 1 e `48291994986`) com `psycopg.errors.DeadlockDetected` em
+  `PostgresJobQueue.lease` (`infrastructure/postgres_jobs.py:155`), depois de 4 runs verdes; a reexecução passou.
+  Causa: o UPDATE de várias linhas do `lease` dispara o trigger `app.guard_deleted_account_write()`, que toma um
+  advisory lock por dono a cada linha, em ordem não garantida; dois workers com lotes de dois donos fecham ciclo. O
+  worker de produção pede 1 job por vez, então entre workers o ciclo só aparece no caminho dos "poisoned"; mas o
+  autor da 447 achou o mesmo ciclo entre o `lease` e a exclusão de conta (`AccountLifecycle.begin`), mesmo com 1 job.
+  A 440 não pousa com gate intermitente: `xfail(strict)` não serve para falha intermitente e exclusão esconderia o
+  defeito. Registrado na §3.3 da 440 (`36fc0f0f`).
+- **SPEC-447** (reservada em `20712ae6`, escrita por Opus, aprovada por delegação, risco alto): o `lease` passa a
+  tentar o lock de cada dono com `pg_try_advisory_xact_lock` antes do UPDATE e pula o dono ocupado; sem migração,
+  trigger intocado. Prova determinística: uma conexão segura o lock do dono com o SQL da exclusão de conta e o `lease`
+  tem teto de 3 s (hoje fica preso até o `lock_timeout` de 5 s). Os testes entram em `test_postgres_jobs_local.py`,
+  que já está no gate da `main`. A 440 é liberada com 8 runs seguidos do `audit-local` verdes depois do rebase.
+  Follow-ups que a 447 deixa fora: `_require_running`/`cancel`/`lease_key` contra a exclusão de conta (uma linha por
+  vez) e `PostgresSharedPoolStore.due` (mesmo desenho do `lease`, tabela do pool).
+- **SPEC-443 escrita e aprovada** (`de14595a`, risco baixo): 21 requisitos em 8 etapas independentes: o `validate` do
+  PR passa a contar no gate `ci` do pouso para todo risco; `wt.sh ci` sincroniza o índice, repete o `gh` em erro de
+  rede e abre o PR com `--pr`; `pt.sh --gates` roda os 4 gates que o diff costuma derrubar; mensagens do veredito;
+  `smoke_ab` com `s192.Admin`; `s192.vercel` cai para a CLI logada quando o token é recusado; a corrida do e2e
+  `deck-combat-342.spec.ts:293`; Playwright fora do grupo do Dependabot. Etapa 0 medida pelo coordenador: a CLI da
+  Vercel recusa o token do `.env.staging` com `"reason": "forbidden"` ("use a token with access to this scope"), texto
+  diferente do token malformado; o `headSha` do run de PR é a cabeça da branch; os 4 gates levam 175 s aqui.
+- **SPEC-448 reservada** (`20712ae6`): os dois testes que o gate da 440 ainda deixa pular (espólio, que pede
+  `RPG_CARD_REWARDS=on` no servidor do gate, e o `post_response`, que pede 2º servidor). A 443 deixou o item fora.
+- **442** aprovada desde 08/12, executor na fila; **444** em autoria; 445 e 446 esperam autor.
+- **Lição:** a liberação de memória some sozinha: um `TiWorker` do Windows Update segurou 1,4 GB por meia hora e
+  derrubou a RAM livre para 2,2 GB sem nenhum agente rodando.
+
+---
+
 ## 2026-12-08 — SPEC-413, 437, 438 e 439 fechadas com a suíte no CI; staging em `e1e6d290`; leva dos achados das outras conversas (437–446)
 
 Pedido do dono: "termina tudo ai" e, em seguida, "inclusive o das outras conversas". Respostas dele no dia: piso de
