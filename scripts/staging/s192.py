@@ -8,6 +8,7 @@ import re
 import secrets
 import statistics
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone, UTC
 from pathlib import Path
@@ -123,10 +124,10 @@ class Admin:
     use ``RPG_STAGING_SMOKE_CAPTCHA_TOKEN`` when given (fresh, browser-solved) or the dummy token.
     """
 
-    def __init__(self, env: dict[str, str]):
+    def __init__(self, env: dict[str, str], client: httpx.Client | None = None):
         self.url = env["SUPABASE_URL"].rstrip("/")
         self.key = env["SUPABASE_SERVICE_ROLE_KEY"]
-        self.http = httpx.Client(timeout=30)
+        self.http = client or httpx.Client(timeout=30)
 
     @property
     def headers(self) -> dict:
@@ -159,6 +160,17 @@ class Admin:
             self.http.get(f"{self.url}/auth/v1/admin/users/{uid}", headers=self.headers).status_code
             == 200
         )
+
+
+def verify_signup(http: httpx.Client, url: str, publishable_key: str, token_hash: str) -> str:
+    """SPEC-443 R16: ``POST /auth/v1/verify`` (o clique no e-mail de confirmacao) -> ``access_token``."""
+    r = http.post(
+        f"{url.rstrip('/')}/auth/v1/verify",
+        headers={"apikey": publishable_key},
+        json={"type": "signup", "token_hash": token_hash},
+    )
+    r.raise_for_status()
+    return r.json()["access_token"]
 
 
 def smoke_captcha() -> str:
@@ -245,20 +257,41 @@ def deploy_args(args: list[str], sha: str) -> list[str]:
     return [*args, "-e", f"GIT_SHA={sha}", "--build-env", f"GIT_SHA={sha}"]
 
 
-def vercel(args: list[str], env: dict[str, str], timeout: int = 900) -> subprocess.CompletedProcess:
-    """Run npx vercel with the token injected via subprocess env (never in argv)."""
-    args = deploy_args(args, _head_sha())
-    e = {**os.environ, "VERCEL_TOKEN": env.get("VERCEL_TOKEN", "")}
-    return subprocess.run(
-        ["npx.cmd" if os.name == "nt" else "npx", "--yes", "vercel@64.2.0", *args],
-        cwd=common.ROOT,
-        env=e,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        encoding="utf-8",
-        errors="replace",
+def _vercel_token_refused(out: str) -> bool:
+    """Recusa de token medida na CLI 64.2.0 (SPEC-443 R17): token malformado ou sem acesso ao escopo."""
+    return "The token provided via VERCEL_TOKEN environment variable is not valid" in out or (
+        '"reason": "forbidden"' in out and "use a token with access to this scope" in out
     )
+
+
+def vercel(args: list[str], env: dict[str, str], timeout: int = 900) -> subprocess.CompletedProcess:
+    """Run npx vercel with the token injected via subprocess env (never in argv).
+
+    Token recusado pela CLI (vencido): repete uma vez com a sessao logada, sem `VERCEL_TOKEN`."""
+    args = deploy_args(args, _head_sha())
+    cmd = ["npx.cmd" if os.name == "nt" else "npx", "--yes", "vercel@64.2.0", *args]
+
+    def run(e: dict[str, str]) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            cmd,
+            cwd=common.ROOT,
+            env=e,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            encoding="utf-8",
+            errors="replace",
+        )
+
+    res = run({**os.environ, "VERCEL_TOKEN": env.get("VERCEL_TOKEN", "")})
+    if res.returncode != 0 and _vercel_token_refused(res.stdout + "\n" + res.stderr):
+        print(
+            "s192.vercel: VERCEL_TOKEN recusado; usando a sessão logada da CLI "
+            "(renove o token no .env.staging)",
+            file=sys.stderr,
+        )
+        res = run({k: v for k, v in os.environ.items() if k != "VERCEL_TOKEN"})
+    return res
 
 
 def timed(fn):

@@ -22,7 +22,7 @@ from uuid import uuid4
 
 import httpx
 
-from scripts.staging import common
+from scripts.staging import common, s192
 
 BUCKET = "rpg-dynamic"
 CHECKS = ["rls", "storage", "pgvector", "wallet", "auth_captcha", "pooler"]
@@ -72,31 +72,16 @@ class Ctx:
         return {"apikey": self.anon, "Authorization": f"Bearer {self.users[who]['jwt']}"}
 
     def create_user(self, who: str) -> None:
-        email = f"spec191-{who}-{uuid4().hex[:10]}@example.com"
-        password = secrets.token_urlsafe(24)
-        r = self.http.post(
-            f"{self.url}/auth/v1/admin/users",
-            headers=self.admin_headers(),
-            json={"email": email, "password": password, "email_confirm": True},
+        """SPEC-443 R16: generate_link `signup` + `/auth/v1/verify` (o caminho do clique no e-mail de
+        confirmacao, sem captcha por desenho) em vez do login por senha, que o Turnstile recusa."""
+        admin = s192.Admin(
+            {"SUPABASE_URL": self.url, "SUPABASE_SERVICE_ROLE_KEY": self.service}, client=self.http
         )
-        r.raise_for_status()
-        uid = r.json()["id"]
-        self.users[who] = {"id": uid, "email": email, "password": password}
-        # Password grant via publishable key; may require a captcha token if CAPTCHA is on -> use admin-issued
-        # session fallback (generate_link is not a JWT), so we report the failure instead of bypassing it.
-        t = self.http.post(
-            f"{self.url}/auth/v1/token?grant_type=password",
-            headers={"apikey": self.anon},
-            json={
-                "email": email,
-                "password": password,
-                "gotrue_meta_security": {
-                    "captcha_token": os.getenv("RPG_STAGING_SMOKE_CAPTCHA_TOKEN", "")
-                },
-            },
+        user = admin.create_user()
+        self.users[who] = {"id": user["id"], "email": user["email"], "password": user["password"]}
+        self.users[who]["jwt"] = s192.verify_signup(
+            self.http, self.url, self.anon, user["token_hash"]
         )
-        t.raise_for_status()
-        self.users[who]["jwt"] = t.json()["access_token"]
 
     def cleanup_users(self) -> dict:
         out = {}

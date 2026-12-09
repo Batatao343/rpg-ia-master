@@ -100,3 +100,58 @@ def test_success_exit_zero(monkeypatch, tmp_path):
     )
     assert smoke.main() == 0
     assert json.loads(out.read_text(encoding="utf-8"))["status"] == "passed"
+
+
+# --- SPEC-443 R18: 1a requisicao do health repete so quando a conexao nem abriu ---
+
+URL = "https://rpg.example.test"
+HEALTH = {"git_sha": "abcdef123456", "profile": "hosted-supabase", "hardened": True}
+
+
+def _health_transport(
+    first: list[Exception | httpx.Response], seen: list[str]
+) -> httpx.MockTransport:
+    queue = list(first)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            seen.append("health")
+            step = queue.pop(0) if queue else httpx.Response(200, json=HEALTH)
+            if isinstance(step, Exception):
+                raise step
+            return step
+        return httpx.Response(200, json={})
+
+    return httpx.MockTransport(handler)
+
+
+def test_health_retries_connect_error():
+    seen: list[str] = []
+    boom = httpx.ConnectError("boom")
+    transport = _health_transport([boom, httpx.ConnectTimeout("lento")], seen)
+    res = smoke.run(URL, "abcdef1", transport=transport, retry_wait=0)
+    assert res["status"] == "passed"
+    assert res["checks"]["health"]["attempts"] == 3 and len(seen) == 3
+    assert res["checks"]["health"]["status"] == "passed"
+
+
+def test_health_gives_up_after_three_connect_errors():
+    seen: list[str] = []
+    transport = _health_transport([httpx.ConnectError("x")] * 5, seen)
+    res = smoke.run(URL, "abcdef1", transport=transport, retry_wait=0)
+    assert res["failed_check"] == "health" and len(seen) == 3
+    assert res["checks"]["health"]["attempts"] == 3
+
+
+def test_health_does_not_retry_http_or_identity_failures():
+    cases = {
+        "http 503": httpx.Response(503),
+        "sha divergente": httpx.Response(200, json={**HEALTH, "git_sha": "ffffff999999"}),
+        "sem hardening": httpx.Response(200, json={**HEALTH, "hardened": False}),
+        "read timeout": httpx.ReadTimeout("lento"),
+    }
+    for label, step in cases.items():
+        seen: list[str] = []
+        res = smoke.run(URL, "abcdef1", transport=_health_transport([step], seen), retry_wait=0)
+        assert res["failed_check"] == "health", label
+        assert len(seen) == 1 and res["checks"]["health"]["attempts"] == 1, label

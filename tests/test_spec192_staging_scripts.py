@@ -227,3 +227,97 @@ def test_vercel_env_groq_and_speech_flags_production_only():
         and "OPENAI_API_KEY" not in prod
     )
     assert "GROQ_API_KEY" not in prev and "RPG_SPEECH_ENABLED" not in prev
+
+
+# --- SPEC-443 R17-R18 ---
+
+import subprocess as _sp  # noqa: E402
+
+import httpx  # noqa: E402
+
+from scripts.staging import vercel_smoke  # noqa: E402
+
+TOKEN = "tok-SECRET-123"
+REFUSED_ERR = "Error: The token provided via VERCEL_TOKEN environment variable is not valid. Please provide a valid token."
+REFUSED_JSON = (
+    '{"status": "error", "reason": "forbidden", "message": "Not authorized: Trying to access '
+    'resource under scope \\"x\\". You must re-authenticate to this scope or use a token with '
+    'access to this scope."}'
+)
+
+
+class _FakeVercelRun:
+    def __init__(self, results: list[tuple[int, str, str]]):
+        self.results, self.calls = results, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append((list(argv), kw.get("env", {})))
+        rc, out, err = self.results.pop(0)
+        return _sp.CompletedProcess(argv, rc, out, err)
+
+
+def _vercel(monkeypatch, results):
+    fake = _FakeVercelRun(results)
+    monkeypatch.setattr(s192.subprocess, "run", fake)
+    monkeypatch.setattr(s192, "_head_sha", lambda: "")
+    monkeypatch.setenv("VERCEL_TOKEN", "ambient-token")
+    return fake
+
+
+def test_vercel_falls_back_to_cli_login(monkeypatch, capsys):
+    for refusal in ((1, "", REFUSED_ERR), (1, REFUSED_JSON, "")):
+        fake = _vercel(monkeypatch, [refusal, (0, "ok", "")])
+        res = s192.vercel(["whoami"], {"VERCEL_TOKEN": TOKEN})
+        assert res.returncode == 0 and res.stdout == "ok"
+        assert fake.calls[0][1]["VERCEL_TOKEN"] == TOKEN
+        assert "VERCEL_TOKEN" not in fake.calls[1][1] and fake.calls[0][0] == fake.calls[1][0]
+        assert "s192.vercel: VERCEL_TOKEN recusado" in capsys.readouterr().err
+
+
+def test_vercel_no_fallback_on_other_errors(monkeypatch):
+    fake = _vercel(monkeypatch, [(1, "", "Error: build failed"), (0, "ok", "")])
+    res = s192.vercel(["deploy"], {"VERCEL_TOKEN": TOKEN})
+    assert res.returncode == 1 and len(fake.calls) == 1
+    fake = _vercel(monkeypatch, [(0, "ok", "")])
+    assert s192.vercel(["deploy"], {"VERCEL_TOKEN": TOKEN}).returncode == 0
+    assert len(fake.calls) == 1
+
+
+def test_vercel_fallback_never_leaks_token(monkeypatch, capsys):
+    fake = _vercel(monkeypatch, [(1, "", REFUSED_ERR), (0, "ok", "")])
+    res = s192.vercel(["whoami"], {"VERCEL_TOKEN": TOKEN})
+    captured = capsys.readouterr()
+    assert all(TOKEN not in " ".join(argv) for argv, _ in fake.calls)
+    assert TOKEN not in captured.out + captured.err + res.stdout + res.stderr
+
+
+def _vs_transport(first_failures: int, seen: list[str]) -> httpx.MockTransport:
+    state = {"left": first_failures}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            seen.append("health")
+            if state["left"] > 0:
+                state["left"] -= 1
+                raise httpx.ConnectError("boom")
+        if request.url.path.startswith("/internal/cron/"):
+            ok = request.headers.get("authorization") == "Bearer s"
+            return httpx.Response(200 if ok else 401, json={})
+        return httpx.Response(200, text="<html>ok</html>")
+
+    return httpx.MockTransport(handler)
+
+
+def test_vercel_smoke_first_health_retries_connect_error():
+    seen: list[str] = []
+    res = vercel_smoke.run(
+        "https://stg.example.test", "s", transport=_vs_transport(1, seen), retry_wait=0
+    )
+    health = res["checks"]["health"]
+    assert health["ok"] and health["attempts"] == 2
+    assert res["first_request_ms"] == health["ms"]
+    seen2: list[str] = []
+    res2 = vercel_smoke.run(
+        "https://stg.example.test", "s", transport=_vs_transport(9, seen2), retry_wait=0
+    )
+    assert res2["checks"]["health"]["attempts"] == 3 and not res2["checks"]["health"]["ok"]

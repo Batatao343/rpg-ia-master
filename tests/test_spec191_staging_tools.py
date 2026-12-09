@@ -410,3 +410,32 @@ def test_auth_config_apply_sends_smtp_before_email_rate_limit_and_redacts_pass()
     assert smtp_idx < rl_idx and set(patches[smtp_idx]) == set(auth_config.SMTP_ENV)
     assert result["verified"] and not result["failures"]
     assert "smtp-secret" not in json.dumps(result)
+
+
+def test_smoke_ab_create_user_uses_verify_signup():
+    """SPEC-443 R16: usuario do smoke entra por generate_link + /auth/v1/verify, sem captcha."""
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, request.content.decode()))
+        if request.url.path == "/auth/v1/admin/generate_link":
+            return httpx.Response(200, json={"id": "u-1", "hashed_token": "hash-1"})
+        if request.url.path == "/auth/v1/verify":
+            assert json.loads(request.content) == {"type": "signup", "token_hash": "hash-1"}
+            assert request.headers["apikey"] == "p"
+            return httpx.Response(200, json={"access_token": "jwt-1"})
+        return httpx.Response(404)
+
+    ctx = smoke_ab.Ctx(
+        {
+            "SUPABASE_URL": "https://x.supabase.co",
+            "SUPABASE_SERVICE_ROLE_KEY": "s",
+            "SUPABASE_PUBLISHABLE_KEY": "p",
+            "DATABASE_URL": "postgresql://u:p@h/db",
+        },
+        httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    ctx.create_user("a")
+    assert [p for p, _ in seen] == ["/auth/v1/admin/generate_link", "/auth/v1/verify"]
+    assert ctx.users["a"]["jwt"] == "jwt-1" and ctx.users["a"]["id"] == "u-1"
+    assert not any("captcha_token" in body for _, body in seen)

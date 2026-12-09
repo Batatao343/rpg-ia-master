@@ -27,11 +27,27 @@ def _origin(base_url: str) -> str:
         return ""
 
 
+def _get_retrying_connect(
+    client: httpx.Client, path: str, entry: dict[str, object], retries: int, wait: float
+) -> httpx.Response:
+    """SPEC-443 R18: repete so quando a conexao nem abriu (ConnectError/ConnectTimeout)."""
+    for attempt in range(1, retries + 2):
+        entry["attempts"] = attempt
+        try:
+            return client.get(path)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if attempt > retries:
+                raise
+            time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
 def run(
     base_url: str,
     expected_sha: str,
     timeout: float = 15.0,
     transport: httpx.BaseTransport | None = None,
+    retry_wait: float = 2.0,
 ) -> dict[str, object]:
     parsed = urlparse(base_url)
     if parsed.scheme != "https" and parsed.hostname not in {"127.0.0.1", "localhost"}:
@@ -42,11 +58,14 @@ def run(
     failed: list[str] = []
     state: dict[str, object] = {"actual_sha": ""}
 
-    def check(name: str, path: str, client: httpx.Client, extra=None) -> None:
+    def check(name: str, path: str, client: httpx.Client, extra=None, connect_retries=0) -> None:
         started = time.monotonic()
         entry: dict[str, object] = {"status": "passed", "http_status": None}
         try:
-            response = client.get(path)
+            if connect_retries:
+                response = _get_retrying_connect(client, path, entry, connect_retries, retry_wait)
+            else:
+                response = client.get(path)
             entry["http_status"] = response.status_code
             response.raise_for_status()
             if extra is not None:
@@ -74,7 +93,7 @@ def run(
         follow_redirects=False,
         transport=transport,
     ) as client:
-        check("health", "/health", client, health_extra)
+        check("health", "/health", client, health_extra, connect_retries=2)
         for path in ("/auth/config", "/data/options", "/data/map"):
             check(path, path, client)
     first = failed[0] if failed else None

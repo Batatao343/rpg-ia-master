@@ -41,17 +41,44 @@ def _req(client: httpx.Client, method: str, url: str, retries: int = 3, **kw):
     return None, 0, last
 
 
+def _first_health(
+    client: httpx.Client, url: str, wait: float
+) -> tuple[httpx.Response | None, int, str | None, int]:
+    """SPEC-443 R18: 1a requisicao; repete (ate 3 no total) so se a conexao nem abriu.
+
+    Devolve (resposta, ms da tentativa que respondeu, erro, tentativas)."""
+    err = None
+    for attempt in range(1, 4):
+        t0 = time.perf_counter()
+        try:
+            r = client.request("GET", url)
+            return r, round((time.perf_counter() - t0) * 1000), None, attempt
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            err = type(exc).__name__
+            if attempt < 3:
+                time.sleep(wait)
+        except httpx.HTTPError as exc:
+            return None, 0, type(exc).__name__, attempt
+    return None, 0, err, 3
+
+
 def _hdrs(r) -> dict:
     return {k: r.headers[k] for k in HDRS if k in r.headers}
 
 
-def run(base: str, secret: str) -> dict:
+def run(
+    base: str,
+    secret: str,
+    transport: httpx.BaseTransport | None = None,
+    retry_wait: float = 2.0,
+) -> dict:
     out: dict = {"base": base, "at": datetime.now(UTC).isoformat(), "checks": {}}
-    c = httpx.Client(timeout=90, follow_redirects=False)
+    c = httpx.Client(timeout=90, follow_redirects=False, transport=transport)
     ck = out["checks"]
-    r, ms, err = _req(c, "GET", f"{base}/health", retries=1)  # 1a request = cold (se frio)
+    r, ms, err, attempts = _first_health(c, f"{base}/health", retry_wait)  # 1a request = cold
     out["first_request_ms"] = ms
     ck["health"] = {
+        "attempts": attempts,
         "ok": bool(r is not None and r.status_code == 200),
         "status": getattr(r, "status_code", None),
         "ms": ms,
