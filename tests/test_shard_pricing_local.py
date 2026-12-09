@@ -20,7 +20,6 @@ class _Rollback(Exception):
 
 
 def test_catalog_roundtrip_immutable_and_backend_read_only() -> None:
-    pytest.skip("canary")
     psycopg = pytest.importorskip("psycopg")
     from psycopg.rows import dict_row
     from psycopg.types.json import Jsonb
