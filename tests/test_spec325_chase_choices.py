@@ -9,6 +9,12 @@ from services import chase as chase_mod
 from tests.spec325_chase_helpers import first_state, narration_spy, step
 from tests.spec325_helpers import run_node
 
+
+@pytest.fixture(autouse=True)
+def _caminho_antigo(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
+
+
 CHASE = {
     "trilha": "afastado",
     "perseguidores": ["e1"],

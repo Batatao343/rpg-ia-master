@@ -79,6 +79,7 @@ def test_companion_has_full_death_flow_and_no_enemy_policy():
 
 # --- R4/R5 ---
 def test_scene_ally_damage_persists_between_rounds(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     random.seed(3)
     npcs = {"Bors": {"name": "Bors", "in_scene": True, "relationship": 8, "role": "guerreiro"}}
     player = _fighter("Kael", player=True)

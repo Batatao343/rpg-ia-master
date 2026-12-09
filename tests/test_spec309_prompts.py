@@ -69,6 +69,7 @@ def test_golden_rule_full_prompt(monkeypatch):
 
 
 def test_combat_narration_has_block(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     spy = _Spy()
     monkeypatch.setattr(combat, "get_llm", lambda *a, **k: spy)
     random.seed(1)

@@ -8,6 +8,12 @@ from playtest import capabilities, invariants, report, scenarios, telemetry
 from playtest.profiles import PROFILES
 from services import combat_flags
 
+
+@pytest.fixture(autouse=True)
+def _caminho_antigo(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
+
+
 ALL_ON = {cap: "on" for cap in combat_flags.CAPS}
 ENV = combat_flags.ENV_VARS
 

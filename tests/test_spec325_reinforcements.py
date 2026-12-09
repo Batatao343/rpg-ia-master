@@ -90,6 +90,7 @@ def test_no_trigger_without_leader(monkeypatch):
 
 
 def test_warn_then_fire_next_round(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     state = _state()
     narrate, seen = _logs_spy()
     out = run_node(state, monkeypatch, narrate=narrate)
@@ -189,6 +190,7 @@ def test_budget_caps_spawn(monkeypatch):
 
 def test_not_in_narration_before_warn(monkeypatch):
     """Oraculo do R5: sem aviso nao ha pista do reforco na narracao nem na API."""
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     state = _state(leader_vit=30)
     narrate, seen = narration_spy()
     out = run_node(state, monkeypatch, narrate=narrate)

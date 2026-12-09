@@ -101,6 +101,7 @@ def test_shadow_nao_grava_pressagio_no_estado(monkeypatch):
 
 
 def test_objetivo_cumprido_encerra_sem_espolio_sem_queda(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     monkeypatch.setenv("RPG_SCENE_CARDS", "on")
     state = _tanky(_start(monkeypatch))
     _, state = _step(state)
@@ -112,6 +113,7 @@ def test_objetivo_cumprido_encerra_sem_espolio_sem_queda(monkeypatch):
 
 
 def test_objetivo_falho_vira_defeat_sem_loot(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     monkeypatch.setenv("RPG_SCENE_CARDS", "on")
     state = _tanky(_start(monkeypatch))
     _, state = _step(state)

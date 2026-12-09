@@ -222,6 +222,7 @@ def test_playtest_invariant_flags_bad_format_and_incapacitated_dead():
 
 
 def test_resist_shadow_full_update_equals_off(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     imune = _tough(immunities=["cortante"], id="troll_1")
 
     def run(mode):

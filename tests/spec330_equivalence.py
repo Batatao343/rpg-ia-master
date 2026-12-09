@@ -72,7 +72,23 @@ EXTRA_SEEDS = (2, 13, 21)  # erro, critico, acerto (sem Mira)
 
 
 def run_card(card: dict, seed: int = 7, mira: bool = True) -> dict:
-    """Resolve a Carta como o motor faz (por tipo) e devolve {sha, logs}."""
+    """Resolve a Carta como o motor faz (por tipo) e devolve {sha, logs}.
+
+    O golden e o caminho legado: `RPG_CARD_DECK=off` fixo durante a rodada
+    (SPEC-446: caminho antigo até o corte), ambiente restaurado no fim.
+    """
+    antes = os.environ.get("RPG_CARD_DECK")
+    os.environ["RPG_CARD_DECK"] = "off"
+    try:
+        return _run_card_legado(card, seed, mira)
+    finally:
+        if antes is None:
+            os.environ.pop("RPG_CARD_DECK", None)
+        else:
+            os.environ["RPG_CARD_DECK"] = antes
+
+
+def _run_card_legado(card: dict, seed: int, mira: bool) -> dict:
     import combat_mechanics as cm
     from services import cards
     from services import conflict_orchestrator as orch

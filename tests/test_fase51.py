@@ -104,6 +104,7 @@ def test_quester_fecha_quest_no_harness():
 
 def test_cli_run_devolve_exit_0(monkeypatch, tmp_path):
     """CLI `run` roda uma campanha curta, grava telemetria e sai 0."""
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     from playtest import telemetry
     from playtest.__main__ import main
 

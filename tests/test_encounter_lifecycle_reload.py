@@ -131,6 +131,7 @@ def _finalize(state):
     ],
 )
 def test_fluxo_completo_ate_exploracao(monkeypatch, plan, outcome):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     state, phases, out = _play(monkeypatch, plan)
     assert phases == ["active", "ended"]
     assert state["combat"]["outcome"] == outcome and state["combat"]["active"] is False
@@ -179,6 +180,7 @@ def test_fluxo_completo_ate_exploracao(monkeypatch, plan, outcome):
 
 
 def test_fluxo_derrota_morte_mantem_death_pending(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     state, phases, out = _play(monkeypatch, ["hit", "die"])
     assert phases[-1] == "ended" and state["combat"]["outcome"] == "death"
     assert out["death_pending"] is True
@@ -269,6 +271,7 @@ def test_reload_em_cada_fase(phase):
 def test_replay_action_id_nao_duplica_resultado(monkeypatch):
     """R10: reprocessar o mesmo turno de término não duplica evento de
     composição, result_event_id, XP nem kill."""
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     state = _start(monkeypatch, ["kill"])
     state["player"]["xp"] = 0
     out1 = combat.combat_node(dict(state))

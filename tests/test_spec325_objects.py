@@ -53,6 +53,7 @@ def _hidden_obj():
 @pytest.fixture(autouse=True)
 def _flags(monkeypatch):
     monkeypatch.setenv("RPG_COMBAT_OBJECTS", "on")
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
 
 
 def _scene_round(monkeypatch, objects=None):

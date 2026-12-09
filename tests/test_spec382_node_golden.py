@@ -108,6 +108,7 @@ def test_campaign_fingerprints(name, monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("name", sorted(round_cases.ROUND_CASES))
 def test_round_cases(name, monkeypatch, tmp_path):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     _run(name, monkeypatch, tmp_path)
 
 

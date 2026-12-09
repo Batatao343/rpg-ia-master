@@ -181,6 +181,7 @@ def _scrub(out):
 
 
 def test_shadow_no_state_change(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     sent = {}
 
     def run(mode):

@@ -197,7 +197,8 @@ def test_controle_d1_de_onda_vale_no_turno_seguinte(cid, ordem, monkeypatch):
 # --------------------------------------------------------------------------
 # R2 — legadas intactas
 # --------------------------------------------------------------------------
-def test_legadas_intactas():
+def test_legadas_intactas(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     with open(eq.GOLDEN, encoding="utf-8") as f:
         golden = json.load(f)
     legacy = eq.legacy_cards()

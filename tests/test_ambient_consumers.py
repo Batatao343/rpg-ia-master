@@ -145,6 +145,7 @@ def test_npc_prompt_has_ambient_without_exits(monkeypatch):
 
 
 def test_combat_world_ctx_has_ambient(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     spy = _Spy()
     monkeypatch.setattr(combat, "get_llm", lambda *a, **k: spy)
     random.seed(1)

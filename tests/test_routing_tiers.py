@@ -116,6 +116,7 @@ def test_librarian_usa_classify(monkeypatch):
 # CLASSIFY + FAST (parse barato + narração)
 # ---------------------------------------------------------------------------
 def test_combat_usa_classify_e_fast_sem_smart(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     import agents.combat as combat
 
     seen = _recorder(monkeypatch, combat)

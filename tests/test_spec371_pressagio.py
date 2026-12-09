@@ -247,6 +247,7 @@ def test_invoke_count_on_igual_off(monkeypatch):
 
 
 def test_combate_real_grava_o_saber_e_o_fim(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     seen = {"absorb": 0, "finish": 0}
     orig_a, orig_f = fs.absorb, fs.finish_combat
 
@@ -321,6 +322,7 @@ def test_prompt_de_preparacao_leva_a_linha_quando_on(monkeypatch):
 
 def test_revelacao_no_meio_da_luta_recarimba_os_inimigos(monkeypatch):
     """P2-5 (Sol): a regra `rastreada` dispara no 1o `absorb`; o ator ganha o contra-jogo na hora."""
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     bk = {CID: {"seen": 1, "fought": 0, "sinais_vistos": ["rastro", "som"]}}
     res = _drive(monkeypatch, "on", max_rounds=1, bk=bk)
     state = res["state"]
@@ -334,6 +336,7 @@ LINHA_R14 = "Você aprendeu como enfrentar Arame Vivo"
 
 def test_r14_linha_chega_ao_registro_do_jogador(monkeypatch):
     """Smoke real (03/11): a linha da revelação tem de sair no `last_mech_log` (o REGISTRO), uma vez."""
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     bk = {CID: {"seen": 1, "fought": 0, "sinais_vistos": ["rastro", "som"]}}
     res = _drive(monkeypatch, "on", max_rounds=3, bk=bk)
     log = (res["state"].get("combat") or {}).get("last_mech_log") or []

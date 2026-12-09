@@ -15,6 +15,7 @@ from tests.spec325_helpers import run_node
 @pytest.fixture(autouse=True)
 def _flags(monkeypatch):
     monkeypatch.setenv("RPG_COMPANION_ORDERS", "on")
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
 
 
 def _surrendered():

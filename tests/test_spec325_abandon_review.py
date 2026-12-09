@@ -27,6 +27,7 @@ BRUNNA = "Brunna Ponte-Alta"
 def _flags(monkeypatch):
     monkeypatch.setenv("RPG_CHASE_ABANDON", "on")
     monkeypatch.setenv("RPG_CHASE_ATTACK", "on")
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
 
 
 def _escape_now(monkeypatch):

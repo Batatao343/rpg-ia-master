@@ -286,6 +286,7 @@ def test_h6_reload_preserva_elenco():
 # --- H7: inimigo ativo em alcance declara e causa dano ----------------------
 def test_h7_inimigo_ativo_nao_causa_dano(monkeypatch):
     """Diagnóstico: inimigo ativo em alcance age na rodada e causa dano."""
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     random.seed(1234)
     _install_llm(monkeypatch)
     enemy = {
