@@ -1,6 +1,6 @@
 # SPEC-450 — Turno em `post_response` com banco: o claim recusa (`stale_version`) quando a projeção do turno anterior grava entre o load e o claim
 
-> **Status:** `in-progress` (Etapas 1 e 2 feitas na branch `spec-450`: commit A só de testes e gate, commit B com o conserto; faltam o canário e o fechamento, do coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: Etapas 1 a 4 feitas; vermelho-antes em 3 de 3 runs, canário vermelho, 11 runs verdes no mesmo sha; revisão Opus `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-450-sol-review.md`), com P2-1 e P3-1 aplicados; falta o pouso) · antes `in-progress` (Etapas 1 e 2 feitas na branch `spec-450`: commit A só de testes e gate, commit B com o conserto) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-448 (pousada na `main`; hoje `implemented` na branch `spec-448`, `69306881`): é ela que cria a API variante (porta 8768), `VARIANT_FLAGS`, `pytest_env` e deixa o teste e2e em `ALLOWED_SKIPS` com "follow-up SPEC-450". SPEC-213 (`done`; dona do modo `post_response`, do outbox `project_archive` e do R14 que esta spec repara). SPEC-440 (`done`; regra "skip fora de `ALLOWED_SKIPS` reprova").
 > **Desbloqueia:** `ALLOWED_SKIPS` vazio no `audit-local`; qualquer uso futuro de `RPG_PROJECTION_MODE=post_response` com banco (staging/produção seguem `inline`, SPEC-213 cabeçalho).
@@ -267,10 +267,11 @@ recusas seguidas indicam escrita repetida (mutação de outra aba, por exemplo) 
 | Run | Commit | passed / failed / skipped | Nota |
 |---|---|---|---|
 | referência (448 verde) | `45eefa70` | 420 / 0 / 1 | `48355444424`; o skip é o e2e |
-| vermelho (Etapa 1, 3 runs) | `c67c6156` (commit A antes de a branch ser empilhada sobre a `spec-449`; o mesmo commit hoje é `a8cd12fa`) | CI: 428 / 1 / 0 nos 3 runs | CI, `audit-local` `48366735101`, `48367724053` e `48368693459`: nos 3, só `test_turn_claim_survives_projection_commit_between_load_and_claim` (R12) `failed`, com `HTTPException: 409: stale_version`. **O R13 não ficou vermelho** (`passed` nos 3), ao contrário do que o plano esperava: ele asserta o 409 e nenhuma linha em `app.operations`, e as duas coisas já valem sem o conserto (a recusa acontece no 1º claim). O R13 é teste de limite (I5), não de regressão; o "desiste depois de 2 claims" é provado offline por `test_stale_twice_returns_409_after_two_claims` (R11). O e2e `passed` nos 3 (f = 0 de 3): a corrida natural não apareceu nesta amostra, então quem prova o defeito é o R12, que força a intercalação. Diff do JUnit contra `48355444424`: e2e `skipped` → `passed`, os 2 ids novos, e 6 testes da SPEC-441 que entraram na `main` depois da referência. Local, offline: os 8 testes de `tests/test_turn_claim.py` falham (o via `_execute_action` com `HTTPException 409 stale_version` depois de 1 claim; os demais com `ModuleNotFoundError: routes.turn_claim`) |
-| verde (Etapa 2) | commit B | local: 156 passed (escopo da Etapa 2.2) | `routes/turn.py` 1379 linhas (saldo 0); CI do `audit-local` pendente |
-| canário (Etapa 3) | | | esperado: e2e `failed` em `assert rows` |
-| fechamento (10 runs) | | | ids dos runs |
+| vermelho (Etapa 1, 3 runs) | `c67c6156` (commit A antes de a branch ser empilhada sobre a `spec-449`; o mesmo commit hoje é `a8cd12fa`) | CI: 428 / 1 / 0 nos 3 runs | CI, `audit-local` `48366735101`, `48367724053` e `48368693459`: nos 3, só `test_turn_claim_survives_projection_commit_between_load_and_claim` (R12) `failed`, com `HTTPException: 409: stale_version`. O R13, como o executor o escreveu, **não ficou vermelho** (`passed` nos 3): ele assertava o 409 e nenhuma linha em `app.operations`, e as duas coisas já valem sem o conserto. A revisão apontou isso (P2-1) e o teste ganhou `assert len(calls) == 2`; ver a linha "vermelho do R13". O e2e `passed` nos 3 (f = 0 de 3): a corrida natural não apareceu nesta amostra, então quem prova o defeito é o R12, que força a intercalação. Local, offline: os 8 testes de `tests/test_turn_claim.py` falham (o via `_execute_action` com `HTTPException 409 stale_version` depois de 1 claim; os demais com `ModuleNotFoundError: routes.turn_claim`) |
+| vermelho do R13 (revisão, P2-1) | `f845b951` (ref descartável `canary-450-r13`: o commit A mais a asserção nova do R13; apagada depois) | CI: 439 / 2 / 0 | `audit-local` `48376330870`: R12 `failed` como antes e o R13 `failed` em `assert len(calls) == 2` (sem o conserto o gancho roda uma vez só) |
+| verde (Etapa 2) | `98e6d8a2` (commit B; medido na cabeça `90e7cb79`, que só acrescenta docs) | CI: 441 / 0 / 0 | `audit-local` `48370840616`: R12, R13 e o e2e `passed`, nenhum `skipped`. Local: 156 passed (escopo da Etapa 2.2); `routes/turn.py` 1379 linhas (saldo 0) |
+| canário (Etapa 3) | `e8bfaec5` (ref descartável `canary-450`, apagada depois; nunca entrou na branch) | CI: 440 / 1 / 0 | `audit-local` `48373879363`: variante sem `RPG_PROJECTION_MODE` e pytest declarando `post_response`; o e2e `failed` em `assert rows, "nenhum job project_archive enfileirado"`. Desvio do roteiro: em vez de commit e revert na branch, o canário ficou numa ref à parte, como na SPEC-448 |
+| fechamento (10 runs) | `90e7cb79` | `success` nos 10 | `48373935549`, `48374093181`, `48374098326` (evento `pull_request`), `48374110981`, `48374128392`, `48374146776`, `48374161724`, `48374178553`, `48374197127`, `48374211499`; com o `48370840616` são 11 runs verdes no mesmo sha. Desvios: (i) os 10 foram disparados juntos (o workflow não tem grupo de concorrência), então "seguidos" aqui quer dizer sem vermelho entre eles, não um depois do outro; (ii) rodaram antes dos dois ajustes de teste da revisão (P2-1 e P3-1, sem código de produto); a cabeça final tem os runs do PR. A contagem 441 / 0 / 0 foi conferida no JUnit do `48370840616`; dos outros li só a conclusão. **I7:** diff desse JUnit contra o `48355444424` (421 → 441 casos): o e2e `skipped` → `passed`, os 2 ids novos do R12/R13 `passed` e 18 testes que entraram na `main` depois da referência (6 da SPEC-441, 12 da SPEC-449); nenhum outro caso mudou de estado |
 
 ## 4. Plano passo a passo
 
@@ -317,18 +318,18 @@ recusas seguidas indicam escrita repetida (mutação de outra aba, por exemplo) 
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R10: testes offline do R11 verdes; `routes/turn.py` ≤ 1379 linhas; funções novas ≤ 60 linhas.
-- [ ] R12/R13 vermelhos no run da Etapa 1 (409 `stale_version`) e verdes depois, no JUnit do `audit-local`. (Etapa 1, 09/12: R12 vermelho em 3 de 3 runs; o R13 passa antes e depois por construção, ver §3.4; falta o verde da Etapa 2)
-- [ ] R14: e2e verde com a passada de fallback; asserção `{"succeeded"}` intacta.
-- [ ] R15–R18: `ALLOWED_SKIPS == {}`; contratos e registro de flags verdes.
-- [ ] R19: canário vermelho em `assert rows` e revertido.
-- [ ] R20: 10 runs verdes seguidos, ids registrados na §3.4; I7 registrado.
-- [ ] `test_worker_down_falls_back_to_mode_a` sem edição e verde (R9).
+- [x] R1–R10: testes offline do R11 verdes; `routes/turn.py` ≤ 1379 linhas; funções novas ≤ 60 linhas. (escopo offline em 09/12: 62 passed; `routes/turn.py` com 1379 linhas e `routes/turn_claim.py` com 86; tamanho das funções conferido na revisão)
+- [x] R12/R13 vermelhos no run da Etapa 1 (409 `stale_version`) e verdes depois, no JUnit do `audit-local`. (R12: vermelho em 3 de 3 runs e verde em 11 de 11. R13: só ficou vermelho-antes depois da asserção da revisão, run `48376330870`; ver §3.4)
+- [x] R14: e2e verde com a passada de fallback; asserção `{"succeeded"}` intacta. (`passed` nos 11 runs verdes)
+- [x] R15–R18: `ALLOWED_SKIPS == {}`; contratos e registro de flags verdes. (0 `skipped` no JUnit; contratos e registro de flags no escopo offline)
+- [x] R19: canário vermelho em `assert rows` e revertido. (`48373879363`; ref descartável apagada)
+- [x] R20: 10 runs verdes seguidos, ids registrados na §3.4; I7 registrado. (com os dois desvios anotados na §3.4)
+- [x] `test_worker_down_falls_back_to_mode_a` sem edição e verde (R9). (fora do `git diff main...HEAD -- tests`; presente e sem falha no JUnit)
 - [ ] `uv run pytest` verde (suíte completa, coordenador no pouso; `validate` do PR).
-- [ ] Revisão Opus `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
-- [ ] Saves antigos continuam carregando (nada no formato do save muda; `normalize_projection_state` já trata save sem
+- [x] Revisão Opus `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`. (`APPROVED_WITH_FOLLOWUPS`, `handoffs/SPEC-450-sol-review.md`)
+- [x] Saves antigos continuam carregando (nada no formato do save muda; `normalize_projection_state` já trata save sem
       `projection_state`, `services/projections.py:126-136`).
-- [ ] Sem structured output novo (guard de FallbackLLM não se aplica).
+- [x] Sem structured output novo (guard de FallbackLLM não se aplica). (0 linha nova com `with_structured_output` no diff)
 
 ## 6. Smoke test
 
@@ -378,6 +379,17 @@ local com Auth + Postgres reais, duas APIs uvicorn reais): Etapas 1–4. Staging
 - **D-450-6 — Texto do cliente para `stale_version`.** Recomendado: **não mudar** (com o R2, o 409 que sobra é outra aba ou
   restore, o que o texto já diz). Sem follow-up.
 
+## Registro da revisão (09/12)
+
+Revisão Opus, papel Sol: `APPROVED_WITH_FOLLOWUPS`, sem P0 nem P1 (`handoffs/SPEC-450-sol-review.md`).
+
+- **P2-1, aplicado:** o R13 descartava o contador do gancho e por isso não distinguia "desistiu no 1º claim" de "recarregou e desistiu no 2º". Agora asserta `len(calls) == 2`. Vermelho-antes provado no run `48376330870` (§3.4).
+- **P3-1, aplicado:** `test_turn_committed_in_between_is_not_retried` passou a conferir o `operation.rejected` com `reason=stale_version` no ramo em que o R2 barra o retry (R7).
+- **P3-2, follow-up:** `lock_wait_ms` no perfil com banco passa a incluir o tempo do load (e, na recarga, o 2º load e o 2º settle). É só telemetria; a mudança de sentido fica anotada no `CHANGELOG.md` de 09/12.
+- **P3-3, sem ação:** `routes/turn.py` está no teto do gate de tamanho (1379 linhas); a próxima mudança em `_execute_action` vai para módulo próprio.
+- **O que a revisão conferiu no source:** só o commit do turno, o avanço de ação dentro do grafo e o restore escrevem `canonical_version`/`timeline_epoch`; a projeção só lê. A recusa de claim sai antes do `insert` em `app.operations`, na mesma transação. O grafo só roda depois de o helper devolver, então o retry não executa o turno duas vezes.
+
 ## Histórico
 
 - 2026-12-09 — draft (autor: spec-author Opus), a partir do achado do run `48310436243` da SPEC-448.
+- 2026-12-09 — executada (Sonnet), revisada (Opus) e medida no CI pelo coordenador; desvios do roteiro na §3.4 (canário e prova do R13 em refs descartáveis, 10 runs disparados juntos).
