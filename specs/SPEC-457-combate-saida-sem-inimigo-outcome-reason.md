@@ -1,6 +1,6 @@
 # SPEC-457 — Combate: a saída antecipada sem inimigo ativo usa o mesmo veredito, motivo e destino de NPC do fim normal
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 na opção (A) recomendada pelo autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** follow-up 438-P3-1 (`handoffs/SPEC-438-sol-review.md:22`, `:135`; `specs/SPEC-438-combate-cartas-desfecho-coerente-e-derrotados.md:297`), item 1 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:11`.
 > **Depende de:** SPEC-203 (desfecho do encontro, R10 replay), SPEC-226 (XP por abate), SPEC-230 (ciclo de vida do NPC), SPEC-398 (`outcome_reason`), SPEC-438 (veredito único e destino do NPC), SPEC-451 (gêmeos `on` do ciclo com reload). Todas `done`.
@@ -226,3 +226,8 @@ Aprovação por delegação (09/12): a recomendação do autor vale, salvo veto.
 - **D4 — Limpezas e consumidores secundários do fim normal.**
   (A) Entram nesta spec as limpezas de estado (R8: one-shots, `pilhas`/`pressagios_cena`/`scene_allies`, Cartas temporárias do herói); ficam fora espólio de Carta, quests, alerta de fuga, bestiário/fauna, aliados de cena e pós-combate dos companheiros (exigem "o que aconteceu nesta rodada", que o atalho não tem). (B) Nada além de R1–R7. (C) Tudo.
   **Recomendação: A.** As limpezas custam poucas linhas no módulo novo e evitam vazar a declaração e a tentativa de fuga para o turno seguinte. Os consumidores de (C) dariam recompensa de rodada a quem não jogou rodada. Se o dono quiser algum deles, vira spec própria.
+
+## Histórico
+
+- 2026-12-09 — draft (autor: spec-author Opus).
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D4 na opção (A) recomendada pelo autor.
