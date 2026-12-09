@@ -1,6 +1,6 @@
 # SPEC-450 — Turno em `post_response` com banco: o claim recusa (`stale_version`) quando a projeção do turno anterior grava entre o load e o claim
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-448 (pousada na `main`; hoje `implemented` na branch `spec-448`, `69306881`): é ela que cria a API variante (porta 8768), `VARIANT_FLAGS`, `pytest_env` e deixa o teste e2e em `ALLOWED_SKIPS` com "follow-up SPEC-450". SPEC-213 (`done`; dona do modo `post_response`, do outbox `project_archive` e do R14 que esta spec repara). SPEC-440 (`done`; regra "skip fora de `ALLOWED_SKIPS` reprova").
 > **Desbloqueia:** `ALLOWED_SKIPS` vazio no `audit-local`; qualquer uso futuro de `RPG_PROJECTION_MODE=post_response` com banco (staging/produção seguem `inline`, SPEC-213 cabeçalho).
