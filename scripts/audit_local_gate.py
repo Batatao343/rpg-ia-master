@@ -115,18 +115,7 @@ EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
 
 # SPEC-440 R7/R8: skip ou xfail em arquivo do gate só passa se o id (`classname::name`) está aqui,
 # com motivo e data. Arquivo de SECURITY_TEST_FILES nunca entra (I2). Entrada que não pulou é erro.
-ALLOWED_SKIPS: dict[str, str] = {
-    "tests.test_mutation_api_local::test_espolio_replay_with_same_action_id_pays_once": (
-        "2026-12-08: campanha local sem espólio pendente / flag RPG_CARD_REWARDS desligada "
-        "(baseline run 48150977423); o teste se auto-pula por pré-condição de dados; follow-up SPEC-448"
-    ),
-    # SPEC-440 lote C (R9.3b): o teste pede o servidor do gate em RPG_PROJECTION_MODE=post_response,
-    # o que mudaria o comportamento dos demais testes da API compartilhada; precisa de 2º servidor.
-    "tests.test_projection_db_local::test_http_stream_post_response_db_e2e": (
-        "2026-12-09: ambiente; servidor local em post_response não informado "
-        "(RPG_AUDIT_PROJECTION_MODE); as outras 8 provas do arquivo rodam; follow-up SPEC-448"
-    ),
-}
+ALLOWED_SKIPS: dict[str, str] = {}
 
 # SPEC-440 R1: o que faz um arquivo de teste depender da stack local (lido como texto, sem import).
 # Limite conhecido: nome de variável montado por concatenação ("RPG_TEST_" + "...") não é visto.

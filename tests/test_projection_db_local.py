@@ -434,8 +434,10 @@ def test_api_post_response_runs_own_outbox_job_and_meters_usage(infra, monkeypat
 
 def test_http_stream_post_response_db_e2e(infra):
     """Ponta a ponta no perfil `local` (Auth+Postgres reais, MockLLM): servidor
-    com RPG_PROJECTION_MODE=post_response. Opt-in: RPG_AUDIT_BROWSER_URL +
-    RPG_AUDIT_PROJECTION_MODE=post_response (o servidor sobe fora do pytest)."""
+    com RPG_PROJECTION_MODE=post_response. SPEC-448: roda contra a API variante do
+    audit-local (RPG_AUDIT_VARIANT_URL, porta propria; a compartilhada fica em `inline`) e declara
+    o modo esperado em RPG_AUDIT_PROJECTION_MODE=post_response. Em `inline` nenhum job
+    `project_archive` nasce, entao `assert rows` abaixo reprova (R16)."""
     import json
     import os
     import time
@@ -445,9 +447,9 @@ def test_http_stream_post_response_db_e2e(infra):
 
     from tests.fakes.local_auth import create_confirmed_user, delete_confirmed_user
 
-    base = os.getenv("RPG_AUDIT_BROWSER_URL")
+    base = os.getenv("RPG_AUDIT_VARIANT_URL")
     if not base or os.getenv("RPG_AUDIT_PROJECTION_MODE") != "post_response":
-        pytest.skip("servidor local em post_response não informado")
+        pytest.skip("API variante em post_response não informada")
     assert urlsplit(base).hostname in {"127.0.0.1", "localhost"}
     store, _, coordinator, _ = infra
     email = f"proj213-{uuid4().hex}@example.test"

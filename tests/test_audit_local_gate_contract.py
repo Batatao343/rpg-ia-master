@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from scripts import audit_local_gate as gate
 
@@ -246,7 +249,7 @@ def test_skip_in_security_file_is_reported(tmp_path):
 
 
 def test_current_gate_state_passes_the_strict_rule(tmp_path):
-    """O estado do run `48286954709` (todo arquivo executa, só os 2 skips permitidos) é aceito."""
+    """SPEC-448: todo arquivo do gate executa e nenhum skip é permitido (run verde da 448)."""
     cases = {
         f"tests.{Path(name).stem}::test_ok": ""
         for name in (*gate.INFRA_TEST_FILES, *gate.SECURITY_TEST_FILES)
@@ -403,3 +406,117 @@ def test_gate_runs_spec413_proofs():
     ):
         assert name in gate.INFRA_TEST_FILES
         assert (ROOT / name).exists()
+
+
+# --- SPEC-448: API variante no mesmo passo -------------------------------------------------
+_FLAG_REWARDS = "RPG_CARD_REWARDS"
+_FLAG_PROJECTION = "RPG_PROJECTION_MODE"
+_BASE = {"PATH": "/bin", "RPG_FORCE_MOCK": "1", "OUTRA": "x"}
+
+
+def test_allowed_skips_is_empty():
+    assert gate.ALLOWED_SKIPS == {}
+
+
+def test_ports_are_distinct():
+    assert gate.SHARED_PORT == 8767
+    assert gate.VARIANT_PORT == 8768
+
+
+def test_variant_env_adds_exactly_two_flags():
+    envs = gate.server_envs(_BASE)
+    shared, variant = envs["compartilhada"], envs["variante"]
+    assert gate.VARIANT_FLAGS == {_FLAG_REWARDS: "on", _FLAG_PROJECTION: "post_response"}
+    assert {k: v for k, v in variant.items() if shared.get(k) != v} == gate.VARIANT_FLAGS
+    assert set(variant) - set(shared) == set(gate.VARIANT_FLAGS)
+    assert "RPG_CARD_" + "DECK" not in variant
+
+
+def test_shared_server_env_is_unchanged():
+    assert gate.server_envs(_BASE)["compartilhada"] == _BASE
+
+
+def test_pytest_env_has_no_server_only_flags():
+    out = gate.pytest_env(_BASE)
+    assert _FLAG_REWARDS not in out and _FLAG_PROJECTION not in out
+    assert out["RPG_AUDIT_" + "VARIANT_URL"] == "http://127.0.0.1:8768"
+    assert out["RPG_AUDIT_PROJECTION_MODE"] == "post_response"
+    assert {k: out[k] for k in _BASE} == _BASE
+
+
+def test_main_uses_the_env_builders_and_keeps_flags_out_of_pytest():
+    source = (ROOT / "scripts" / "audit_local_gate.py").read_text(encoding="utf-8")
+    assert "server_envs(" in source and "pytest_env(" in source
+    assert "env=pytest_env(" in source
+
+
+def test_variant_url_is_a_stack_variable_and_registered():
+    assert "RPG_AUDIT_" + "VARIANT_URL" in gate.STACK_ENV_VARS
+    flags = (ROOT / "config" / "flags.yaml").read_text(encoding="utf-8")
+    assert "RPG_AUDIT_" + "VARIANT_URL:" in flags
+
+
+def test_summary_names_the_variant_api():
+    summary = gate.build_summary(0, 1.234)
+    assert summary["variant_api"] == "http://127.0.0.1:8768"
+    assert summary["api"] == "http://127.0.0.1:8767"
+    assert summary["exit_code"] == 0 and summary["junit"] == "results.xml"
+
+
+class _FakeProc:
+    def __init__(self, exit_code=None, boom=False):
+        self.exit_code, self.boom = exit_code, boom
+        self.terminated = self.killed = False
+
+    def poll(self):
+        return self.exit_code
+
+    def terminate(self):
+        self.terminated = True
+        if self.boom:
+            raise OSError("boom")
+
+    def wait(self, timeout=None):
+        if self.exit_code is None and not self.killed:
+            raise subprocess.TimeoutExpired("x", timeout)
+        return 0
+
+    def kill(self):
+        self.killed = True
+        self.exit_code = -9
+
+
+class _OkClient:
+    def get(self, url):
+        return type("R", (), {"is_success": True})()
+
+
+class _DownClient:
+    def get(self, url):
+        import httpx
+
+        raise httpx.ConnectError("down")
+
+
+def test_wait_ready_passes_when_both_answer():
+    servers = {"compartilhada": (_FakeProc(), "u1"), "variante": (_FakeProc(), "u2")}
+    gate._wait_ready(servers, attempts=2, sleep=lambda _s: None, client=_OkClient())
+
+
+def test_wait_ready_names_the_server_that_exited():
+    servers = {"compartilhada": (_FakeProc(), "u1"), "variante": (_FakeProc(exit_code=1), "u2")}
+    with pytest.raises(RuntimeError, match="variante"):
+        gate._wait_ready(servers, attempts=3, sleep=lambda _s: None, client=_OkClient())
+
+
+def test_wait_ready_times_out_per_server():
+    servers = {"compartilhada": (_FakeProc(), "u1")}
+    with pytest.raises(RuntimeError, match="compartilhada"):
+        gate._wait_ready(servers, attempts=3, sleep=lambda _s: None, client=_DownClient())
+
+
+def test_stop_terminates_every_server_even_if_one_fails():
+    first, second = _FakeProc(boom=True), _FakeProc()
+    gate._stop([first, second])
+    assert first.terminated and second.terminated
+    assert second.killed  # não saiu em 10 s: kill

@@ -15,11 +15,8 @@ from tests.test_postgres_jobs_local import infra  # noqa: F401
 pytestmark = pytest.mark.infra_local
 
 
-@pytest.fixture
-def campaign(infra):
-    base = os.getenv("RPG_AUDIT_BROWSER_URL")
-    if not base:
-        pytest.skip("local audit API required")
+def _campaign_at(base, infra):
+    """Campanha nova numa API do gate (compartilhada ou variante); apaga o jogo e o usuario."""
     assert urlsplit(base).hostname in {"127.0.0.1", "localhost"}
     store, _, _, _ = infra
     email = f"mutation-{uuid4().hex}@example.test"
@@ -54,6 +51,23 @@ def campaign(infra):
                 store.delete(principal, game)
     finally:
         delete_confirmed_user(owner)
+
+
+@pytest.fixture
+def campaign(infra):
+    base = os.getenv("RPG_AUDIT_BROWSER_URL")
+    if not base:
+        pytest.skip("local audit API required")
+    yield from _campaign_at(base, infra)
+
+
+@pytest.fixture
+def rewards_campaign(infra):
+    """SPEC-448: API variante do gate (RPG_CARD_REWARDS=on); a compartilhada segue com a flag off."""
+    base = os.getenv("RPG_AUDIT_VARIANT_URL")
+    if not base:
+        pytest.skip("local audit variant API required")
+    yield from _campaign_at(base, infra)
 
 
 @pytest.mark.parametrize("kind", ["death", "equip", "levelup"])
@@ -146,20 +160,38 @@ def test_prepare_cards_shares_equip_kind_without_key_collision(campaign):
     assert store.get(principal, game).version == version
 
 
-def test_espolio_replay_with_same_action_id_pays_once(campaign, monkeypatch):
-    """SPEC-333 (revisão Sol P2-7): replay do mesmo action_id devolve o recibo; +15 ouro 1×."""
-    client, store, principal, game = campaign
+def test_espolio_replay_with_same_action_id_pays_once(rewards_campaign, monkeypatch):
+    """SPEC-333 (revisao Sol P2-7) + SPEC-448: replay do mesmo action_id devolve o recibo e o
+    ouro (+15) entra uma unica vez. Espolio semeado pelo writer canonico; a rota roda na
+    API variante (RPG_CARD_REWARDS=on). Recusa nao toca o Baralho."""
+    client, store, principal, game = rewards_campaign
     from services import card_rewards as cr
 
-    state = store.get(principal, game)
-    # o servidor local precisa de RPG_CARD_REWARDS=on; sem espólio pendente o teste não se aplica
-    if not (state.state.get("player") or {}).get("espolio_pendente"):
-        pytest.skip("campanha local sem espólio pendente / flag RPG_CARD_REWARDS desligada")
+    monkeypatch.setenv("RPG_CARD_REWARDS", "on")  # so neste processo e so neste teste
+    stored = store.get(principal, game)
+    state = stored.state
+    pending = cr.grant_after_conflict(
+        state,
+        state["player"],
+        conflict_id="audit-espolio-448",
+        seed=448,
+        defeated=[],
+        objective_result="cumprido",
+        turn=1,
+    )
+    assert pending and pending["ofertas"], "grant_after_conflict nao gerou ofertas"
+    gold_before = int(state["player"].get("gold", 0) or 0)
+    store.save(principal, game, stored.version, state)
     body = {"game_id": str(game), "action_id": str(uuid4()), "card_id": None}
     first = client.post("/game/espolio", json=body)
     assert first.status_code == 200, first.text
-    version = store.get(principal, game).version
+    paid = store.get(principal, game)
+    assert paid.state["player"]["gold"] == gold_before + cr.REFUSE_GOLD
+    assert not paid.state["player"].get("espolio_pendente")
     replay = client.post("/game/espolio", json=body)
-    assert replay.status_code == 200 and replay.json() == first.json()
-    assert store.get(principal, game).version == version
+    assert replay.status_code == 200, replay.text
+    assert replay.json() == first.json()
+    after = store.get(principal, game)
+    assert after.version == paid.version
+    assert after.state["player"]["gold"] == paid.state["player"]["gold"]
     assert cr.REFUSE_GOLD == 15
