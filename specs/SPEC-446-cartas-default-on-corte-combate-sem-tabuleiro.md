@@ -150,7 +150,7 @@ Ordem pensada para cada commit ter o seu vermelho-antes. As Etapas 1 a 3 **não*
 
 1. **Vermelho-antes:** a lista da M1 roda vermelha com `RPG_CARD_DECK=on` (`bash scripts/dev/pt.sh <arquivos> ` com a variável no ambiente).
 2. **Implementação:** classificar na tabela `docs/spec446/m1-classificacao.md` (§3.2) e aplicar o pino `off` com o marcador (R6); pino na 1ª linha dos 2 testes consumidores do golden 330 e no `_flags` do golden 360 (R7, §8 D4). Nenhuma asserção muda; nenhum JSON de golden muda.
-3. **Verificação:** os mesmos arquivos verdes **com** `RPG_CARD_DECK=on` no ambiente e **sem** a variável (`pt.sh`, `-n 2`). `git diff --stat -- tests/fixtures evals` vazio.
+3. **Verificação:** os mesmos arquivos verdes **com** `RPG_CARD_DECK=on` no ambiente e **sem** a variável (`pt.sh`, `-n 2`). `git diff --stat -- tests/fixtures evals` vazio, salvo as exceções nomeadas nos Desvios (cenário 368[9] em `tests/fixtures/spec368_scenarios.py`; caso `campaign_explorador_on` do golden 382).
 
 ### Etapa 2 — bot do playtest joga a mão (só se a M2 achou recusa)
 
@@ -183,7 +183,7 @@ Ordem pensada para cada commit ter o seu vermelho-antes. As Etapas 1 a 3 **não*
 - [x] Todo valor presente devolve o mesmo que antes (I1); a mutação `env_choice(…, "on")` reprova o parametrizado.
 - [x] `config/flags.yaml` com `default: "on"`, `kind: release`, `expires` decidido em §8 D7; `tests/test_flag_registry.py` verde.
 - [x] Tabela `docs/spec446/m1-classificacao.md` com cada teste da M1, classe e linha do pino; todo pino com o marcador `SPEC-446: caminho antigo até o corte`.
-- [x] Goldens 330 e 360 verdes sem regravar; `git diff main...HEAD -- tests/fixtures evals web` vazio.
+- [x] Goldens 330 e 360 verdes sem regravar; `git diff main...HEAD -- tests/fixtures evals web` vazio, salvo as duas exceções dos Desvios (cenário 368[9] e caso `campaign_explorador_on` do golden 382).
 - [x] M2 e M3 registradas; I3 registrado em `docs/spec446/oraculo-on.md`; nenhum `EVAL_AUTHORING_REQUIRED` aberto.
 - [x] Se R8 entrou: 0 recusa "não está na sua mão" no playtest com `on`; `playtest/profiles.py` não cresceu. (As violações de fuga por texto no tabuleiro seguem, ver Desvios.)
 - [x] R9, R10 e R12 com teste verde; round-trip save/load estável.
@@ -200,6 +200,7 @@ Ordem pensada para cada commit ter o seu vermelho-antes. As Etapas 1 a 3 **não*
 - **R6, contagem.** 91 dos 92 testes da M1 ganharam o pino `off`; 1 (`test_card_piles::test_flag_default_off_e_invalida_vira_off`) foi reescrito para afirmar o default novo (é o vermelho de R1). Nenhum foi ajustado ao `on` mantendo a asserção: a regra de "até 3 linhas" não se aplicou a nenhum. Tabela em `docs/spec446/m1-classificacao.md`.
 - **R10(a)** já é provado por `tests/test_api_jogadas.py::test_lista_recusada_com_baralho_desligado` (409 `deck_off`); não se duplicou. R10(b) e R12: `tests/test_spec346_saves.py`.
 - **I3** em `docs/spec446/oraculo-on.md`.
+- **Cenário 368[9] (revisão 09/12, P1-2).** `tests/fixtures/spec368_scenarios.py`, só a lógica do cenário 9: com o R5 o `RPG_CARD_DECK` saiu do preset do staging e o cenário reprovava "ausente do preset". A checagem agora aceita a flag ausente do preset quando ela está em `vercel_env.WORLD_FLAGS` (o staging a liga ou desliga por `--flag`). É lógica de teste em `.py`, não golden JSON; o arquivo não está em `evals/protected-paths.txt`.
 
 ## 6. Smoke test real
 

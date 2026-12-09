@@ -498,8 +498,11 @@ def s6_09_modo_off() -> Scenario:
             os.path.join(ROOT, "scripts", "staging", "staging_flags.json"), encoding="utf-8"
         ) as fh:
             staging = json.load(fh)["flags"]
+        from scripts.staging import vercel_env
+
         for flag in sc.env:
-            if flag not in staging:
+            # SPEC-446: uma flag fora do preset, mas em WORLD_FLAGS, o staging ainda liga por --flag.
+            if flag not in staging and flag not in vercel_env.WORLD_FLAGS:
                 out.append(f"{flag} ausente do preset do staging")
         return out
 
