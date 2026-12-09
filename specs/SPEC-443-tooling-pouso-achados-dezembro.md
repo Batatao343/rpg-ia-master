@@ -1,6 +1,6 @@
 # SPEC-443 — Ferramentas de pouso: achados de 04 a 09/12
 
-> **Status:** `implemented` (09/12: executada na branch spec-443; revisão e pouso com o coordenador; antes `approved`, 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: pousada na `main` em `730d17ca` pelo PR #95, com `validate` e `audit-local` verdes na cabeça rebaseada; smoke da §6 feito no mesmo dia, itens 1 a 4; antes `implemented`; antes `approved`, 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** nada (o item L, que dependia da SPEC-440, saiu do escopo: §2 "Fora de escopo"; virou a SPEC-448, reservada em 09/12)
 > **Desbloqueia:** pousos da leva sem rodada extra de CI; o PR semanal do grupo npm do Dependabot
@@ -449,9 +449,9 @@ As etapas 1 a 8 são independentes e podem pousar em qualquer ordem. Duas tocam 
 - [x] `bash scripts/dev/pt.sh --gates` verde no worktree, com o tempo anotado aqui. (09/12: `34 passed in 17.19s`, `real 0m26s` com o cache quente; 174,84 s na medição fria da Etapa 0)
 - [x] `git diff main -- web/e2e/fixtures.ts evals/ .github/workflows/ tests/test_eval_frontend.py` vazio (I10).
 - [x] `ruff format --check` e `ruff check` limpos nos `.py` tocados; `land_check.sh 443` sem `FAIL`.
-- [ ] `uv run pytest` verde (suíte completa offline, no `validate` do PR ou no `full.sh` do coordenador).
-- [ ] Smoke da §6 feito e registrado.
-- [ ] Guard de FallbackLLM: não se aplica. Saves antigos: não se aplica.
+- [x] `uv run pytest` verde (suíte completa offline, no `validate` do PR ou no `full.sh` do coordenador).
+- [x] Smoke da §6 feito e registrado.
+- [x] Guard de FallbackLLM: não se aplica. Saves antigos: não se aplica.
 
 ## 6. Smoke test real (sem LLM)
 
@@ -526,3 +526,29 @@ Cada decisão tem uma recomendação; a aprovação por delegação segue a reco
 ## Histórico de mudanças
 
 - 2026-12-09: rascunho (`draft`) pelo `spec-author`, a partir dos achados A–L do coordenador conferidos no source.
+- 2026-12-09 (pouso e smoke, coordenador): `validate` do PR #95 verde em `10d04a43` (run `48305202486`) e de novo
+  na cabeça rebaseada `730d17ca` (run `48308298909`); `audit-local` verde nas duas. Ajuste do coordenador antes
+  do push: o `gh_retry` do `wt.sh` tinha quebras de linha literais dentro do `printf` e uma continuação de linha
+  colapsada (`9ea0677f`, só estilo). Smoke da §6:
+  1. `wt.sh ci NNN --pr` abriu os PRs #95, #96, #97, #98 e #101, sincronizando o índice antes do push; num dos
+     disparos o `gh` falhou por rede e a nova tentativa passou ("erro de rede (tentativa 1/3)"); em PR existente,
+     "PR ja aberto: #95". `land_check --only ci` com `RPG_WT_PUSH=1`: `FAIL ci: validate de 10d04a43 em andamento`
+     e, minutos depois, `OK ci: validate verde(s) em 10d04a43`. O gate também barrou o primeiro pouso desta spec
+     (`FAIL ci: nenhum validate de PR para 730d17ca`) até o `validate` rodar na cabeça rebaseada.
+  2. `smoke_ab --only rls storage wallet` no staging: `setup_users` sem erro (usuários por `verify_signup`, sem
+     captcha), os três checks **executados**, usuários apagados (`users_delete_status` 200 e 200). `rls` passou.
+     `wallet` falhou na primeira execução por `PoolTimeout` da primeira conexão ao banco a partir da rede local
+     (armadilha já conhecida) e passou na repetição. `storage` falhou por mérito do próprio check, não desta spec:
+     ele espera que o usuário grave e leia no bucket `rpg-dynamic`, e a migração
+     `20261017120000_rls_effective_storage_no_client_write.sql` tirou essas policies de propósito (hoje não há
+     policy em `storage.objects`; o upload do cliente responde 400). O check ficou defasado e nunca tinha rodado,
+     porque o login por senha parava no captcha. **Follow-up:** reescrever `check_storage` para o contrato atual
+     (cliente recusado, leitura só mediada pelo servidor).
+  3. `s192.vercel(["whoami"], s192.load_env())` com o `VERCEL_TOKEN` vencido: código de saída 0 pela sessão
+     logada, stderr com "s192.vercel: VERCEL_TOKEN recusado; usando a sessão logada da CLI (renove o token no
+     .env.staging)", e o token não aparece na saída.
+  4. `vercel_smoke` contra o staging: código de saída 0, `health` 200 com `attempts: 1` na evidência.
+  O R21 já teve efeito, sem esperar a rodada semanal: no push da `main` o Dependabot fechou os PRs #83 e #81 e
+  abriu o #100 (grupo npm, 6 pacotes: `motion`, `@types/react`, `@vitejs/plugin-react`, `globals`,
+  `typescript-eslint`, `vite`; sem `@playwright/test`) e o #99 (grupo de actions, que pede o gate
+  `protected-evaluator-review` do dono).

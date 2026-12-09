@@ -84,6 +84,32 @@ Segunda metade do dia (mesmo pedido, "continua ai"):
   `RPG_CARD_REWARDS=on` e `RPG_PROJECTION_MODE=post_response`, faz rodar os 2 testes que o gate ainda pula e esvazia
   `ALLOWED_SKIPS`, sem job novo nem pull de imagem. Falta a sequência de runs do CI (vermelho, verde, canário, 2 de
   fechamento), um por vez. **446** em execução (M1 no CI: 92 testes falham em 29 arquivos com o default novo).
+- **Tarde de 09/12: 444 e 441 na `main`.** 444 em `faf3bce3` (PR #97); item 3 do smoke feito no checkout com
+  acento (`tests/test_index_paths.py`, 8 passed). 441 em `4403d5cf` (PR #94), com `validate` e `audit-local` verdes
+  na cabeça; o `validate` precisou de um rerun (timeout de 300 s no setup de
+  `test_session_hardening_local::test_logout_with_expired_access_revokes_refresh_on_local_gotrue`, alheio à spec).
+  **Empilhar branches** (rebasear B sobre a cabeça de A e rodar o CI das duas em paralelo) poupou um ciclo de CI:
+  depois do pouso de A, o `sync` de B vira no-op e o gate `ci` aceita o run que já existe.
+- **443 `done`:** smoke da §6 completo. Achado: o `check_storage` do `scripts/staging/smoke_ab.py` está defasado
+  (a migração `20261017120000_rls_effective_storage_no_client_write.sql` tirou de propósito as policies de cliente
+  do Storage, e o check ainda as procura). É defeito do script, não do produto: follow-up de tooling.
+- **448, escopo reduzido.** O primeiro run com a API variante em `post_response` achou uma corrida real
+  (`420 passed, 1 failed`, 409 `stale_version` no turno 2 ou 3): o stream SSE fecha antes de a projeção terminar, o
+  job `project_archive` grava o jogo (`version+1`) entre o load do turno seguinte e o claim, e o claim recusa por
+  `base_version`. A 448 ficou só com `RPG_CARD_REWARDS=on` na variante; o teste de projeção segue em
+  `ALLOWED_SKIPS`, citando o run e a **SPEC-450** (reservada), que conserta a corrida e religa o teste. Run verde
+  na cabeça reduzida: 421 testes, 1 pulado (o permitido); passo do gate 76 s, job 3 min 53 s. Revisão Sonnet:
+  `APPROVED_WITH_FOLLOWUPS`. Staging e produção usam `inline` e não são afetados.
+- **449:** vermelho-antes confirmado no CI (7 falhas esperadas: 6 `DeadlockDetected` nos writers e o `lease` que
+  devolve lista vazia com a cabeça ocupada; 421 passed). Etapas 1 e 2 implementadas; a Etapa 3 (pool) esperava a 441.
+- **446 revisada (Opus): `CHANGES_REQUIRED`**, 4 P1, nenhum de produto: pino posto no gerador do golden 330 (as
+  guardas 353/363 pegam), cenário 368[9] exige a flag no preset, fuga do bot do playtest por texto livre (recusada
+  por desenho com o tabuleiro aberto) e 2 pinos que escondiam esse defeito. O save antigo em combate não prende o
+  jogador: sem `pilhas` a tela mostra o painel antigo, que envia `card_id`/`action_kind`.
+- **Dependabot:** #83 e #81 fechados pelo próprio bot; #100 (grupo npm, sem `@playwright/test`) é dos simples; #99
+  (grupo de actions) falha em `protected-evaluator-review` e fica com o dono.
+- **Achados das gravações que ficam sem spec, por decisão (nota movida do `ESTADO_ATUAL.md`):** gênero na fala
+  (coberto pela SPEC-202), fala atribuída ao jogador e herói inconsciente (desenho da SPEC-286).
 - **Lições do dia:** (1) `comando | tail` esconde o código de saída: um `wt.sh sync` parou em conflito de rebase e o
   `&&` seguinte empurrou a cabeça antiga (sem dano); conferir o rc sem pipe. (2) Duas specs que criam evento de log
   conflitam no rebase em `observability/events.py`: `git checkout --ours` + `scripts/gen_event_catalog.py` +
