@@ -503,9 +503,10 @@ folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.opera
 
 **Parte B — contração**
 
-7. Aplicar a contração (`scripts/staging/migrations.py push`, agora sem `--through`: o plano mostra só
-   `20261209100100`; depois `--apply`); conferir `has_table_privilege('rpg_api', 'app.shared_pool', 'SELECT')` =
-   falso.
+7. Aplicar a contração: `scripts/staging/migrations.py push --through 20261209100100`. O `plan` tem de
+   mostrar só `20261209100100`; **se trouxer outra versão** (migração de outra spec que pousou no meio), parar e
+   decidir antes do `--apply` (P3-4 da rodada 2). Depois `--apply`; conferir
+   `has_table_privilege('rpg_api', 'app.shared_pool', 'SELECT')` = falso.
 8. Conta B: 4 turnos mais `GET /game/state`; conta A: jogo novo com 4 turnos (passa por `count_submissions`
    e `own_entries` pela view). Logs da janela sem os eventos do R15 (c).
 9. 24 h depois do `--apply`, medir o R15 e gravar o README (contagens, códigos, ids de entrada; nada de nome,
