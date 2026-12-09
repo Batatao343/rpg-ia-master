@@ -30,6 +30,7 @@ PRESSIONADO = {
 @pytest.fixture(autouse=True)
 def _flags(monkeypatch):
     monkeypatch.setenv("RPG_CHASE_ABANDON", "on")
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
 
 
 def _round1(monkeypatch, *, chase=None, **kw):

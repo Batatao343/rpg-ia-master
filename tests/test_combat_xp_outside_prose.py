@@ -55,6 +55,7 @@ def _kill_state(monkeypatch, narrate=None):
 
 
 def test_combat_logs_have_no_reward_lines(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     cbt, state, cap = _kill_state(monkeypatch)
     out = cbt.combat_node(state)
     assert out["player"]["xp"] == 50  # R2: grant unico, regra inalterada

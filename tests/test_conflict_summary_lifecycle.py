@@ -101,6 +101,7 @@ def test_archivist_persiste_summary_uma_vez_e_limpa(monkeypatch):
 
 
 def test_grafo_real_consume_combate_loot_e_summary_no_mesmo_invoke(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     import main
     from playtest.runner import _build_initial_state
 

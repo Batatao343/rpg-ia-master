@@ -61,6 +61,9 @@ def _run(profile: str = "explorador", turns: int = TURNS):
 def _flags(monkeypatch, fauna: str, sinais: str) -> None:
     monkeypatch.setenv("RPG_FAUNA", fauna)
     monkeypatch.setenv("RPG_FAUNA_SINAIS", sinais)
+    monkeypatch.setenv(
+        "RPG_CARD_DECK", "off"
+    )  # SPEC-446: caminho antigo até o corte (golden gravado com o Baralho off)
 
 
 def test_golden_flags_off_byte_identico(monkeypatch):

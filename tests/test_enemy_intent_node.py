@@ -38,6 +38,7 @@ def _rounds(monkeypatch, n):
 
 
 def test_on_roundtrip_through_node_and_save(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     from services import conflict_orchestrator as orch
 
     monkeypatch.setenv("RPG_ENEMY_INTENT", "on")

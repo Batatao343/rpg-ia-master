@@ -111,7 +111,8 @@ def test_loot_enriquece_summary_antes_da_narracao_e_rejeita_extra(monkeypatch):
     assert "[SISTEMA] +7 de ouro" in rendered
 
 
-def test_combat_sem_inimigo_ativo_produz_summary_antes_do_loot():
+def test_combat_sem_inimigo_ativo_produz_summary_antes_do_loot(monkeypatch):
+    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     dead_enemy = {
         "id": "brutamontes_1",
         "name": "Brutamontes",
