@@ -1,6 +1,6 @@
 # SPEC-460 — Polimentos: retrato do Vorrnak no chip, aspas da fala de NPC e nota da fila no combate de cartas
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-445 (`done`: retratos do bestiário, smoke com o achado do Vorrnak), SPEC-437 (`done`: marcação de aspas, invariantes I3/I4), SPEC-427 (`done`: fila de uma ação), SPEC-436 (`done`: fila ligada por padrão).
 > **Desbloqueia:** fecha os itens 36, 37, 38 e 39 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:46-49` (445-Vorrnak, 437-L1, 437-L2, 427-R3-P3-2 e R3-P3-1).
@@ -234,3 +234,4 @@ Smoke visual (coordenador, local, sem LLM): `npm run build`, subir a API com `RP
 ## Histórico
 
 - 2026-12-09 — draft (autor: spec-author Opus), a partir dos itens 36–39 de `docs/auditorias/followups-leva-435-451-2026-12-09.md`.
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor.
