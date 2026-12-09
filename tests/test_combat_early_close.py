@@ -328,28 +328,58 @@ def test_oraculo_fim_normal_igual_saida_antecipada(monkeypatch, deck, case):
 # --------------------------------------------------------------------------------------------
 def test_saida_antecipada_replay_nao_duplica(monkeypatch, deck):
     state = _mark(_as_mina(_open(monkeypatch, deck)), "dead")
+    state["player"]["xp"] = 0
+    state["player"]["card_usage"] = {"bas_dev_golpe": {"used_this_scene": 2, "used_this_turn": 1}}
     entry = copy.deepcopy(state)
-    out1 = combat.combat_node(copy.deepcopy(state))
-    out2 = combat.combat_node(copy.deepcopy(state))
-    assert state == entry  # a entrada não é mutada
+    # sem cópia: o nó não pode mutar o estado de entrada (R10), nem o `card_usage` aninhado.
+    out1 = combat.combat_node(state)
+    assert state == entry
+    out2 = combat.combat_node(state)
+    assert state == entry
     r1, r2 = out1["combat"]["result"], out2["combat"]["result"]
     assert r1["result_event_id"] == r2["result_event_id"]
     assert out1["combat"]["encounter"]["events"] == out2["combat"]["encounter"]["events"]
     assert out1["pending_world_events"] == out2["pending_world_events"]
     assert out1["npcs"] == out2["npcs"] and out1["player"] == out2["player"]
     merged = _merge(state, out1)
-    xp = merged["player"].get("xp")
     fin = turn_finalizer_node(merged)
-    fin2 = turn_finalizer_node({**merged, **fin})
+    after1 = {**merged, **fin}
+    fin2 = turn_finalizer_node(after1)
+    after2 = {**after1, **fin2}
     assert "combat" not in fin2
-    assert merged["player"].get("xp") == xp
+    assert after2["player"].get("xp") == 0
     assert _events(out1) == [("npc_killed", MINA_CANON)]
-    assert len(_events({"pending_world_events": merged["pending_world_events"]})) == 1
+    killed = [
+        e
+        for key in ("pending_world_events", "event_log")
+        for e in after2.get(key) or []
+        if e.get("type") == "npc_killed"
+    ]
+    assert len(killed) == 1
+
+
+def _companion():
+    return {"name": "Bruna", "id": "comp_bruna", "active": True, "status": "ativo"}
+
+
+def test_saida_antecipada_mantem_party_quando_ficha_muda(monkeypatch, deck):
+    state = _mark(_as_mina(_open(monkeypatch, deck)), "dead")
+    state["party"] = [_companion()]
+    out = combat.combat_node(copy.deepcopy(state))
+    assert out["npcs"][MINA]["status"] == "morto"
+    assert [m["name"] for m in out["party"]] == ["Bruna"]
+
+
+def test_saida_antecipada_sem_mudanca_de_ficha_nao_devolve_party(monkeypatch, deck):
+    state = _mark(_open(monkeypatch, deck), "fled")
+    state["party"] = [_companion()]
+    out = combat.combat_node(copy.deepcopy(state))
+    assert "npcs" not in out and "party" not in out
 
 
 @pytest.mark.parametrize("com_manifesto", [True, False])
 def test_save_antigo_sem_inimigo_ativo_encerra(monkeypatch, deck, com_manifesto):
-    state = _mark(_as_mina(_open(monkeypatch, deck)), "dead")
+    state = _wound_hero(_mark(_as_mina(_open(monkeypatch, deck)), "dead"))
     state["combat"].pop("outcome_reason", None)
     if not com_manifesto:
         state["combat"].pop("encounter", None)
@@ -358,6 +388,7 @@ def test_save_antigo_sem_inimigo_ativo_encerra(monkeypatch, deck, com_manifesto)
     out = combat.combat_node(copy.deepcopy(saved))
     assert out["combat"]["phase"] == "ended" and out["combat"]["active"] is False
     after = _reload(_merge(saved, out))
-    assert after["combat"].get("outcome_reason") == out["combat"].get("outcome_reason")
+    assert out["combat"]["outcome_reason"] == "hero_fell"
+    assert after["combat"].get("outcome_reason") == "hero_fell"
     assert after["npcs"][MINA] == out["npcs"][MINA]
     assert after["npcs"][MINA]["status"] == "morto"
