@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -27,6 +28,8 @@ except ImportError:  # executado como script: scripts/dev e o sys.path[0]
 TIMEOUT_S = 600
 Runner = Callable[[list[str], str | None], tuple[int, str]]
 _RANK = {"pass": 0, "skip": 1, "fail": 2, "error": 3}
+_GUARD_RE = re.compile(r"^\s*#\s*red-green:\s*guarda\s*(?:—|-|:)\s*(.*\S)\s*$")
+_GUARD_OK = "OK (guarda declarada: "
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class Row:
     branch: str
     verdict: str
     ok: bool
+    guard: bool = False
 
 
 def added_tests(old_src: str | None, new_src: str) -> set[str]:
@@ -58,6 +62,27 @@ def added_tests(old_src: str | None, new_src: str) -> set[str]:
     return names(new_src) - (names(old_src) if old_src else set())
 
 
+def declared_guards(src: str) -> dict[str, str]:
+    """SPEC-443 R12: testes cuja linha acima do `def`/decorador e `# red-green: guarda — <motivo>`."""
+    lines = src.splitlines()
+    found: dict[str, str] = {}
+
+    def visit(node: ast.FunctionDef | ast.AsyncFunctionDef, prefix: str) -> None:
+        first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
+        m = _GUARD_RE.match(lines[first - 2]) if first >= 2 else None
+        if m and len(re.sub(r"\s", "", m.group(1))) >= 3 and node.name.startswith("test_"):
+            found[prefix + node.name] = m.group(1)
+
+    for node in ast.parse(src).body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            visit(node, "")
+        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            for sub in node.body:
+                if isinstance(sub, ast.FunctionDef | ast.AsyncFunctionDef):
+                    visit(sub, f"{node.name}::")
+    return found
+
+
 def junit_outcomes(xml_text: str) -> dict[str, str]:
     """`arquivo::[Classe::]nome` -> pass|fail|error|skip (parametrizados agregados)."""
     out: dict[str, str] = {}
@@ -78,7 +103,7 @@ def junit_outcomes(xml_text: str) -> dict[str, str]:
     return out
 
 
-def _row(name: str, m: str, b: str, allow_green: set[str]) -> Row:
+def _row(name: str, m: str, b: str, allow_green: set[str], guard: str | None = None) -> Row:
     red = m != "pass"
     label = "vermelho (import)" if m == "error" else ("vermelho" if red else "verde")
     if b != "pass":
@@ -87,6 +112,8 @@ def _row(name: str, m: str, b: str, allow_green: set[str]) -> Row:
         return Row(name, label, "verde", "OK", True)
     if name in allow_green:
         return Row(name, label, "verde", "OK (allow-green)", True)
+    if guard:
+        return Row(name, label, "verde", f"{_GUARD_OK}{guard[:60]})", True, guard=True)
     return Row(name, label, "verde", "FAIL: nao prova a mudanca", False)
 
 
@@ -96,6 +123,7 @@ def classify(
     branch_res: dict[str, str],
     allow_green: set[str],
     equivalence: bool,
+    guards: dict[str, str] | None = None,
 ) -> list[Row]:
     if equivalence:
         rows = []
@@ -110,7 +138,13 @@ def classify(
         msg = "FAIL: spec sem teste novo (declare --equivalence ou peca teste ao executor)"
         return [Row("(nenhum teste novo)", "-", "-", msg, False)]
     return [
-        _row(n, main_res.get(n, "error"), branch_res.get(n, "error"), allow_green)
+        _row(
+            n,
+            main_res.get(n, "error"),
+            branch_res.get(n, "error"),
+            allow_green,
+            (guards or {}).get(n),
+        )
         for n in sorted(added)
     ]
 
@@ -118,7 +152,10 @@ def classify(
 def render(rows: list[Row]) -> str:
     lines = ["| teste | main | branch | veredito |", "|---|---|---|---|"]
     lines += [f"| {r.test} | {r.main} | {r.branch} | {r.verdict} |" for r in rows]
-    lines.append(f"red_green: {sum(r.ok for r in rows)}/{len(rows)} OK")
+    summary = f"red_green: {sum(r.ok for r in rows)}/{len(rows)} OK"
+    if guards := sum(r.guard for r in rows):
+        summary += f" ({guards} guarda(s) declarada(s) verde(s) na main)"
+    lines.append(summary)
     return "\n".join(lines)
 
 
@@ -155,17 +192,24 @@ def _pytest(run: Runner, cwd: str, files: list[str], xml: Path) -> dict[str, str
     return junit_outcomes(xml.read_text(encoding="utf-8")) if xml.exists() else {}
 
 
-def _collect(run: Runner, wt: str, branch: str) -> tuple[list[str], set[str]] | str:
+def _collect(run: Runner, wt: str, branch: str) -> tuple[list[str], set[str], dict[str, str]] | str:
     rc, out = run(["git", "diff", "--name-only", "--diff-filter=AM", "-z", f"main...{branch}", "--", "tests/"], wt)  # fmt: skip
     if rc != 0:
         return f"git diff falhou: {out.strip()[:120]}"
     changed = [p for p in out.split("\0") if p]
     added: set[str] = set()
+    guards: dict[str, str] = {}
     for path in (p for p in changed if Path(p).name.startswith("test_") and p.endswith(".py")):
         new = _git_show(run, wt, branch, path) or ""
         old = _git_show(run, wt, "main", path)
-        added |= {f"{path}::{n}" for n in added_tests(old, new)}
-    return changed, added
+        new_names = {f"{path}::{n}" for n in added_tests(old, new)}
+        added |= new_names
+        guards |= {
+            f"{path}::{n}": why
+            for n, why in declared_guards(new).items()
+            if f"{path}::{n}" in new_names
+        }
+    return changed, added, guards
 
 
 def main(argv: list[str] | None = None, run: Runner | None = None) -> int:
@@ -186,12 +230,12 @@ def main(argv: list[str] | None = None, run: Runner | None = None) -> int:
     if isinstance(got, str):
         print(got, file=sys.stderr)
         return 2
-    changed, added = got
+    changed, added, guards = got
     pyfiles = [p for p in changed if Path(p).name.startswith("test_") and p.endswith(".py")]
     if not pyfiles:
         print("red_green: nenhum arquivo test_*.py novo/alterado na branch")
         return 1
-    rows = _run_both(run, wt, branch, nnn, changed, pyfiles, added, allow, equivalence)
+    rows = _run_both(run, wt, branch, nnn, (changed, pyfiles), (added, guards), allow, equivalence)
     print(render(rows))
     return 0 if all(r.ok for r in rows) else 1
 
@@ -201,12 +245,12 @@ def _run_both(
     wt: str,
     branch: str,
     nnn: str,
-    changed: list[str],
-    pyfiles: list[str],
-    added: set[str],
+    files: tuple[list[str], list[str]],
+    tests: tuple[set[str], dict[str, str]],
     allow: set[str],
     equivalence: bool,
 ) -> list[Row]:
+    (changed, pyfiles), (added, guards) = files, tests
     tmp = str(Path(wt).parent / f"rpg-redgreen-{nnn}")
     scratch = Path(tempfile.mkdtemp(prefix="rpg-redgreen-"))
     main_wt = lc.worktrees(run(["git", "worktree", "list", "--porcelain"], None)[1])[0][0]
@@ -220,7 +264,7 @@ def _run_both(
         shutil.rmtree(scratch, ignore_errors=True)
         if os.path.isdir(tmp):
             shutil.rmtree(tmp, ignore_errors=True)
-    return classify(added, main_res, branch_res, allow, equivalence)
+    return classify(added, main_res, branch_res, allow, equivalence, guards)
 
 
 if __name__ == "__main__":

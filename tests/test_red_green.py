@@ -80,3 +80,69 @@ def test_temp_worktree_removed_on_error() -> None:
 def test_bad_usage(tmp_path: Path) -> None:
     assert rg.main(["x"], lambda a, c=None: (0, "")) == 2
     assert rg.main(["999", "--allow-green"], lambda a, c=None: (0, "")) == 2
+
+
+# --- SPEC-443 R12-R13: guarda declarada no codigo ---
+
+GUARD_SRC = """\
+# red-green: guarda — a precedencia do 409 ja valia na main
+def test_a():
+    pass
+
+
+# red-green: guarda: regressao da rodada 2
+@pytest.mark.slow
+def test_b():
+    pass
+
+
+# red-green: guarda —
+def test_sem_motivo():
+    pass
+
+
+# red-green: guarda - motivo longe
+
+def test_longe():
+    pass
+
+
+class TestX:
+    # red-green: guarda - verificador de xfail
+    def test_c(self):
+        pass
+"""
+
+
+def test_declared_guards_reads_marker() -> None:
+    got = rg.declared_guards(GUARD_SRC)
+    assert set(got) == {"test_a", "test_b", "TestX::test_c"}
+    assert got["test_a"] == "a precedencia do 409 ja valia na main"
+    assert got["test_b"] == "regressao da rodada 2"
+
+
+def test_declared_guard_green_on_main_is_ok() -> None:
+    rows = rg.classify({"t"}, {"t": "pass"}, {"t": "pass"}, set(), False, {"t": "impede regressao"})
+    assert rows[0].ok and rows[0].verdict == "OK (guarda declarada: impede regressao)"
+    plain = rg.classify({"t"}, {"t": "pass"}, {"t": "pass"}, set(), False)
+    assert not plain[0].ok
+
+
+def test_declared_guard_failing_on_branch_fails() -> None:
+    rows = rg.classify({"t"}, {"t": "pass"}, {"t": "fail"}, set(), False, {"t": "guarda"})
+    assert not rows[0].ok and "nao passa na branch" in rows[0].verdict
+
+
+def test_render_counts_declared_guards() -> None:
+    rows = rg.classify(
+        {"a", "g"},
+        {"a": "fail", "g": "pass"},
+        {"a": "pass", "g": "pass"},
+        set(),
+        False,
+        {"g": "ok!"},
+    )
+    last = rg.render(rows).splitlines()[-1]
+    assert last == "red_green: 2/2 OK (1 guarda(s) declarada(s) verde(s) na main)"
+    plain = rg.classify({"a"}, {"a": "fail"}, {"a": "pass"}, set(), False)
+    assert rg.render(plain).splitlines()[-1] == "red_green: 1/1 OK"
