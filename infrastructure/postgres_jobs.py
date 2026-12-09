@@ -90,6 +90,99 @@ def _log_dead(job_id: Any, reason: str) -> None:
     log_event("job", "dead", level="error", job_ref=_job_ref(job_id), reason=reason)
 
 
+# SPEC-447: mesma chave do advisory lock de conta, usada pelo trigger
+# app.guard_deleted_account_write (supabase/migrations/20261013173632_account_lifecycle.sql:72)
+# e por AccountLifecycle.begin/export (account_lifecycle.py).
+_ACCOUNT_FENCE_LOCK_SEED = 190
+
+
+def _claim_owner_locks(connection, rows: list[dict[str, Any]]) -> list[UUID]:
+    """Ids das linhas liberadas: dono nulo ou cujo lock de conta foi obtido sem esperar.
+
+    O trigger do UPDATE pede o lock de conta do dono e esperaria a exclusao/export dele (ciclo
+    entre workers com lotes de donos cruzados). Aqui cada dono distinto e tentado uma vez com
+    ``pg_try_advisory_xact_lock``; o lock fica na transacao e o do trigger passa a ser reentrante.
+    """
+    owners = sorted({row["owner_id"] for row in rows if row["owner_id"] is not None}, key=str)
+    granted: set[UUID] = set()
+    if owners:
+        # lock na lista de selecao (uma vez por elemento do unnest), nunca num where
+        got = connection.execute(
+            "select o as owner_id, pg_try_advisory_xact_lock(hashtextextended(o::text, %s)) "
+            "as got from unnest(%s::uuid[]) as o",
+            (_ACCOUNT_FENCE_LOCK_SEED, owners),
+        ).fetchall()
+        granted = {row["owner_id"] for row in got if row["got"]}
+    return [row["id"] for row in rows if row["owner_id"] is None or row["owner_id"] in granted]
+
+
+def _mark_poisoned_dead(connection, kinds: set[str]) -> None:
+    # SPEC-236 R9: a handler that keeps killing its process (timeout/OOM) used to be
+    # re-leased forever. Expired leases that already spent max_attempts go dead instead.
+    picked = connection.execute(
+        """
+        select id, owner_id from app.jobs
+        where kind = any(%s) and status='running' and lease_until < now()
+          and attempts >= max_attempts
+        for update skip locked
+        """,
+        (list(kinds),),
+    ).fetchall()
+    ids = _claim_owner_locks(connection, picked)
+    if not ids:
+        return
+    dead_rows = connection.execute(
+        """
+        update app.jobs set status='dead',
+          last_error_code='lease_expired_max_attempts', lease_token=null,
+          lease_owner=null, lease_until=null, updated_at=now()
+        where id = any(%s::uuid[])
+        returning id
+        """,
+        (ids,),
+    ).fetchall()
+    for dead_row in dead_rows:  # SPEC-255 R5: antes so existia em SQL
+        _log_dead(dead_row["id"], "lease_expired_max_attempts")
+
+
+def _lease_rows(
+    connection,
+    kinds: set[str],
+    limit: int,
+    lease_token: UUID,
+    worker_id: str,
+    interval: timedelta,
+) -> list[dict[str, Any]]:
+    picked = connection.execute(
+        """
+        select id, owner_id from app.jobs
+        where kind = any(%s)
+          and (
+            (status in ('queued','retry') and available_at <= now()) or
+            (status='running' and lease_until < now() and attempts < max_attempts)
+          )
+        order by available_at, created_at, id
+        limit %s
+        for update skip locked
+        """,
+        (list(kinds), limit),
+    ).fetchall()
+    ids = _claim_owner_locks(connection, picked)
+    if not ids:
+        return []
+    return connection.execute(
+        """
+        update app.jobs j set
+          status='running', attempts=j.attempts+1, lease_token=%s,
+          lease_owner=%s, lease_until=now()+%s,
+          updated_at=now()
+        where j.id = any(%s::uuid[])
+        returning j.*
+        """,
+        (lease_token, worker_id, interval, ids),
+    ).fetchall()
+
+
 class PostgresJobQueue:
     def __init__(self, pool: PostgresPool, *, lease_seconds: int = 90) -> None:
         if lease_seconds <= 0:
@@ -132,48 +225,8 @@ class PostgresJobQueue:
         lease_token = uuid4()
         interval = timedelta(seconds=self.lease_seconds)
         with admin_connection(self.pool) as connection, connection.transaction():
-            # SPEC-236 R9: a handler that keeps killing its process (timeout/OOM) used to be
-            # re-leased forever. Expired leases that already spent max_attempts go dead instead.
-            dead_rows = connection.execute(
-                """
-                with poisoned as (
-                  select id from app.jobs
-                  where kind = any(%s) and status='running' and lease_until < now()
-                    and attempts >= max_attempts
-                  for update skip locked
-                )
-                update app.jobs j set status='dead',
-                  last_error_code='lease_expired_max_attempts', lease_token=null,
-                  lease_owner=null, lease_until=null, updated_at=now()
-                from poisoned where j.id=poisoned.id
-                returning j.id
-                """,
-                (list(kinds),),
-            ).fetchall()
-            for dead_row in dead_rows:  # SPEC-255 R5: antes so existia em SQL
-                _log_dead(dead_row["id"], "lease_expired_max_attempts")
-            rows = connection.execute(
-                """
-                with picked as (
-                  select id from app.jobs
-                  where kind = any(%s)
-                    and (
-                      (status in ('queued','retry') and available_at <= now()) or
-                      (status='running' and lease_until < now() and attempts < max_attempts)
-                    )
-                  order by available_at, created_at, id
-                  limit %s
-                  for update skip locked
-                )
-                update app.jobs j set
-                  status='running', attempts=j.attempts+1, lease_token=%s,
-                  lease_owner=%s, lease_until=now()+%s,
-                  updated_at=now()
-                from picked where j.id=picked.id
-                returning j.*
-                """,
-                (list(kinds), limit, lease_token, worker_id, interval),
-            ).fetchall()
+            _mark_poisoned_dead(connection, kinds)
+            rows = _lease_rows(connection, kinds, limit, lease_token, worker_id, interval)
         return [
             LeasedJob(
                 job_id=row["id"],

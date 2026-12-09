@@ -201,7 +201,7 @@ def test_lease_expiry_dead_logged(capsys, monkeypatch):
     from infrastructure import postgres_jobs
 
     dead_id = uuid.uuid4()
-    conn = _Conn([[{"id": dead_id}], []])
+    conn = _Conn([[{"id": dead_id, "owner_id": None}], [{"id": dead_id}], []])
 
     @contextmanager
     def fake_admin(_pool):

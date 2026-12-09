@@ -1,6 +1,6 @@
 # SPEC-447 — Fila de jobs: `lease` sem espera na cerca de conta (deadlock entre donos)
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** gate da SPEC-440 (branch `spec-440`, sha `4768acad`): `tests/test_multiworker_local.py` vermelho com
 > `DeadlockDetected` nos runs `48291985689` e `48291994986` do `audit-local`, depois de 4 runs verdes no mesmo
@@ -254,9 +254,9 @@ worker ativo drena a fila sem disputa. `jobs_succeeded == 4` continua valendo (I
 - [ ] R1–R7 e R10 cobertos pelos testes da Etapa 1, verdes.
 - [ ] Vermelho antes registrado: run do `audit-local` com os testes novos falhando por `TimeoutError` (Etapa 1.3).
 - [ ] Verde depois: JUnit do `audit-local` com os dois testes novos executados, sem `<skipped>` (R8; item 34 do guia).
-- [ ] `tests/test_job_logging.py`, `tests/test_rls_runtime_config.py`, `tests/test_size_budget.py` verdes; `ruff check`
+- [x] `tests/test_job_logging.py`, `tests/test_rls_runtime_config.py`, `tests/test_size_budget.py` verdes; `ruff check`
       sem achado; `size_budget.py` rc 0.
-- [ ] Nenhuma migração nova; `supabase/migrations/` sem diff.
+- [x] Nenhuma migração nova; `supabase/migrations/` sem diff.
 - [ ] `uv run pytest` verde (suíte completa offline, no pouso).
 - [ ] Guard de FallbackLLM: não se aplica (sem LLM).
 - [ ] Saves antigos: não se aplica (nenhum formato persistido muda; colunas e estados de `app.jobs` iguais).
