@@ -159,6 +159,82 @@ def test_migration_apply_repair_and_push_with_fake_conn(tmp_path):
     assert executed[1][1] == ("20260101000003", ["select 1;"], "c")
 
 
+_EXPAND, _CONTRACT = "20261209100000", "20261209100100"
+
+
+def test_push_through_holds_back_later_migrations():
+    """SPEC-441 P1-1: expand and contract ship in the same branch; `--through` applies only up to the
+    given version, so the contract waits for the deploy of the code that reads the view."""
+    local = [
+        {"version": _EXPAND, "name": "shared_pool_tenant_view"},
+        {"version": _CONTRACT, "name": "shared_pool_tenant_view_contract"},
+    ]
+    pending = [_EXPAND, _CONTRACT]
+    assert migrations.cut_pending(local, pending, _EXPAND) == ([_EXPAND], [_CONTRACT])
+    assert migrations.cut_pending(local, pending, _CONTRACT) == (pending, [])
+    assert migrations.cut_pending(local, pending, None) == (pending, [])
+
+
+def test_push_through_refuses_a_version_that_is_not_a_local_migration():
+    """A typo must not silently apply nothing (or everything)."""
+    local = [{"version": _EXPAND, "name": "shared_pool_tenant_view"}]
+    with pytest.raises(common.GuardError):
+        migrations.cut_pending(local, [_EXPAND], "20261209100001")
+    with pytest.raises(common.GuardError):
+        migrations.cut_pending(local, [_EXPAND], "shared_pool_tenant_view")
+
+
+def test_through_is_only_accepted_by_push():
+    ok = migrations.parse_args(["push", "--confirm-staging", REF, "--through", _EXPAND])
+    assert (ok.mode, ok.through) == ("push", _EXPAND)
+    assert migrations.parse_args(["push", "--confirm-staging", REF]).through is None
+    for mode in ("status", "repair"):
+        with pytest.raises(common.GuardError):
+            migrations.parse_args([mode, "--confirm-staging", REF, "--through", _EXPAND])
+
+
+def test_push_plan_reports_what_through_held_back(monkeypatch, tmp_path):
+    """The evidence names the migrations left for later, and only the cut is applied."""
+    for version, name in ((_EXPAND, "expand"), (_CONTRACT, "contract")):
+        (tmp_path / f"{version}_{name}.sql").write_text("select 1;", encoding="utf-8")
+    applied: list[tuple[str, str]] = []
+
+    class Tx:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def transaction(self):
+            return Tx()
+
+        def execute(self, sql, params=None):
+            if sql.startswith("insert into supabase_migrations"):
+                applied.append((params[0], params[2]))
+            return self
+
+        def fetchall(self):
+            return list(applied)
+
+    import psycopg
+
+    monkeypatch.setattr(psycopg, "connect", lambda *a, **k: Conn())
+    result = migrations.run("push", "dsn", apply=True, directory=tmp_path, through=_EXPAND)
+    assert result["plan"] == [_EXPAND]
+    assert result["held_back"] == [_CONTRACT]
+    assert result["pushed"] == [_EXPAND]
+    assert [version for version, _ in applied] == [_EXPAND]
+    assert result["status_after"]["pending"] == [_CONTRACT]
+
+
 def test_real_local_migrations_parse():
     rows = migrations.local_migrations()
     assert rows and all(len(r["version"]) == 14 for r in rows)
