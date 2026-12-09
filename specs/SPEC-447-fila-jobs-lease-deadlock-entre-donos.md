@@ -1,6 +1,6 @@
 # SPEC-447 — Fila de jobs: `lease` sem espera na cerca de conta (deadlock entre donos)
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** gate da SPEC-440 (branch `spec-440`, sha `4768acad`): `tests/test_multiworker_local.py` vermelho com
 > `DeadlockDetected` nos runs `48291985689` e `48291994986` do `audit-local`, depois de 4 runs verdes no mesmo
