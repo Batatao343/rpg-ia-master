@@ -21,7 +21,7 @@
 ## Próximos passos
 
 1. **Leva em curso, nesta ordem:** **447** (`lease` tenta o lock do dono sem esperar; revisão Opus) → **440** (rebase, 8 runs verdes do `audit-local`, pouso) → **441** (revisão, pouso, smoke no staging com 2 migrações, medição 24 h depois). Em paralelo: 442 e 443.
-2. **Sem spec escrita:** 444 (embedding sem log, memória vetorial com acento; em autoria), 445 (6 retratos do bestiário), 446 (baralho por default, 384 G2), 448 (os 2 testes pulados do gate da 440). Follow-ups sem spec: da 447, da 438 e da 439 (`CHANGELOG.md`, 08 e 09/12).
+2. **Sem spec escrita:** 444 (embedding sem log, memória vetorial com acento; em autoria), 445 (6 retratos do bestiário), 446 (baralho por default, 384 G2), 448 (os 2 testes pulados do gate da 440). Follow-ups sem spec: 447, 438 e 439 (`CHANGELOG.md`, 08–09/12).
 3. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
 4. **429 §6.3:** conferir o 1º `stream_interrupted` no staging (nenhum desde 05/12).
 
@@ -37,7 +37,7 @@ Só ação externa do dono; "quando ele disser" = o que o coordenador executa na
 | **SPEC-429** | liberar ~US$ 0,01 na chave Groq (§6.1–6.2); saldo no DeepSeek e `GOOGLE_API_KEY` no staging | "pode calibrar" → `done` |
 | **SPEC-380** | aprovar o lote no `eval-governance` (D6) e criar o environment `llm-playtest` com as 3 chaves (D2) | "feito" → smoke e playtest semanal |
 | **Dependabot** | #83: um teste de eval fixa `@playwright/test` em `^1.64.1` (snapshot visual); #81 pede `eval-governance`; #77 e #75 são major | resposta por PR |
-| **Branches** | apagar `spec-214`, `spec-383-etapa4-wip`, o stash da 349 e as remotas antigas já contidas na `main` (o classificador nega ao coordenador) | comandos no relatório de 08/12 |
+| **Branches** | apagar `spec-214`, `spec-383-etapa4-wip`, o stash da 349 e as remotas antigas já contidas na `main` (negado ao coordenador) | comandos no relatório de 08/12 |
 | **Vídeos** | assistir os shorts; confirmar que as artes do pacote foram feitas com IA | — |
 | Supabase Auth | ligar proteção contra senha vazada no painel | — |
 | Conta no staging (R-01) | entrar no staging e confirmar o e-mail | "confirmei" → fechar R-01 |
