@@ -65,6 +65,11 @@ class PostgresSharedPoolStore:
     def __init__(self, pool: Any) -> None:
         self.pool = pool
 
+    def _read_relation(self) -> str:
+        """SPEC-441 R10: o `rpg_api` le a view sem dados de origem alheios; o resto, a tabela."""
+        assumes = getattr(self.pool, "assumes_request_role", None)
+        return "app.shared_pool_tenant" if callable(assumes) and assumes() else "app.shared_pool"
+
     def _admin(self):
         from infrastructure.db_roles import admin_connection
 
@@ -108,7 +113,7 @@ class PostgresSharedPoolStore:
     def get(self, entry_id: str) -> SharedPoolEntry | None:
         with self.pool.connection() as db:
             row = db.execute(
-                f"select {_COLUMNS} from app.shared_pool where entry_id=%s", (entry_id,)
+                f"select {_COLUMNS} from {self._read_relation()} where entry_id=%s", (entry_id,)
             ).fetchone()
         return _row_to_entry(row) if row else None
 
@@ -180,7 +185,7 @@ class PostgresSharedPoolStore:
             where.append("origin_game_id=%s")
             values.append(origin_game_id)
         sql = (
-            f"select {_COLUMNS} from app.shared_pool where {' and '.join(where)} "
+            f"select {_COLUMNS} from {self._read_relation()} where {' and '.join(where)} "
             "order by created_at, entry_id"
         )
         if limit is not None:
@@ -209,7 +214,7 @@ class PostgresSharedPoolStore:
     def count_submissions(self, owner_id: UUID | None, since: datetime) -> int:
         with self.pool.connection() as db:
             row = db.execute(
-                """select count(*) as n from app.shared_pool
+                f"""select count(*) as n from {self._read_relation()}
                     where origin_owner_id is not distinct from %s and created_at >= %s
                       and status <> 'local_only'""",
                 (owner_id, since),

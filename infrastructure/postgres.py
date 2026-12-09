@@ -157,6 +157,15 @@ class PostgresPool:
         with self._checkout(request_scoped=True) as connection:
             yield connection
 
+    def assumes_request_role(self) -> bool:
+        """True se a conexao de request vai assumir `rpg_api` (a mesma condicao do
+        `SET LOCAL ROLE` em `_checkout`): RLS de request ligado e principal ativo."""
+        if not self._request_rls:
+            return False
+        from infrastructure.request_context import active_principal
+
+        return active_principal() is not None
+
     def _system_routed(self) -> bool:
         """SPEC-410: sem principal, a marca de sistema manda ao pool admin; sem marca, o modo
         (`shadow` conta, `on` levanta). Principal presente (ou RLS desligado) nao passa aqui."""
