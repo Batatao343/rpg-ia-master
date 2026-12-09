@@ -1,6 +1,6 @@
 # SPEC-442 — descanso-npc-apresentado-gravado-sem-ia
 
-> **Status:** `implemented` (09/12: executor concluiu o código e os testes offline; falta CI, revisão, suíte completa e smoke de staging) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (09/12: código pousado com revisão Opus `APPROVED_WITH_FOLLOWUPS` em 2 rodadas, suíte completa no `validate` do PR #92 (run `48300310127`) e smoke local com DeepSeek real (`docs/spec442/smoke.md`); a flag `RPG_ARCHIVE_RECORD` não muda de default. Falta para `done`: repetir o `shadow` no staging, §6 item 5) · antes `implemented` (09/12: executor concluiu o código e os testes offline; falta CI, revisão, suíte completa e smoke de staging) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-422 (`in-progress`; o código da marca `archive_record` e do registro T1 está pousado na `main` com a flag `off`, e é sobre ele que esta spec trabalha), SPEC-318 (`done`, ficha provisória do NPC e nó `enrich`). Esta spec **não** depende da promoção a `on` da 422.
 > **Desbloqueia:** a medição conclusiva de `would_skip` da SPEC-422 (§6.5) e, por ela, a decisão de promover `RPG_ARCHIVE_RECORD` a `on` (que continua dependendo do R12(b) da 422, do A/B e da leitura de 5 pares).
@@ -337,7 +337,7 @@ monta descanso com NPC antes do hand-back.
 - [x] Golden da SPEC-382 sem diff (`off` idêntico, I1)
 - [x] `tests/test_size_budget.py` verde sem `--update`; `agents/archivist.py` e `agents/storyteller.py` sem diff
 - [x] Catálogo de eventos regerado sem outro diff além de `archivist.rest_unmarked`
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador)
+- [x] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador) (no CI: `validate` do PR #92, run `48300310127` em `b8de5f9e`, jobs `test`, `api-fuzz` e `types`; `audit-local` verde no mesmo sha; dono, 08/12: CI por PR)
 - [x] Nenhum `with_structured_output` novo; guard de FallbackLLM do arquivista intacto (`archivist.py:1008`)
 - [x] Saves antigos continuam carregando (nenhum campo persistido novo; I9)
 - [x] Smoke local §6 itens 1–4 com DeepSeek real registrado em `docs/spec442/smoke.md` (09/12: 20 turnos, ~US$ 0,08; item 1 sem `rest_unmarked` em `shadow`, o evento saiu em `on`)
