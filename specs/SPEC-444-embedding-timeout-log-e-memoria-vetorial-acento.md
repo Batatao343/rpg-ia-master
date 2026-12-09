@@ -1,6 +1,6 @@
 # SPEC-444 — Busca vetorial que some sem log e memória de sessão que não grava em caminho com acento
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12 executor; suíte completa e pouso com o coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-419 (prazo e disjuntor do embedding) e SPEC-234 (gravação do índice em diretório temporário), ambas `done`
 > **Desbloqueia:** roteiro §6.2 da SPEC-419 com qualquer valor aceito; memória de sessão e reindexação no checkout principal (`…\Área de Trabalho\…`)
@@ -128,7 +128,7 @@ A Etapa B não cria thread. Duas gravações concorrentes no mesmo índice já s
 
 ### Etapa 0 — Confirmar e medir (sem código de produto)
 
-1. Confirmar `wc -l rag.py` = teto em `tests/size_budget.json` (1643 na autoria) e o tamanho de `_embed` (81 linhas na autoria).
+1. Confirmar `wc -l rag.py` = teto em `tests/size_budget.json` (1643 na autoria; 1640 depois, teto apertado) e o tamanho de `_embed` (81 linhas na autoria).
 2. **Medido em 09/12 (coordenador):** `vercel env ls production` (54 variáveis `RPG_*`) e `vercel env ls preview` (2) no projeto do staging, filtrados por `RPG_EMBEDDING`: vazio nos dois. O staging usa o default de 6,0 s.
 3. `RPG_PROJECTION_WAIT_SECONDS`: conferido pelo coordenador em 09/12; última linha do inventário preenchida.
 4. Ler `CASOS_QUE_O_REVISOR_PEDE.md` § persistência e § concorrência e marcar o que se aplica.
@@ -167,13 +167,13 @@ Usar o `Provider`/MockTransport que o arquivo já tem.
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R5 com os testes da Etapa A1 verdes, e esses mesmos testes vermelhos no commit anterior à A2 (registrar no hand-back).
-- [ ] R6–R9 com os testes da Etapa B1 verdes; `test_save_index_entrega_caminho_relativo_ao_faiss` vermelho antes da B2.
-- [ ] `test_memoria_de_sessao_round_trip_em_cwd_com_acento` rodado no Windows: vermelho antes da B2 e verde depois.
-- [ ] `wc -l rag.py` ≤ teto; `tests/test_size_budget.py` verde; funções novas ≤ 60 linhas.
-- [ ] `tests/test_log_event_registry.py` e `tests/test_flag_registry.py` verdes; catálogo regenerado sem diff.
-- [ ] Índice antigo abre (I6) e o formato em disco não muda (R7).
-- [ ] Sem `with_structured_output` novo (guard de FallbackLLM: não se aplica).
+- [x] R1–R5 com os testes da Etapa A1 verdes, e esses mesmos testes vermelhos no commit anterior à A2 (registrar no hand-back).
+- [x] R6–R9 com os testes da Etapa B1 verdes; `test_save_index_entrega_caminho_relativo_ao_faiss` vermelho antes da B2.
+- [x] `test_memoria_de_sessao_round_trip_em_cwd_com_acento` rodado no Windows: vermelho antes da B2 e verde depois.
+- [x] `wc -l rag.py` ≤ teto; `tests/test_size_budget.py` verde; funções novas ≤ 60 linhas.
+- [x] `tests/test_log_event_registry.py` e `tests/test_flag_registry.py` verdes; catálogo regenerado sem diff.
+- [x] Índice antigo abre (I6) e o formato em disco não muda (R7).
+- [x] Sem `with_structured_output` novo (guard de FallbackLLM: não se aplica).
 - [ ] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador).
 - [ ] Smoke da §6 registrado.
 

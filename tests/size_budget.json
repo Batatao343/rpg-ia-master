@@ -19,7 +19,7 @@
   "playtest/profiles.py": 1497,
   "playtest/runner.py": 1906,
   "playtest/telemetry.py": 1664,
-  "rag.py": 1643,
+  "rag.py": 1640,
   "routes/turn.py": 1379,
   "scripts/migrate_bestiary_v4.py": 1365,
   "services/card_effects.py": 1817,
