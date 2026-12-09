@@ -8,7 +8,7 @@
 
 ## Estado em 10 linhas
 
-- **staging = `e8168ade` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` fora do preset e da Vercel (vale o default `on`). 7 crons. Kill switch `image_generation` desligado lá.
+- **staging = `e8168ade` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` fora do preset e da Vercel (vale o default `on`). 7 crons.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
 - **Fechadas de 06 a 09/12:** 297, 413, 423, 427, 428 (NO_GO), 435 a 440 e 442 a 451.
 - **441 (`in-progress`): não ligar o pool compartilhado em produção.** O R15(b) deu 41,8 % de promoção contra o piso de 70 % (51 rejeições `eval_lore`; `docs/spec441/README.md`). Diagnosticar exige ler o motivo das rejeições (texto gerado): decisão do dono.
@@ -22,9 +22,8 @@
 
 1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
 2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte (os gêmeos `on` do ciclo com reload pousaram na 451).
-3. **Follow-ups sem spec** (`CHANGELOG.md`, 08–09/12): 438, 439, 441 (P3-2 antes de `reprocess` em produção), 442 (P3-3 antes de promover a flag), 444 (P3-4), 445 (recorte do Vorrnak), 448 (P2-1), 449 (P3-1 a P3-3; variantes E, Google Play; F, writers de um dono; G, `discard_after`), 450 (mesma janela nas mutações), `check_storage` do `smoke_ab`.
-4. **Até fevereiro de 2027:** apagar o código de `RPG_NARRATION_SIZE` (22/02) e o de `RPG_ACTION_QUEUE` (28/02).
-5. **429 §6.3:** conferir o 1º `stream_interrupted` no staging (nenhum desde 05/12).
+3. **Onda de follow-ups (452 a 463, `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** 39 itens abertos viraram specs: 452 viagem, 453 arquivista, 454 pool admin, 455 cerca de conta, 456 mutações `stale_version`, 457 combate sem inimigo, 458 tooling e flakes de relógio, 459 flakes e2e, 460 polimento, 461 e 462 aposentar `RPG_NARRATION_SIZE` e `RPG_ACTION_QUEUE`, 463 persona do pool como dado. Depois: eval do arquivista (422 R12b), `eval_lore` do pool (441 R15b), flags que vencem em 25/01.
+4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging (7 dias do deploy de 05/12).
 
 ## Bloqueios no dono
 
@@ -75,6 +74,7 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 Só o coordenador escreve aqui (≤ 6 linhas por frente); nova onda → mover para `CHANGELOG.md`.
 
 - Piso de RAM liberado pelo dono só em 08/12; desde 09/12 vale de novo. CI por PR vale para toda a leva.
+- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados; liberou executar os próximos passos. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem da onda: 452, 453, 457, 460, 454, 458, 459, 455, 456, 461, 462, 463.
 
 ## Como rodar
 
