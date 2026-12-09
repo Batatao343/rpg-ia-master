@@ -315,12 +315,14 @@ def test_gate_includes_lote_a_after_the_original_files():
     assert "tests/test_rls_effective.py" in gate.SECURITY_TEST_FILES
 
 
-def test_gate_includes_lote_b_after_lote_a():
+def test_gate_includes_lotes_b_and_c_in_order():
     """SPEC-440 §3.2: lote B (carteira, finops, cotas, cobrança) segue o lote A, incluindo o I7 da 429."""
     infra = gate.INFRA_TEST_FILES
     assert infra[21] == "tests/test_bug_finops_wallet_jobs_local.py"
     assert infra[35] == "tests/test_spec236_races_local.py"
-    assert len(infra) == 36
+    assert len(infra) == 50
+    assert infra[36] == "tests/test_account_read_model_local.py"
+    assert infra[49] == "tests/test_spec352_creature_portraits_db.py"
 
 
 def test_gate_runs_spec413_proofs():

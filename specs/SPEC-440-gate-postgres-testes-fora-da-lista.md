@@ -243,6 +243,8 @@ job `infra-browser` 3 min 56 s (20:12:40 → 20:16:36 UTC), skips no JUnit do ar
 | baseline | `183fba4f` | `48150977423` | 63 s | 3 min 56 s | 83 / 0 / 1 / 0 |
 | A | `3250297d` (antes do rebase `0c6a5214`) | `48153989035` | 60 s | 3 min 31 s | 118 / 0 / 1 / 0 |
 | B | `ed4c1b99` | `48155111252` | 78 s | 3 min 45 s | 312 / 26 / 1 / 0 |
+| B (2ª rodada) | `092bf810` | `48156321944` | 79 s | 3 min 52 s | 338 / 0 / 1 / 0 |
+| C | (commit do lote C; run pendente) | | | | |
 
 Execução (executor, 08/12): Etapa 1 em `ee3fef97`; Lote A incluído no commit seguinte, run pendente
 (coordenador). Decisões: (1) o skip do baseline, `test_espolio_replay_with_same_action_id_pays_once`,
@@ -255,11 +257,12 @@ R5 proibiria; o R6 impede que sobre no `done`); (3) lote A: login contra a API d
 `RPG_TEST_RUNTIME_DATABASE_URL`, com senha de teste dada ao `rpg_runtime` pelo gate.
 
 Lote A: 119 testes em 25 arquivos; 35 novos todos executados e sem skip (`test_rls_effective` 11, `test_spec297_shared_pool_local` 13, `test_runtime_role_local` 5, `test_session_hardening_local` 2, `test_owner_tables_inventory` 2, `test_account_auth_gotrue_local` 1, `test_hosted_supabase_local` 1); nenhuma falha a classificar.
+Lote C: único login contra a API do gate está em `test_projection_db_local::test_http_stream_post_response_db_e2e`, que exige servidor em `post_response`; ficou em `ALLOWED_SKIPS` (R9.3b, `ambiente`) porque ligar o modo no servidor compartilhado mudaria os outros testes. Logins novos: 0.
 Lote B: arquivos mistos (`test_spec196_finops`, `test_spec197_daily_cap`, `test_spec195_followups`, `test_spec195_reconciliation`) entram inteiros (R13); logins novos na API do gate: 0 (total 3).
 
 | Arquivo | Teste | Classe (R9) | Evidência | Ação | Run |
 |---|---|---|---|---|---|
-| `test_stripe_checkout_local`, `test_stripe_checkout_concurrency_local` | 26 (23 + 3), todos na fixture | 1 teste podre (relógio fixo) | `PricingUnavailable: rate card ausente ou stale` em `shard_pricing.py:185`; a fixture fixava `at = datetime(2026, 10, 13, 12)` (`:63`/`:70`), anterior ao card instalado de 04/12 (`age < 0`) | `at = card_epoch()` (helper de `tests/fakes/local_pricing.py`, já coberto por `test_card_epoch_is_inside_every_installed_window`); concorrência passa a `installed_card_max_age_seconds(at)`; nenhuma asserção mudou | `48155111252` |
+| `test_stripe_checkout_local`, `test_stripe_checkout_concurrency_local` | 26 (23 + 3), todos na fixture | 1 teste podre (relógio fixo) | `PricingUnavailable: rate card ausente ou stale` em `shard_pricing.py:185`; a fixture fixava `at = datetime(2026, 10, 13, 12)` (`:63`/`:70`), anterior ao card instalado de 04/12 (`age < 0`) | `at = card_epoch()` (helper de `tests/fakes/local_pricing.py`, já coberto por `test_card_epoch_is_inside_every_installed_window`); concorrência passa a `installed_card_max_age_seconds(at)`; nenhuma asserção mudou | `48155111252`; resolvida em `48156321944` |
 
 ### 3.4 Arquivos
 

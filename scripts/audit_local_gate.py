@@ -68,6 +68,21 @@ INFRA_TEST_FILES = (
     "tests/test_stripe_checkout_concurrency_local.py",
     "tests/test_spec235_reclaim_local.py",
     "tests/test_spec236_races_local.py",
+    # SPEC-440 lote C (persistência, privacidade, retenção, memória vetorial), na ordem do lote:
+    "tests/test_account_read_model_local.py",
+    "tests/test_audit_export_local.py",
+    "tests/test_game_delete_purges_blobs.py",
+    "tests/test_game_transfer_local.py",
+    "tests/test_operation_recovery_local.py",
+    "tests/test_pgvector_memory_local.py",
+    "tests/test_postgres_migration_local.py",
+    "tests/test_projection_db_local.py",
+    "tests/test_spec222_privacy_local.py",
+    "tests/test_spec222_retention_local.py",
+    "tests/test_spec234_pgvector_profile_local.py",
+    "tests/test_spec279_usage_retention_local.py",
+    "tests/test_spec280_orphan_games_local.py",
+    "tests/test_spec352_creature_portraits_db.py",
 )
 
 
@@ -96,25 +111,6 @@ EXCLUDED_TEST_FILES: dict[str, Exclusion] = {
         "CSRF e cookies em memória; nenhum teste lê banco e todos passam na suíte default",
     ),
     **{
-        f"tests/{name}.py": _pending("C")
-        for name in (
-            "test_account_read_model_local",
-            "test_audit_export_local",
-            "test_game_delete_purges_blobs",
-            "test_game_transfer_local",
-            "test_operation_recovery_local",
-            "test_pgvector_memory_local",
-            "test_postgres_migration_local",
-            "test_projection_db_local",
-            "test_spec222_privacy_local",
-            "test_spec222_retention_local",
-            "test_spec234_pgvector_profile_local",
-            "test_spec279_usage_retention_local",
-            "test_spec280_orphan_games_local",
-            "test_spec352_creature_portraits_db",
-        )
-    },
-    **{
         f"tests/{name}.py": _pending("D")
         for name in ("test_multiworker_local", "test_chaos_local", "test_browser_local")
     },
@@ -126,6 +122,12 @@ ALLOWED_SKIPS: dict[str, str] = {
     "tests.test_mutation_api_local::test_espolio_replay_with_same_action_id_pays_once": (
         "2026-12-08: campanha local sem espólio pendente / flag RPG_CARD_REWARDS desligada "
         "(baseline run 48150977423); o teste se auto-pula por pré-condição de dados"
+    ),
+    # SPEC-440 lote C (R9.3b): o teste pede o servidor do gate em RPG_PROJECTION_MODE=post_response,
+    # o que mudaria o comportamento dos demais testes da API compartilhada; precisa de 2º servidor.
+    "tests.test_projection_db_local::test_http_stream_post_response_db_e2e": (
+        "2026-12-09: ambiente; servidor local em post_response não informado "
+        "(RPG_AUDIT_PROJECTION_MODE); as outras 8 provas do arquivo rodam"
     ),
 }
 
@@ -293,7 +295,7 @@ def main() -> int:
         # Hoje são 3 POST /auth/login (2 em test_http_idor_local, 1 em
         # test_mutation_api_local); o storage loga direto no GoTrue e não conta. SPEC-440
         # lote A soma 0: test_session_hardening_local usa TestClient em processo (outro IP,
-        # outras chaves), os demais não logam; lote B soma 0 (TestClient em processo ou só SQL). Teto do R11: 15 por run. Arquivo
+        # outras chaves), os demais não logam; lote B soma 0 (TestClient em processo ou só SQL); lote C soma 0 (o único login, em test_projection_db_local, fica pulado em ALLOWED_SKIPS). Teto do R11: 15 por run. Arquivo
         # novo: login com escopo de módulo, nunca por teste. Nunca afrouxar o limiter de
         # produção para caber aqui.
         result_code = subprocess.run(
