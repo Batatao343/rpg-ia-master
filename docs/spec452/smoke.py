@@ -3,7 +3,7 @@
 Cinco textos de viagem em jogo novo de Nova Arcádia. Por turno: local antes e depois (`GET /game/map`),
 origem da rota no log do turno, chamadas de LLM do turno e se o `rpg.intent_guard` recusou viagem.
 Uso: bash scripts/dev/py.sh docs/spec452/smoke.py [saida.json] [--mock]   (precisa do `.env` local, nunca impresso;
-em worktree, RPG_SMOKE_ENV=<caminho do .env do checkout principal>)
+em worktree, SMOKE_ENV_FILE=<caminho do .env do checkout principal>)
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ sys.path.insert(0, ".")
 
 from dotenv import load_dotenv  # noqa: E402
 
-# Worktree não tem `.env`: RPG_SMOKE_ENV aponta o do checkout principal (só nomes, nunca valores).
-load_dotenv(os.environ.get("RPG_SMOKE_ENV") or ".env")
+# Worktree não tem `.env`: SMOKE_ENV_FILE aponta o do checkout principal (só nomes, nunca valores).
+load_dotenv(os.environ.get("SMOKE_ENV_FILE") or ".env")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
