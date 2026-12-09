@@ -139,3 +139,142 @@ def test_ci_rejects_non_spec_target(repo: tuple[Path, Path]) -> None:
     out = _wt(main, root, "ci", "main", RPG_WT_PUSH="1")
     assert out.returncode == 2
     assert "spec-NNN" in out.stderr
+
+
+# --- SPEC-443 R5-R8: `wt.sh ci` com nova tentativa, PR opcional e sync antes do push ---
+
+GH_FAKE = """#!/usr/bin/env bash
+# gh falso: grava os argumentos; `workflow run` falha GH_FAIL_TIMES vezes com GH_FAIL_TEXT.
+echo "$*" >> "$GH_LOG"
+case "$1 $2" in
+  "pr list") cat "$GH_PRLIST" 2>/dev/null || echo "[]"; exit 0;;
+  "pr create") echo "https://example.invalid/pull/9"; exit 0;;
+  "workflow run")
+    n=$(grep -c '^workflow run' "$GH_LOG")
+    if [ "$n" -le "${GH_FAIL_TIMES:-0}" ]; then echo "$GH_FAIL_TEXT" >&2; exit 1; fi
+    exit 0;;
+esac
+exit 0
+"""
+
+INDEX_FAKE = r"""import pathlib
+import re
+import sys
+
+if sys.argv[1:2] == ["build"]:
+    head = pathlib.Path("specs/SPEC-999-t.md").read_text(encoding="utf-8")
+    m = re.search(r"Status:\*\* `([^`]+)`", head)
+    pathlib.Path("specs/index.yaml").write_text("specs:\n- status: " + m.group(1) + "\n", encoding="utf-8")
+"""
+
+
+@pytest.fixture
+def ci_repo(repo: tuple[Path, Path], tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    main, root = repo
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    (main / "scripts" / "spec_index.py").write_text(INDEX_FAKE, encoding="utf-8")
+    (main / "specs" / "index.yaml").write_text("specs:\n- status: in-progress\n", encoding="utf-8")
+    _git(main, "remote", "add", "origin", origin.as_posix())
+    _git(main, "commit", "-qam", "fake index")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(GH_FAKE, encoding="utf-8", newline="\n")
+    gh.chmod(0o755)
+    import os
+
+    env = {
+        "PATH": f"{bin_dir.as_posix()}{os.pathsep}{os.environ['PATH']}",
+        "GH_LOG": (tmp_path / "gh.log").as_posix(),
+        "GH_PRLIST": (tmp_path / "prlist.json").as_posix(),
+        "RPG_WT_GH_RETRY_SLEEP": "0",
+        "RPG_WT_PUSH": "1",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+    return main, root, env
+
+
+def _gh_calls(env: dict[str, str]) -> list[str]:
+    log = Path(env["GH_LOG"])
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def test_ci_retries_gh_on_network_error(ci_repo: tuple[Path, Path, dict[str, str]]) -> None:
+    main, root, env = ci_repo
+    _branch_changes_x(main, root)
+    out = _wt(
+        main,
+        root,
+        "ci",
+        "999",
+        GH_FAIL_TIMES="1",
+        GH_FAIL_TEXT="net/http: TLS handshake timeout",
+        **env,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert _gh_calls(env) == ["workflow run audit-local.yml --ref spec-999"] * 2
+
+
+def test_ci_does_not_retry_other_gh_errors(ci_repo: tuple[Path, Path, dict[str, str]]) -> None:
+    main, root, env = ci_repo
+    _branch_changes_x(main, root)
+    out = _wt(main, root, "ci", "999", GH_FAIL_TIMES="5", GH_FAIL_TEXT="HTTP 404: Not Found", **env)
+    assert out.returncode == 1
+    assert "HTTP 404" in out.stderr
+    assert len(_gh_calls(env)) == 1
+
+
+def test_ci_gives_up_after_three_network_errors(ci_repo: tuple[Path, Path, dict[str, str]]) -> None:
+    main, root, env = ci_repo
+    _branch_changes_x(main, root)
+    out = _wt(
+        main, root, "ci", "999", GH_FAIL_TIMES="9", GH_FAIL_TEXT="dial tcp: i/o timeout", **env
+    )
+    assert out.returncode == 1
+    assert len(_gh_calls(env)) == 3
+    assert "gh workflow run audit-local.yml --ref spec-999" in out.stderr
+
+
+def test_ci_syncs_index_before_push(ci_repo: tuple[Path, Path, dict[str, str]]) -> None:
+    main, root, env = ci_repo
+    assert _wt(main, root, "new", "999").returncode == 0
+    wt = root / "rpg-spec-999"
+    spec = wt / "specs" / "SPEC-999-t.md"
+    spec.write_text(
+        spec.read_text(encoding="utf-8").replace("in-progress", "done"), encoding="utf-8"
+    )
+    _git(wt, "commit", "-qam", "status done")
+    out = _wt(main, root, "ci", "999", **env)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert _git(main, "log", "-1", "--format=%s", "origin/spec-999") == "chore: sync spec index"
+    assert "status: done" in _git(main, "show", "origin/spec-999:specs/index.yaml")
+
+
+def test_ci_pr_is_idempotent(ci_repo: tuple[Path, Path, dict[str, str]]) -> None:
+    main, root, env = ci_repo
+    _branch_changes_x(main, root)
+    out = _wt(main, root, "ci", "999", "--pr", **env)
+    assert out.returncode == 0, out.stdout + out.stderr
+    creates = [c for c in _gh_calls(env) if c.startswith("pr create")]
+    assert len(creates) == 1
+    assert "--base main --head spec-999" in creates[0]
+    assert "SPEC-999 - t" in creates[0]
+    Path(env["GH_LOG"]).unlink()
+    Path(env["GH_PRLIST"]).write_text('[{"number": 7}]', encoding="utf-8")
+    out = _wt(main, root, "ci", "999", "--pr", **env)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert not [c for c in _gh_calls(env) if c.startswith("pr create")]
+    assert "#7" in out.stdout
+
+
+def test_ci_without_env_leaves_branch_untouched(repo: tuple[Path, Path]) -> None:
+    main, root = repo
+    _branch_changes_x(main, root)
+    wt = root / "rpg-spec-999"
+    before = (_git(wt, "rev-parse", "HEAD"), _git(main, "rev-parse", "main"))
+    assert _wt(main, root, "ci", "999").returncode == 3
+    assert (_git(wt, "rev-parse", "HEAD"), _git(main, "rev-parse", "main")) == before

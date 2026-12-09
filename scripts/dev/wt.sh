@@ -6,7 +6,8 @@
 #                                         ON THE BRANCH (one commit). project_index/ artifacts
 #                                         are local and untracked (python -m project_index build)
 #   scripts/dev/wt.sh land <NNN|branch>   sync, land_check (all), then fast-forward main
-#   scripts/dev/wt.sh ci   <NNN|branch>   push branch + dispatch audit-local (needs RPG_WT_PUSH=1)
+#   scripts/dev/wt.sh ci   <NNN|branch> [--pr]  sync + push branch + dispatch audit-local; --pr opens the PR
+#                                         if none is open (needs RPG_WT_PUSH=1; gh retries on network errors)
 #   scripts/dev/wt.sh drop <NNN|branch>   remove worktree and branch
 #   scripts/dev/wt.sh path <NNN|branch>   print the worktree path
 #
@@ -15,8 +16,8 @@
 # first entry of `git worktree list`; land requires it to be on `main`.
 set -euo pipefail
 
-cmd="${1:-}"; name="${2:-}"
-[ -n "$cmd" ] && [ -n "$name" ] || { sed -n '2,15p' "$0"; exit 2; }
+cmd="${1:-}"; name="${2:-}"; flag="${3:-}"
+[ -n "$cmd" ] && [ -n "$name" ] || { sed -n '2,16p' "$0"; exit 2; }
 case "$name" in [0-9]*) BR="spec-$name";; *) BR="$name";; esac
 if [ "$cmd" = "ci" ]; then  # antes de qualquer git: nunca empurra main nem branch alheia
   case "$BR" in spec-[0-9][0-9][0-9]) ;; *) echo "ci: alvo deve ser spec-NNN ou NNN (recebi '$name')" >&2; exit 2;; esac
@@ -91,6 +92,42 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   land_check collision
 }
 
+# SPEC-443 R5: gh with up to 3 attempts, only on network errors (RPG_WT_GH_RETRY_SLEEP s apart).
+GH_NET_ERRORS=("TLS handshake timeout" "i/o timeout" "connection reset" "connection refused" "dial tcp"
+  "unexpected EOF" "could not resolve host" "HTTP 502" "HTTP 503" "HTTP 504")
+gh_retry() {  # usage: gh_retry gh <args...>
+  local tries=3 i out e hit
+  for ((i = 1; i <= tries; i++)); do
+    if out="$("$@" 2>&1)"; then [ -z "$out" ] || printf '%s
+' "$out"; return 0; fi
+    hit=""
+    for e in "${GH_NET_ERRORS[@]}"; do
+      case "$out" in *"$e"*) hit=1;; esac
+    done
+    if [ -z "$hit" ]; then printf '%s
+' "$out" >&2; return 1; fi
+    echo "$*: erro de rede (tentativa $i/$tries)" >&2
+    [ "$i" -lt "$tries" ] && sleep "${RPG_WT_GH_RETRY_SLEEP:-10}"
+  done
+  printf '%s
+' "$out" >&2
+  echo "esgotadas $tries tentativas; repita a mao: $*" >&2
+  return 1
+}
+
+# SPEC-443 R6: open the PR for the branch unless one is already open.
+open_pr_once() {
+  local prs num spec title
+  prs="$(gh_retry gh pr list --head "$BR" --state open --json number)"
+  num="$(printf '%s' "$prs" | grep -o '"number": *[0-9]*' | grep -o '[0-9]*$' | head -1 || true)"
+  if [ -n "$num" ]; then echo "PR ja aberto: #$num"; return 0; fi
+  spec="$(ls "$WT"/specs/SPEC-"${BR#spec-}"-*.md | head -1)"
+  title="$(head -1 "$spec" | sed 's/^# //')"
+  gh_retry gh pr create --base main --head "$BR" --title "$title"     --body "specs/$(basename "$spec")
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+}
+
 # SPEC-415: pre-landing checks (scripts/dev/land_check.py). Branch spec-NNN only.
 land_check() {
   case "$BR" in spec-[0-9][0-9][0-9]) ;; *) return 0;; esac
@@ -127,8 +164,10 @@ case "$cmd" in
       echo "push de branch desligado: precisa de autorização permanente do dono (ver SPEC-415 §7)" >&2
       exit 3
     fi
+    sync_branch
     git -C "$WT" push --force-with-lease origin "$BR"
-    gh workflow run audit-local.yml --ref "$BR"
+    gh_retry gh workflow run audit-local.yml --ref "$BR"
+    [ "$flag" != "--pr" ] || open_pr_once
     sha="$(git -C "$WT" rev-parse "$BR")"
     echo "disparado para $sha; ci-watcher: gh run list --workflow audit-local.yml --branch $BR --json headSha,conclusion,status,event --limit 10";;
   drop)
@@ -143,5 +182,5 @@ case "$cmd" in
     git -C "$MAIN" branch -D "$BR" 2>/dev/null || true;;
   path)
     echo "$WT";;
-  *) sed -n '2,15p' "$0"; exit 2;;
+  *) sed -n '2,16p' "$0"; exit 2;;
 esac

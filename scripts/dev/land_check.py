@@ -5,7 +5,8 @@ Saida: uma linha por check, `OK|WARN|FAIL <check>: <detalhe>`; rc 0 sem FAIL, 1 
 
     land_check.sh NNN [--only collision,ram]
 
-Env: RPG_LAND_MIN_RAM_GB (3.0), RPG_LAND_SKIP (`ram`, `ci`), RPG_WT_PUSH (=1 liga o check ci).
+Env: RPG_LAND_MIN_RAM_GB (3.0), RPG_LAND_SKIP (`ram`, `ci`), RPG_WT_PUSH (=1 liga o check ci),
+RPG_WT_GH_RETRY_SLEEP (espera entre tentativas do gh em `wt.sh ci`).
 """
 
 from __future__ import annotations

@@ -1202,3 +1202,8 @@ RPG_WT_PUSH:
   default: null
   spec: SPEC-415
   note: "=1 liga o CI pre-pouso (`wt.sh ci` faz push da branch spec-NNN); desligado por padrao"
+RPG_WT_GH_RETRY_SLEEP:
+  kind: dev
+  default: null
+  spec: SPEC-443
+  note: "segundos entre as tentativas do gh em wt.sh (padrao 10; so em erro de rede)"
