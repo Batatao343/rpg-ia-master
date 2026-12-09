@@ -1,6 +1,6 @@
 # SPEC-444 — Busca vetorial que some sem log e memória de sessão que não grava em caminho com acento
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-419 (prazo e disjuntor do embedding) e SPEC-234 (gravação do índice em diretório temporário), ambas `done`
 > **Desbloqueia:** roteiro §6.2 da SPEC-419 com qualquer valor aceito; memória de sessão e reindexação no checkout principal (`…\Área de Trabalho\…`)
@@ -108,9 +108,9 @@ O objetivo é o operador ver a busca desligada no log (A) e a memória de sessã
 | `RPG_PREP_TIMEOUT_SECONDS` (`encounter_preparation.py:507-518`) | cena de segurança | não: `combat.prep_timeout` |
 | `RPG_CREATURE_GEN_DEADLINE_S` (`creature_gen.py:425`) | fallback | não: `bestiary.creature_gen_deadline` (`:1465`) |
 | `RPG_CRON_BUDGET_SECONDS` (`cron_internal.py:61-70`) | piso de 1 s | não desliga |
-| `RPG_PROJECTION_WAIT_SECONDS` (`projections.py:33`) | não aberto em detalhe | o executor confere com `Grep` na Etapa 0 e registra |
+| `RPG_PROJECTION_WAIT_SECONDS` (`projections.py:33`, `:69-74`) | valor ≤ 0 ou inválido cai no default de 20 s, em silêncio; valor positivo minúsculo deixa o derivado rodar e o descarta como `timeout` (`last_error_code`, `pending_derived=None`, `:367-380`) | **sim, sem evento de log** (só exceção gera `projection.derived_failed`, `:363`); só no modo `post_response`, que staging e produção não usam (SPEC-213). Fora do escopo: nota para o `ESTADO_ATUAL.md` (conferido pelo coordenador em 09/12) |
 
-**Valor no staging hoje:** `scripts/staging/staging_flags.json` não define nenhuma `RPG_EMBEDDING_*`. A SPEC-419 registra que as duas variáveis do smoke foram removidas depois do teste (`specs/SPEC-419-…md` § Não rodou). Portanto o staging usa o default 6,0 s, que R3 não afeta. Confirmação no painel: `<MEDIR: vercel env ls (projeto do staging, ambiente preview) | grep RPG_EMBEDDING>`.
+**Valor no staging hoje:** `scripts/staging/staging_flags.json` não define nenhuma `RPG_EMBEDDING_*`. A SPEC-419 registra que as duas variáveis do smoke foram removidas depois do teste (`specs/SPEC-419-…md` § Não rodou). Portanto o staging usa o default 6,0 s, que R3 não afeta. Confirmado no projeto da Vercel em 09/12 (Etapa 0, item 2): nenhuma `RPG_EMBEDDING_*` em `production` nem em `preview`.
 
 ### Concorrência
 
@@ -129,8 +129,8 @@ A Etapa B não cria thread. Duas gravações concorrentes no mesmo índice já s
 ### Etapa 0 — Confirmar e medir (sem código de produto)
 
 1. Confirmar `wc -l rag.py` = teto em `tests/size_budget.json` (1643 na autoria) e o tamanho de `_embed` (81 linhas na autoria).
-2. `<MEDIR: vercel env ls (projeto do staging, preview) | grep RPG_EMBEDDING>`: esperado vazio. Se houver valor, registrar aqui.
-3. `Grep RPG_PROJECTION_WAIT_SECONDS` e preencher a última linha do inventário.
+2. **Medido em 09/12 (coordenador):** `vercel env ls production` (54 variáveis `RPG_*`) e `vercel env ls preview` (2) no projeto do staging, filtrados por `RPG_EMBEDDING`: vazio nos dois. O staging usa o default de 6,0 s.
+3. `RPG_PROJECTION_WAIT_SECONDS`: conferido pelo coordenador em 09/12; última linha do inventário preenchida.
 4. Ler `CASOS_QUE_O_REVISOR_PEDE.md` § persistência e § concorrência e marcar o que se aplica.
 
 ### Etapa A1 — Testes primeiro (`tests/test_embedding_guard.py`, `tests/test_boot_log.py`)
