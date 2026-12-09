@@ -19,3 +19,24 @@ fim do inimigo, sem declarar morte).
 com LLM real (coberta por `test_conversa_com_npc_morto_em_combate`) e as capturas PNG do painel (sem navegador
 contra a API real nesta sessão; o e2e com fixture cobre a faixa e o rótulo). O `.env` foi copiado para o
 worktree só durante a execução e apagado em seguida.
+
+## Cenários 2 e 3 (09/12/2026, coordenador)
+
+Comando: `bash scripts/dev/py.sh docs/spec438/smoke.py 2 3` (mesmo arranjo do smoke parcial; DeepSeek, 4 chamadas de
+LLM, menos de US$ 0,01). A fuga usa o motor real de perseguição (`agents/combat.py::_attempt_flee`) com uma semente
+escolhida por sondagem em cópias do estado (`flee_with`); nada é forçado no resultado da fuga. A rodada do abate
+(cenário 2) é forçada como no cenário 1.
+
+**2. Fuga que não escapa, seguida de abate — OK.** Rodada da fuga: 200, conflito segue ativo, a trilha vai de
+`pressionado` a `afastado` ("Você avança na fuga: pressionado → afastado."), sem LLM. Rodada seguinte, com os inimigos
+derrubados e o herói com Crítico: `outcome = "victory"`, `outcome_reason = "hero_fell"`, nenhuma chave de fuga no
+`combat_result`, `player.conscious = false`. Narração do LLM: o goblin já caído e o herói perdendo os sentidos, sem
+"escapou". O texto "Não escapou…" é da faixa do front (teste Node `flee-banner`); não foi visto aqui, sem navegador.
+
+**3. Fuga bem-sucedida com herói caído — OK.** Três rodadas de fuga (`afastado`, `quase_livre`, `escapou`), herói com
+Crítico: `outcome = "fled"`, `outcome_reason = "hero_fell"`, `player.conscious = false`. Narração do LLM (rótulo
+`fled_fell`): abre com o lead "Você rompe o cerco e FOGE do combate." e descreve a corrida e, longe do inimigo, a
+queda ("suas pernas cedem… você perde os sentidos"). Cita a fuga e a queda, sem declarar morte.
+
+**Ainda não rodou:** conversa "Falo com Mina" com LLM real e as capturas PNG do painel (cobertas por
+`test_conversa_com_npc_morto_em_combate` e pelo e2e com fixture).
