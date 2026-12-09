@@ -16,6 +16,10 @@ siga o plano dela (testes primeiro).
 - Antes do hand-back: `bash scripts/dev/py.sh -m ruff format <arquivos tocados>` e `ruff check`
   verdes, e `bash scripts/dev/py.sh scripts/dev/size_budget.py` sem estouro
   (rode `size_budget.py --tighten` se o gate pedir e commite `tests/size_budget.json` junto).
+- Antes do hand-back: `bash scripts/dev/pt.sh --gates` (4 gates baratos, ~3 min, 1×). Contagem do ruff
+  que **caiu**: `bash scripts/dev/py.sh scripts/dev/ruff_baseline.py --tighten` (o hook libera); que
+  **subiu**: corrija o código, nunca a baseline. `RPG_*` novo vai para `config/flags.yaml`; evento de
+  log novo pede `scripts/gen_event_catalog.py`.
 - Não edite `ESTADO_ATUAL.md`, `ROADMAP.md`, `specs/index.yaml`, `project_index/`, `evals/` protegido.
 - Desvio necessário da spec → atualize a spec no mesmo commit e diga no hand-back.
 - Revisão independente não é sua: não se autoaprove.

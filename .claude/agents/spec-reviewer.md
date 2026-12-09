@@ -16,7 +16,8 @@ prompt; sem papel, use o do seu modelo.
 3. Reproduza a evidência: `bash scripts/dev/red_green.sh NNN` (testes novos vermelhos na
    `main`, verdes na branch; `--equivalence` em refatoração pura) e cole a tabela em
    `## Evidência verificada` do handoff. Depois rode só testes focados (`bash scripts/dev/pt.sh <arquivos>`), em foreground com
-   timeout; **não deixe processo em background** ao devolver.
+   timeout; **não deixe processo em background** ao devolver. Antes do hand-back, `bash scripts/dev/pt.sh --gates`
+   se você editou código ou configuração.
 4. Leia, em `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`, as seções dos `Domínios de revisão`
    da spec e confira cada item. Procure: guard de structured output ausente, valor do LLM sem validação, writer
    persistente sem round-trip save/load, segredo em log, mudança em `evals/` protegido.

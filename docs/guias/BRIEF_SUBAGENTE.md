@@ -43,7 +43,11 @@ Os tipos em `.claude/agents/` já embutem o papel; este arquivo é a regra comum
 ## Testes (camadas — `docs/guias/TESTES.md`)
 
 - Iteração: `bash scripts/dev/pt.sh <testes> [--lf]` (`-n 2`, `-x`, só falhas + resumo; log
-  completo em arquivo). Antes do hand-back: só os arquivos de teste do seu escopo.
+  completo em arquivo). Antes do hand-back: só os arquivos de teste do seu escopo, mais
+  `bash scripts/dev/pt.sh --gates` (ruff counts, registro de flags, catálogo de eventos, catraca
+  de tamanho; ~3 min, 1×). Contagem do ruff que **caiu**: `bash scripts/dev/py.sh
+  scripts/dev/ruff_baseline.py --tighten`; que **subiu**: corrija o código, nunca a baseline.
+  `RPG_*` novo vai para `config/flags.yaml`; evento de log novo pede `scripts/gen_event_catalog.py`.
 - **Não** rode a suíte completa: o coordenador roda `full.sh` 1× no `/spec-land` (o hook nega em subagente).
 - Teste novo: `tests/test_<modulo>.py` ou de feature, nunca `test_specNNN_*.py` novo (spec na docstring).
 - Estado de jogo via `tests/factories.py` (`make_state`) e LLM via `tests/fakes/scripted_llm.py` (`ScriptedLLM`); helper local só com justificativa.

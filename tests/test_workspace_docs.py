@@ -85,3 +85,15 @@ def test_handoff_template_states_single_verdict_rule() -> None:
 def test_spec_land_mentions_validate_of_pr() -> None:
     text = _read(".claude/skills/spec-land/SKILL.md")
     assert "wt.sh ci NNN --pr" in text and "validate" in text
+
+
+def test_agent_docs_mention_gates() -> None:
+    """SPEC-443 R10: executor, revisor e o brief mandam rodar `pt.sh --gates` antes do hand-back."""
+    for rel in (
+        "docs/guias/BRIEF_SUBAGENTE.md",
+        ".claude/agents/spec-executor.md",
+        ".claude/agents/spec-reviewer.md",
+    ):
+        assert "pt.sh --gates" in _read(rel), rel
+    executor = _read(".claude/agents/spec-executor.md")
+    assert "ruff_baseline.py --tighten" in executor and "gen_event_catalog.py" in executor
