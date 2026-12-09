@@ -119,7 +119,7 @@ langchain-core==1.8.5
     #   langgraph-prebuilt
     #   langgraph-sdk
     #   rpg-ia-master
-langchain-google-genai==3.2.0
+langchain-google-genai==4.5.4
     # via rpg-ia-master
 langchain-openai==1.8.5
     # via rpg-ia-master
