@@ -110,4 +110,63 @@ scratchpad/rev440/i1.py (6 JUnit) → 84 ids do baseline presentes e verdes em A
 scratchpad/rev440/fix_proto.py (regra estrita) → run 48286954709: ([], [], [])
 ```
 
-> **Veredito:** `CHANGES_REQUIRED`
+Rodada 1: CHANGES_REQUIRED (commit da revisão `86847d44` após o rebase).
+
+---
+
+## Rodada 2 — delta `86847d44..0967b4ee` (cabeça `4768acad`, só índice)
+
+### Achados da rodada 1
+
+| ID | Estado | Conferido no código |
+|---|---|---|
+| P1-1 | resolvido | `_module_stem` (`scripts/audit_local_gate.py`) casa por `classname or name` e procura a parte pontuada igual ao stem, então pega função, classe e classe aninhada e não confunde prefixo (`test_spec195_postgres_local` × `test_spec195_followups` são partes inteiras). `unexpected_skips` devolve a terceira lista (`missing`: arquivo sem `testcase` executado; `xfail` conta como executado). JUnit ausente reprova. `_check_skips` reprova as três listas. |
+| P2-1 | resolvido | `result_code = result_code or _check_skips(...)` antes do `return`, e o `finally` grava esse valor. |
+| P2-2 | resolvido | Prefixo `RPG_TEST_SUPABASE_`, `STACK_HELPERS` e `\bmark\.<marca>\b`. A concatenação ficou como limite conhecido no código e na spec. |
+| P3-1 | resolvido | `_pending`, `_skipped_security_tests` e `_case_in_files` foram removidos. O I2 roda sobre `unexpected_skips` com `SECURITY_TEST_FILES` e `ALLOWED_SKIPS` reais. O R5 aceita só `sem-stack`. |
+| P3-2 | resolvido | `pytest_targets()` fixa INFRA antes de SECURITY, e um teste exige `test_runtime_role_local` antes de `test_rls_effective`. |
+| P3-3 | resolvido | `installed_card_max_age_seconds(at)` no INSERT: 7 placeholders para 7 parâmetros. |
+| P3-4 | parcial | "Limites conhecidos" diz "follow-up na SPEC-443", mas `specs/SPEC-443-tooling-pouso-achados-dezembro.md` não menciona espólio, `post_response` nem `ALLOWED_SKIPS` (Grep vazio). Ver R2-P3-2. |
+
+### Pontos pedidos pelo coordenador
+
+1. **Vermelho.** Rodei o contrato novo contra `scripts/audit_local_gate.py` de `86847d44` num worktree temporário (já removido): 14 testes falham.
+   - Muitos falham só porque o retorno mudou de 2 para 3 elementos. Para separar, chamei a função antiga direto (`rev440/red_old.py`). Ela devolve `([], [])` para skip de módulo, skip em classe, arquivo sem teste e JUnit ausente.
+   - Vermelhos de comportamento: `test_unexpected_skips_catches_module_level_skip`, `_catches_skip_inside_a_class`, `_reports_gated_file_without_executed_tests`, `_fails_when_junit_is_missing`, `test_infra_runs_before_security_files` (`pytest_targets` não existia) e `test_check_skips_returns_failure_and_summary_gets_it`.
+   - `test_stack_inventory_reads_text_only` falha pelos casos novos do oráculo (f a j).
+   - Os demais `test_unexpected_skips_*` e `test_current_gate_state_passes_the_strict_rule` falham só pela aridade.
+2. **Falso positivo e falso negativo da regra `missing`.**
+   - Arquivo cujo único teste está em `ALLOWED_SKIPS` reprova. É intencional e tem teste (`only_skips`): arquivo inteiro pulado é justamente o defeito. Hoje não ocorre: `test_mutation_api_local` tem 5 passed e `test_projection_db_local` tem 8.
+   - Arquivo só com `xfail` conta como executado.
+   - Parametrizado com parte dos casos pulada não reprova, porque os outros casos rodaram.
+   - Classe aninhada é coberta pela busca nas partes.
+   - Prefixo de nome não confunde módulos (igualdade de parte, não `startswith`).
+   - Erro de coleta vira `<testcase classname="" name="tests.test_x"><error>` e conta como "executado" na regra. Não é falso negativo, porque o pytest sai com rc diferente de zero e o passo já reprova antes de `_check_skips`.
+3. **Teste do P2-1.** Só confere texto (lê o fonte). Exercitar `main()` pede `supabase status` e o servidor, então o texto é aceitável aqui. Fica como R2-P3-1.
+4. **`kind: dev`.** É o mesmo padrão de `RPG_TEST_DATABASE_URL` e `RPG_AUDIT_BROWSER_URL`. `docs/guias/TESTES.md:141-142` só exige `expires` para `release`. `tests/test_flag_registry.py` passa.
+5. **Inventário.** Conto 58 arquivos: os 57 da lista mais `test_auth_sessions.py` (`security_local`, excluído como `sem-stack`). Nenhum arquivo novo foi classificado como "de stack" pelo oráculo estendido, ou seja, não há falso positivo.
+6. **Imports removidos dos testes de Stripe.** `--collect-only` dá 23 + 3 testes, igual ao JUnit de D. Sobrou só o `from datetime import timedelta` local (`test_stripe_checkout_local.py:403`). `ruff check` está limpo, e a baseline do ruff só desceu (F401/I001 dos dois arquivos). `tests/test_ruff_counts.py` passa.
+
+### Achados novos (rodada 2)
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| R2-P3-1 | P3 | `tests/test_audit_local_gate_contract.py` (`test_check_skips_returns_failure_and_summary_gets_it`) | Só confere texto. Uma reescrita equivalente de `main()` (por exemplo `code = ...; return code` sem gravar no `summary`) passaria ou falharia sem relação com o comportamento. | Aceitável. Se `main()` for refatorada, extraia a montagem do `summary` numa função pura e teste o valor. |
+| R2-P3-2 | P3 (follow-up) | spec §"Limites conhecidos" × `specs/SPEC-443-tooling-pouso-achados-dezembro.md` | A spec aponta a SPEC-443 como destino dos dois testes de `ALLOWED_SKIPS`, mas a SPEC-443 não os menciona. | O coordenador acrescenta o item na SPEC-443 ou reserva spec própria, e cita o ID no motivo de `ALLOWED_SKIPS`. |
+
+### Evidência verificada (rodada 2)
+
+- Contrato novo contra o gate antigo (`86847d44`): 14 falhas. Os vermelhos de comportamento estão no item 1 e foram confirmados pela função antiga devolvendo `([], [])` nos quatro casos do P1-1.
+- `bash scripts/dev/pt.sh` com o contrato do gate, os dois testes de workflow, `test_size_budget`, `test_local_pricing_fixture`, `test_auth_sessions`, `test_flag_registry` e `test_ruff_counts`: 98 passed.
+- `stack_test_files(ROOT)`: 58 arquivos, nenhum fora da lista ou da exclusão.
+- `--collect-only` dos dois arquivos de Stripe: 23 + 3 testes.
+- `ruff check` dos 4 arquivos alterados: limpo.
+- Na rodada 1, o protótipo da regra estrita sobre o JUnit do run `48286954709` deu `([], [], [])`. O executor relata o mesmo, e o novo `test_current_gate_state_passes_the_strict_rule` reproduz isso com JUnit sintético.
+- Run confirmatório `48291985689` na cabeça `4768acad`: não conferido por mim; o coordenador confere. A aprovação vale com esse run verde e com o JUnit mostrando os 57 arquivos executados e só os 2 skips permitidos.
+
+### Follow-ups
+
+- R2-P3-2: registrar os dois testes de `ALLOWED_SKIPS` numa spec real (SPEC-443 ou nova).
+- R2-P3-1: opcional.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
