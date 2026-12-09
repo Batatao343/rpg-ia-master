@@ -306,13 +306,37 @@ def test_visao_publica_nao_vaza_a_ordem_do_monte():
     assert isinstance(view["compra"], int) and len(view["mao"]) == cp.MAO_BASE
 
 
-def test_flag_default_off_e_invalida_vira_off(monkeypatch):
+def test_flag_default_on_e_invalida_vira_off(monkeypatch):
+    """SPEC-446: ausente = `on`; valor presente inválido continua `off`."""
     monkeypatch.delenv("RPG_CARD_DECK", raising=False)
-    assert cp.mode() == "off"
+    assert cp.mode() == "on"
     monkeypatch.setenv("RPG_CARD_DECK", "talvez")
     assert cp.mode() == "off"
     monkeypatch.setenv("RPG_CARD_DECK", "ON")
     assert cp.mode() == "on"
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [
+        ("off", "off"),
+        ("OFF", "off"),
+        (" on ", "on"),
+        ("shadow", "shadow"),
+        ("", "off"),
+        ("  ", "off"),
+        ("0", "off"),
+        ("false", "off"),
+        ("no", "off"),
+        ("talvez", "off"),
+        ("1", "off"),
+        ("true", "off"),
+    ],
+)
+def test_flag_valor_presente_igual_ao_de_antes(monkeypatch, valor, esperado):
+    """SPEC-446 I1: só a ausência mudou de sentido; esperados escritos à mão (regra de antes)."""
+    monkeypatch.setenv("RPG_CARD_DECK", valor)
+    assert cp.mode() == esperado
 
 
 def test_folego_padrao_calibrado_e_env(monkeypatch):

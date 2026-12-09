@@ -140,10 +140,10 @@ RPG_BROWSER_EXECUTABLE:
   note: "só teste/CI/desenvolvimento (browser executable)"
 RPG_CARD_DECK:
   kind: release
-  default: "off"
+  default: "on"
   spec: SPEC-328
   expires: 2027-01-25
-  note: "conflito como baralho/mão/Fôlego"
+  note: "conflito como baralho/mão/Fôlego; default on desde a SPEC-446; `off` explícito volta ao caminho antigo (interruptor até o corte); valor presente inválido vira `off`"
 RPG_CARD_REWARDS:
   kind: release
   default: "off"

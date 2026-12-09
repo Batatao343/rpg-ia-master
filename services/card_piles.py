@@ -9,7 +9,7 @@ Toda aleatoriedade vem de `random.Random(f"{seed}:{embaralhos}")`; `embaralhos` 
 persistido, entao um save/load no meio do conflito continua a mesma sequencia
 (replay deterministico) sem tocar o `random` global do combate.
 
-Flag `RPG_CARD_DECK=off|shadow|on` (padrao `off`; valor invalido tambem vira `off`).
+Flag `RPG_CARD_DECK=off|shadow|on` (padrao `on` desde a SPEC-446; valor invalido presente vira `off`).
 """
 
 from __future__ import annotations
@@ -79,7 +79,10 @@ def is_fardo(card: dict | None) -> bool:
 
 
 def mode() -> Mode:
-    raw = str(os.getenv("RPG_CARD_DECK", "off") or "off").strip().lower()
+    raw = os.getenv("RPG_CARD_DECK")
+    if raw is None:  # SPEC-446: ausente = `on`; valor presente segue a regra de antes
+        return "on"
+    raw = (raw or "off").strip().lower()
     return raw if raw in ("off", "shadow", "on") else "off"  # type: ignore[return-value]
 
 
