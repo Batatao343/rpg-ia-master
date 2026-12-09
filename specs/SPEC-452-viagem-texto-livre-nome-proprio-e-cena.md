@@ -1,6 +1,6 @@
 # SPEC-452 — Viagem em texto livre: nome próprio que não é lugar, movimento dentro da cena e "rumo ao/à" no router
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1, D2 e D3 da §8 seguem a recomendação do autor, opção (a) nas três; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** itens 5, 6 e 7 de `docs/auditorias/followups-leva-435-451-2026-12-09.md` (follow-ups P2-1, R7/P3-2 e
 > P3-1 da revisão da SPEC-439, `handoffs/SPEC-439-sol-review.md:229-235`)
@@ -207,7 +207,7 @@ N/A — sem thread/async/cancelamento; funções puras chamadas dentro dos nós 
 
 1. Conferir cada arquivo:linha da §1–§3 no HEAD do worktree; divergência → corrigir a spec no mesmo commit.
 2. `bash scripts/dev/pt.sh tests/test_travel_route.py tests/test_bug_intencao_parsers.py tests/test_map_view.py tests/test_spec382_node_golden.py tests/test_conflict_summary_lifecycle.py`
-   → `<MEDIR: contagem de passed/failed do comando acima na main 42ddfdff>`.
+   → 239 passed, 0 failed (medido pelo coordenador em 09/12 na base `42ddfdff`).
 3. `wc -l services/travel_route.py services/interlocutor.py agents/storyteller.py world_utils.py` registrado no hand-back.
 
 ### Etapa 1 — Testes vermelhos
@@ -303,3 +303,8 @@ frase (`travel_route.py:43`) e perde a pontuação (`_words`, `:48-50`): com (b)
 em `brekmar` deixaria de ser "já está" e iria ao LLM, que pode narrar uma partida que não acontece. (a) resolve o caso do
 handoff ("a taverna de Nova Arcádia" não começa pelo nome). Custo de (a): "Vou para Nova Arcádia buscar a espada" estando
 em Nova Arcádia responde "já está" — aceitável, o jogador citou como destino o lugar onde está.
+
+## Histórico
+
+- 2026-12-09 — draft (autor: spec-author Opus).
+- 2026-12-09 — approved (coordenador, por delegação): D1, D2 e D3 da §8 seguem a recomendação do autor, opção (a) nas três.
