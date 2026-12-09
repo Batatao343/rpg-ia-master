@@ -334,3 +334,56 @@ def test_runner_chama_decide_uma_vez_e_injeta_o_mesmo_payload(monkeypatch):
     assert human.content == "Ataco Lobo Cinzento."
     assert result.history[0].decision["kind"] == "attack"
     assert result.history[0].resolved_action["kind"] == "attack"
+
+
+# --- SPEC-446 R8: com `combat.pilhas` o bot só declara Carta que está na mão -------------------
+
+_DECISOES_SEM_PILHAS = {  # gravado na main antes da SPEC-446 (seeds 0..59; G=golpe, M=muralha, A=ataque)
+    "agressivo": "A|G|M|G|M|A|M|A|M|A|G|A|M|G|A|G|M|A|M|A|G|M|M|A|A|A|A|A|A|M|A|M|A|A|G|A|G|A|G|G|G|G|M|G|G|M|G|M|M|G|A|A|M|M|M|A|M|G|G|M",
+    "normal": "A|G|M|G|M|A|M|A|M|A|G|A|M|G|A|G|M|A|M|A|G|M|M|A|A|A|A|A|A|M|A|M|A|A|G|A|G|A|G|G|G|G|M|G|G|M|G|M|M|G|A|A|M|M|M|A|M|G|G|M",
+}
+_ABREV = {"dev_golpe_convite": "G", "dev_muralha_viva": "M", "attack": "A"}
+
+
+def _acao(decision) -> dict:
+    return (decision.declaration or {}).get("acao", {})
+
+
+@pytest.mark.parametrize("perfil", ["agressivo", "normal"])
+def test_sem_pilhas_a_decisao_de_carta_e_a_de_antes(perfil):
+    got = []
+    for seed in range(60):
+        acao = _acao(PROFILES[perfil].decide(_combat_state(), random.Random(seed)))
+        got.append(_ABREV[acao.get("card_id") or acao.get("kind")])
+    assert "|".join(got) == _DECISOES_SEM_PILHAS[perfil]
+
+
+def _state_com_pilhas(seed: int, mao: list[str]) -> dict:
+    from services import card_piles
+
+    state = _combat_state()
+    player = state["player"]
+    card_piles.activate_deck(player)
+    piles = card_piles.start_piles(player, seed)
+    piles["mao"] = list(mao)
+    state["combat"]["pilhas"] = piles
+    return state
+
+
+@pytest.mark.parametrize("perfil", ["agressivo", "normal"])
+def test_com_pilhas_o_bot_so_declara_carta_da_mao(perfil):
+    from services import card_piles
+    from services import conflict_turn as ct
+
+    vistos_carta = 0
+    for seed in range(100):
+        state = _state_com_pilhas(seed, ["dev_muralha_viva"])  # golpe preparado, mas fora da mão
+        acao = _acao(PROFILES[perfil].decide(state, random.Random(seed)))
+        if acao.get("kind") == "card":
+            vistos_carta += 1
+            assert acao["card_id"] in state["combat"]["pilhas"]["mao"]
+            step = ct.TurnStep(kind="card", card_id=acao["card_id"], target_id=acao["target_id"])
+            assert card_piles.plan_plays(state["combat"]["pilhas"], state["player"], [step])["ok"]
+        else:
+            assert acao["kind"] == "attack"
+    assert vistos_carta > 0
