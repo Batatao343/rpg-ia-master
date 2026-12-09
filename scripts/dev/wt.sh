@@ -98,19 +98,16 @@ GH_NET_ERRORS=("TLS handshake timeout" "i/o timeout" "connection reset" "connect
 gh_retry() {  # usage: gh_retry gh <args...>
   local tries=3 i out e hit
   for ((i = 1; i <= tries; i++)); do
-    if out="$("$@" 2>&1)"; then [ -z "$out" ] || printf '%s
-' "$out"; return 0; fi
+    if out="$("$@" 2>&1)"; then [ -z "$out" ] || printf '%s\n' "$out"; return 0; fi
     hit=""
     for e in "${GH_NET_ERRORS[@]}"; do
       case "$out" in *"$e"*) hit=1;; esac
     done
-    if [ -z "$hit" ]; then printf '%s
-' "$out" >&2; return 1; fi
+    if [ -z "$hit" ]; then printf '%s\n' "$out" >&2; return 1; fi
     echo "$*: erro de rede (tentativa $i/$tries)" >&2
     [ "$i" -lt "$tries" ] && sleep "${RPG_WT_GH_RETRY_SLEEP:-10}"
   done
-  printf '%s
-' "$out" >&2
+  printf '%s\n' "$out" >&2
   echo "esgotadas $tries tentativas; repita a mao: $*" >&2
   return 1
 }
@@ -123,7 +120,8 @@ open_pr_once() {
   if [ -n "$num" ]; then echo "PR ja aberto: #$num"; return 0; fi
   spec="$(ls "$WT"/specs/SPEC-"${BR#spec-}"-*.md | head -1)"
   title="$(head -1 "$spec" | sed 's/^# //')"
-  gh_retry gh pr create --base main --head "$BR" --title "$title"     --body "specs/$(basename "$spec")
+  gh_retry gh pr create --base main --head "$BR" --title "$title" \
+    --body "specs/$(basename "$spec")
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 }
