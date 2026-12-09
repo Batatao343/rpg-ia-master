@@ -187,7 +187,6 @@ def test_roundtrip_save_load_equivalente(monkeypatch, tmp_path):
 
 
 def test_campanha_com_invariantes_zero_errors(monkeypatch):
-    monkeypatch.setenv("RPG_CARD_DECK", "off")  # SPEC-446: caminho antigo até o corte
     for profile in ("explorador", "comerciante"):
         res = run_campaign(profile, turns=10, seed=13, invariants=True)
         erros = [v for v in res.violations if v.get("severity") == "error"]

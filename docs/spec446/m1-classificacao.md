@@ -17,8 +17,8 @@ Marcador de texto em todo pino: `SPEC-446: caminho antigo até o corte`. "Mecân
 | `test_encounter_lifecycle_reload.py::test_fluxo_derrota_morte_mantem_death_pending` | mecânica comum | 1ª linha do teste |
 | `test_encounter_lifecycle_reload.py::test_replay_action_id_nao_duplica_resultado` | mecânica comum | 1ª linha do teste |
 | `test_enemy_intent_node.py::test_on_roundtrip_through_node_and_save` | mecânica comum | 1ª linha do teste |
-| `test_fase51.py::test_cli_run_devolve_exit_0` | mecânica comum | 1ª linha do teste |
-| `test_fase52.py::test_campanha_com_invariantes_zero_errors` | mecânica comum | 1ª linha do teste |
+| `test_fase51.py::test_cli_run_devolve_exit_0` | prova da G4 (sem pino; roda no default `on` desde o conserto do bot de fuga) | pino removido (revisão 09/12, P1-4) |
+| `test_fase52.py::test_campanha_com_invariantes_zero_errors` | prova da G4 (sem pino; roda no default `on` desde o conserto do bot de fuga) | pino removido (revisão 09/12, P1-4) |
 | `test_review_high_integration.py::test_combat_sem_inimigo_ativo_produz_summary_antes_do_loot` | mecânica comum | 1ª linha do teste |
 | `test_routing_tiers.py::test_combat_usa_classify_e_fast_sem_smart` | caminho antigo | 1ª linha do teste |
 | `test_scene_cards_node.py::test_objetivo_cumprido_encerra_sem_espolio_sem_queda` | mecânica comum | 1ª linha do teste |
