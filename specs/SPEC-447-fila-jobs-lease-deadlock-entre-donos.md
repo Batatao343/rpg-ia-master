@@ -1,6 +1,6 @@
 # SPEC-447 — Fila de jobs: `lease` sem espera na cerca de conta (deadlock entre donos)
 
-> **Status:** `in-progress` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (09/12: vermelho-antes no run `48296561948`, verde no `48296677409`, suíte completa no `validate` do PR #91 (run `48296716189`), revisão Opus `APPROVED_WITH_FOLLOWUPS`; follow-ups na SPEC-449; falta só o R9, que se cumpre na SPEC-440) · antes `in-progress` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** gate da SPEC-440 (branch `spec-440`, sha `4768acad`): `tests/test_multiworker_local.py` vermelho com
 > `DeadlockDetected` nos runs `48291985689` e `48291994986` do `audit-local`, depois de 4 runs verdes no mesmo
@@ -251,17 +251,17 @@ worker ativo drena a fila sem disputa. `jobs_succeeded == 4` continua valendo (I
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R7 e R10 cobertos pelos testes da Etapa 1, verdes.
-- [ ] Vermelho antes registrado: run do `audit-local` com os testes novos falhando por `TimeoutError` (Etapa 1.3).
-- [ ] Verde depois: JUnit do `audit-local` com os dois testes novos executados, sem `<skipped>` (R8; item 34 do guia).
+- [x] R1–R7 e R10 cobertos pelos testes da Etapa 1, verdes. (offline local: 4 passed; `infra_local` no run `48296677409`: 12 passed no arquivo)
+- [x] Vermelho antes registrado: run do `audit-local` com os testes novos falhando por `TimeoutError` (Etapa 1.3). (run `48296561948` em `66a1a129`; `docs/spec447/README.md`)
+- [x] Verde depois: JUnit do `audit-local` com os dois testes novos executados, sem `<skipped>` (R8; item 34 do guia). (run `48296677409` em `f93e653e`)
 - [x] `tests/test_job_logging.py`, `tests/test_rls_runtime_config.py`, `tests/test_size_budget.py` verdes; `ruff check`
       sem achado; `size_budget.py` rc 0.
 - [x] Nenhuma migração nova; `supabase/migrations/` sem diff.
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso).
-- [ ] Guard de FallbackLLM: não se aplica (sem LLM).
-- [ ] Saves antigos: não se aplica (nenhum formato persistido muda; colunas e estados de `app.jobs` iguais).
-- [ ] Revisão `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
-- [ ] Follow-ups A e B registrados pelo coordenador (reserva de spec ou linha no `ESTADO_ATUAL.md`).
+- [x] `uv run pytest` verde (suíte completa offline, no pouso). (no CI: `validate` do PR #91, run `48296716189`, jobs `test`, `api-fuzz` e `types`; dono, 08/12: CI por PR)
+- [x] Guard de FallbackLLM: não se aplica (sem LLM).
+- [x] Saves antigos: não se aplica (nenhum formato persistido muda; colunas e estados de `app.jobs` iguais).
+- [x] Revisão `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`. (`handoffs/SPEC-447-sol-review.md`, `APPROVED_WITH_FOLLOWUPS`; P3-1 e P3-2 aplicados no fechamento; P2-1 na SPEC-449)
+- [x] Follow-ups A e B registrados pelo coordenador (reserva de spec ou linha no `ESTADO_ATUAL.md`). (SPEC-449, reservada em 09/12, com o P2-1 da revisão: dono ocupado na cabeça da fila)
 - [ ] R9 cumprido na SPEC-440 (critério de liberação dela; não bloqueia o `done` desta).
 
 ## 6. Smoke test real
@@ -283,8 +283,13 @@ Sem LLM. O smoke real é Postgres:
 
 ## 7. Riscos & compatibilidade
 
-- **Atraso de job de dono ocupado:** o job fica para o próximo ciclo do worker. O lock da exclusão de conta dura a
-  transação do `begin`/`export`; depois do `begin`, os jobs do dono são cancelados de qualquer forma.
+- **Atraso de job de dono ocupado:** o job fica para o próximo ciclo do worker. O lock do dono não é só da
+  exclusão de conta: qualquer escrita em tabela cercada do dono o segura enquanto a transação dura (turno, e o
+  `lease`/`complete` de outro job do mesmo dono em outro worker), em geral por milissegundos; o `begin`/`export`
+  seguram por mais tempo. Com `limit 1`, um job de dono ocupado na cabeça da fila faz o `lease` devolver `[]` e o
+  dreno encerra como vazio: os jobs de outros donos esperam o próximo tique (sem perda nem duplicata). Antes, com
+  lock curto o `lease` esperava e seguia; com lock longo estourava em 5 s. Conserto (repetir o SELECT sem os donos
+  recusados) na SPEC-449 (achado P2-1 da revisão).
 - **Lote menor que `limit`:** o worker de produção pede 1 (`workers/job_worker.py:31`); `run_once` devolve 0 e o
   dreno segue no próximo tique. Só `scripts/load_test.py` e `scripts/chaos_test.py:89/95` chamam `lease` fora do worker.
 - **Ida e volta ao banco:** fila vazia, 2 comandos (igual); com linhas, até 3 por caminho (SELECT, lock, UPDATE)
