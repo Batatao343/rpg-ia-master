@@ -1,6 +1,6 @@
 # SPEC-445 — retratos aprovados do bestiário: seis artes, quatro entram no jogo
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-347 `done` (catálogo `creature`, `scripts/import_bestiary_art.py`, `retrato` na view do combate) · SPEC-352 `done` (registro de retratos gerados; regra D-352-6 "a curada vence").
 > **Desbloqueia:** nada bloqueado; dá rosto a 2 criaturas do bestiário e a 2 NPCs canônicos.
@@ -133,8 +133,8 @@ N/A — sem thread/async/cancelamento. Os dois importadores são CLIs manuais de
 
 ### Etapa 0 — medições e conferência (coordenador ou executor, antes de código)
 
-1. Linha de base dos testes do escopo: `<MEDIR: bash scripts/dev/pt.sh tests/test_import_bestiary_art.py tests/test_visual_assets.py tests/test_spec347_creature_art.py tests/test_spec352_creature_portraits.py>` (contagem de passou/pulou).
-2. O staging serve arte estática hoje: `<MEDIR: curl -sI https://<host do staging>/art/v1/npc/<arquivo de uma entrada npc do catálogo> | head -3>` (esperado 200 `image/webp`; se não for, o smoke §6 não prova nada e o coordenador investiga antes).
+1. Linha de base dos testes do escopo: **medido em 09/12 (coordenador):** `bash scripts/dev/pt.sh tests/test_import_bestiary_art.py tests/test_visual_assets.py tests/test_spec347_creature_art.py tests/test_spec352_creature_portraits.py` → 75 passed, 0 skipped, rc 0.
+2. O staging serve arte estática hoje: **medido em 09/12 (coordenador):** `curl -sI https://rpg-ia-master-staging.vercel.app/art/v1/npc/npc-aelwin-o-ultimo-conselheiro.042a5cb38f98.thumb.webp` → `HTTP/1.1 200 OK`, `Content-Type: image/webp`, `Content-Length: 66024`. O staging serve a arte estática; o smoke §6 vale.
 3. Conferência dos originais (já feita pelo autor em 09/12, repetir no dia): `sha256sum -c` das 6 linhas `publicas/.../creatures_threats` de `SHA256SUMS.txt` → 6 OK.
 
 ### Etapa 1 — importador com `npcs/` (testes primeiro)
