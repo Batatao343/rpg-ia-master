@@ -391,7 +391,9 @@ _POOL_INSERT_SQL = """insert into app.shared_pool (entry_id, namespace, status, 
 
 @pytest.fixture
 def pool_store():
-    pytest.importorskip("psycopg")
+    pytest.importorskip(
+        "psycopg", reason="psycopg ausente: teste do perfil local com Postgres (audit-local)"
+    )
     from infrastructure.postgres import PostgresPool
     from infrastructure.postgres_shared_pool import PostgresSharedPoolStore
 
