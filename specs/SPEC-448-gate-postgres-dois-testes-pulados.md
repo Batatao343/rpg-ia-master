@@ -1,6 +1,6 @@
 # SPEC-448 — Os dois testes pulados do gate de Postgres: API variante no mesmo passo do `audit-local`
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-440 (`done`; criou `ALLOWED_SKIPS` e a regra "entrada que não pulou é erro"), SPEC-447 (`done`; deadlock do `lease`, sem ele o `audit-local` não fica verde em sequência)
 > **Desbloqueia:** `ALLOWED_SKIPS` vazio no gate; um lugar para rodar qualquer teste futuro que precise de API com flag diferente da compartilhada (padrão "API variante")
