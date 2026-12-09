@@ -346,6 +346,28 @@ def test_ja_esta_com_resto_depois_do_nome(monkeypatch, text):
     assert out["messages"][0].content == "Você já está em Brekmar."
 
 
+@pytest.mark.parametrize(
+    "loc", ["pantano_melancolia", "floresta_sussurros", "cn_o_trono", "ma_boca"]
+)
+def test_ja_esta_com_artigo_no_nome_do_local(monkeypatch, loc):
+    """Revisão P2-1: o nome do local perde os artigos como o resto, senão nunca casa."""
+    name = (gamedata.get_location(loc) or {}).get("name", "")
+    for text in (f"Vou para {name}", f"Pego a estrada para {name}"):
+        out = _run_node(monkeypatch, _state(text, loc))
+        assert out["messages"][0].content == f"Você já está em {name}.", text
+
+
+def test_local_citado_pelo_id_conta_como_destino():
+    """Revisão P3-2: "aethelgard" é o id de "Margem de Aethelgard"; em minúsculas não é topônimo."""
+    assert tr.is_travel_request("vou para aethelgard", _world("brekmar"))
+
+
+def test_alias_de_duas_palavras_veta_sem_os_tokens():
+    """Revisão P3-1: o par vale mesmo se o mapa de aliases só trouxer o nome inteiro."""
+    assert tr._is_known_npc(["velha", "magda"], lambda: frozenset({"velha magda"}))
+    assert not tr._is_known_npc(["velha", "ponte"], lambda: frozenset({"velha magda"}))
+
+
 def test_local_citado_vence_cardeal():
     w = _world("brekmar")
     assert tr.is_travel_request("Tomo a rota para o Norte de Ophidia", w)

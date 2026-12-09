@@ -104,7 +104,7 @@ def _content(words: list[str]) -> list[str]:
 def _starts_with_current(rest: str, cur: str) -> bool:
     """SPEC-452 R2/R3: as palavras de conteúdo do resto COMEÇAM pelo nome do local atual."""
     name = (gamedata.get_location(cur) or {}).get("name", "") if cur else ""
-    name_words = re.findall(r"\w+", _text.fold(name, case="lower"))
+    name_words = _content(re.findall(r"\w+", _text.fold(name, case="lower")))
     content = _content(rest.split())
     return bool(name_words) and content[: len(name_words)] == name_words
 
