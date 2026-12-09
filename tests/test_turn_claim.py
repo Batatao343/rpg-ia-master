@@ -29,14 +29,14 @@ def _logs(monkeypatch):
     logging.disable(prev)
 
 
-def _events(capsys, name):
+def _log_lines(capsys) -> list[dict]:
     found = []
     for raw in capsys.readouterr().out.splitlines():
         try:
             line = json.loads(raw)
         except ValueError:
             continue
-        if line.get("event") == name:
+        if isinstance(line, dict):
             found.append(line)
     return found
 
@@ -183,7 +183,10 @@ def test_turn_committed_in_between_is_not_retried(monkeypatch, capsys, field):
         _drive_helper(_request(), _Loader(_game(4), after), coordinator, monkeypatch)
     _assert_409(caught)
     assert coordinator.bases == [4]
-    assert not _events(capsys, "operation.stale_retry")
+    lines = _log_lines(capsys)
+    assert not [x for x in lines if x.get("event") == "operation.stale_retry"]
+    (rejected,) = [x for x in lines if x.get("event") == "operation.rejected"]  # R7
+    assert rejected["reason"] == "stale_version" and rejected["op_kind"] == "turn"
 
 
 def test_receipt_found_on_retry_replays_without_second_claim(monkeypatch):

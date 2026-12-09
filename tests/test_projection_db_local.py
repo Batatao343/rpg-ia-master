@@ -609,10 +609,11 @@ def test_turn_claim_gives_up_after_second_bump(infra, monkeypatch):
 
     race = _claim_race_setup(infra, monkeypatch)
     try:
-        _hook_between_load_and_claim(monkeypatch, race.publish, race.bump)
+        calls = _hook_between_load_and_claim(monkeypatch, race.publish, race.bump)
         with pytest.raises(HTTPException) as caught:
             routes.turn._execute_action(race.request)
         assert caught.value.status_code == 409 and caught.value.detail == "stale_version"
+        assert len(calls) == 2  # houve recarga e 2º claim; sem o conserto o gancho roda 1 vez só
         assert race.seen["claims"] == []
         with race.pool.connection() as connection:
             rows = connection.execute(
