@@ -1,6 +1,6 @@
 # SPEC-443 — Ferramentas de pouso: achados de 04 a 09/12
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executada na branch spec-443; revisão e pouso com o coordenador; antes `approved`, 09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** nada (o item L, que dependia da SPEC-440, saiu do escopo: §2 "Fora de escopo"; virou a SPEC-448, reservada em 09/12)
 > **Desbloqueia:** pousos da leva sem rodada extra de CI; o PR semanal do grupo npm do Dependabot
@@ -443,12 +443,12 @@ As etapas 1 a 8 são independentes e podem pousar em qualquer ordem. Duas tocam 
 ## 5. Critérios de aceite
 
 - [x] Etapa 0 feita: nenhuma medição pendente e `docs/spec443/fontes.md` gravado. (09/12, coordenador: R17 com as duas formas da recusa, `headSha` = cabeça do PR, gates em 174,84 s)
-- [ ] Os testes novos das Etapas 1 a 6 e 8 foram vistos vermelhos antes da implementação (os de invariante
+- [x] Os testes novos das Etapas 1 a 6 e 8 foram vistos vermelhos antes da implementação (os de invariante
       podem já estar verdes; marcados com `# red-green: guarda — …` se a Etapa 5 já tiver pousado).
-- [ ] O e2e do 293 falha com `previewDelayMs = 200` antes da correção e passa depois, inclusive com `--repeat-each=10`.
-- [ ] `bash scripts/dev/pt.sh --gates` verde no worktree, com o tempo anotado aqui.
-- [ ] `git diff main -- web/e2e/fixtures.ts evals/ .github/workflows/ tests/test_eval_frontend.py` vazio (I10).
-- [ ] `ruff format --check` e `ruff check` limpos nos `.py` tocados; `land_check.sh 443` sem `FAIL`.
+- [x] O e2e do 293 falha com `previewDelayMs = 200` antes da correção e passa depois, inclusive com `--repeat-each=10`.
+- [x] `bash scripts/dev/pt.sh --gates` verde no worktree, com o tempo anotado aqui. (09/12: `34 passed in 17.19s`, `real 0m26s` com o cache quente; 174,84 s na medição fria da Etapa 0)
+- [x] `git diff main -- web/e2e/fixtures.ts evals/ .github/workflows/ tests/test_eval_frontend.py` vazio (I10).
+- [x] `ruff format --check` e `ruff check` limpos nos `.py` tocados; `land_check.sh 443` sem `FAIL`.
 - [ ] `uv run pytest` verde (suíte completa offline, no `validate` do PR ou no `full.sh` do coordenador).
 - [ ] Smoke da §6 feito e registrado.
 - [ ] Guard de FallbackLLM: não se aplica. Saves antigos: não se aplica.
