@@ -1,6 +1,6 @@
 # SPEC-449 — Cerca de conta: cabeça da fila, writers de uma linha e `shared_pool.due`
 
-> **Status:** `implemented` (09/12: Etapas 1 a 3 implementadas na branch; falta a prova `infra_local` no `audit-local` e a revisão `spec-reviewer`; antes `in-progress`) · antes `draft`
+> **Status:** `implemented` (09/12: Etapas 1 a 3 implementadas; vermelho-antes confirmado no `audit-local` (runs `48312466403` e `48360828678`) e verde na cabeça (run `48363495900`: os 14 testes da spec `passed`, sem `<skipped>` no escopo); revisão Opus `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-449-sol-review.md`; P2-1, P3-4 e P3-5 aplicados, P3-1 a P3-3 em follow-up); antes `in-progress`) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** follow-ups da SPEC-447 (`done`): achado P2-1 de `handoffs/SPEC-447-sol-review.md:73` e os
 > follow-ups A e B de `specs/SPEC-447-fila-jobs-lease-deadlock-entre-donos.md:99-108`
@@ -176,6 +176,13 @@ da linha. Nenhum trigger muda.
   A contraparte é só `finish` (os DELETEs de `:551-552`; `begin` só atualiza `jobs` e `google_play_purchases`), que
   roda depois do tombstone e da revogação: o writer falharia com `account_deleted` de qualquer forma. Vítima `finish`:
   `account.delete.finish_failed` + `status="deleting"` e nova tentativa (`routes/auth.py:536-553`). §8 D8.
+- **Variante G (nota, sem spec; revisão de 09/12, P2-1):** writers de `app.jobs` fora da `PostgresJobQueue`. O caso
+  concreto é `PgvectorMemoryStore.discard_after` (`infrastructure/pgvector_memory.py:332-346`): quando o UPDATE de
+  `memory_documents` casa 0 linhas, o trigger da cerca não roda e o método trava jobs do dono antes do lock do dono,
+  fechando ciclo com `begin`. Raro (só sem documento a descartar) e recuperável (`begin` refaz). Os outros caminhos
+  (cancelamento por época em `postgres_turns.py`, `restore_effects`, `revive_dead_job`) dependem de o chamador já
+  segurar o lock; `revive_dead_job` ganhou a nota no docstring. Spec própria só se o inventário achar outro caminho
+  linha → X sem X prévio.
 - **Nota C da 447** (`PgvectorMemoryStore.migrate_legacy_profile`, `infrastructure/pgvector_memory.py:113-116`): segue
   fora; só roda pelo script de operador `scripts/migrate_embedding_profile.py`.
 - Mudar o contrato de `JobQueue`/`lease` para distinguir "vazio" de "dono ocupado", mudar `workers/drain.py` ou
@@ -265,8 +272,8 @@ que outra do ciclo espera.
 - Os seis writers da fila e `update` do pool: o primeiro comando pede o lock do dono **sem segurar linha nenhuma**
   (transação nova de `admin_connection`; o SELECT que lê `owner_id` não trava a linha). Enquanto esperam, não seguram
   nada que outro espere: não fecham ciclo. Depois de obtido, pedem a linha; quem segura a linha e espera X? Só quem
-  pega linha → X: depois desta spec, na fila e no pool, ninguém (`lease`/`due` não esperam; `begin`/`finish`,
-  `enqueue` [I6] e os seis/`update` pegam X primeiro). `owner_id` de um job nunca muda (nenhum UPDATE de `app.jobs`
+  pega linha → X: depois desta spec, **nos métodos de `PostgresJobQueue` e do store do pool**, ninguém (`lease`/`due` não esperam; `begin`/`finish`,
+  `enqueue` [I6] e os seis/`update` pegam X primeiro). A frase não vale para writers de `app.jobs` fora dessas duas classes: ver a Variante G em "Fora de escopo" (revisão de 09/12, P2-1). `owner_id` de um job nunca muda (nenhum UPDATE de `app.jobs`
   o escreve); `origin_owner_id` só muda para `null` por `erase_owner`, sob X.
 - O que sobra fora da fila e do pool está em Fora de escopo (variantes E e F).
 
@@ -381,18 +388,18 @@ primeiro (vermelho no `audit-local`), depois a implementação.
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R20 cobertos pelos testes das Etapas 1–3, verdes (offline local; `infra_local` no `audit-local`).
-- [ ] Vermelho antes registrado por etapa (run do commit só de testes; motivo certo: `[]`, `DeadlockDetected`,
+- [x] R1–R20 cobertos pelos testes das Etapas 1–3, verdes (offline local; `infra_local` no `audit-local`).
+- [x] Vermelho antes registrado por etapa (run do commit só de testes; motivo certo: `[]`, `DeadlockDetected`,
       `TimeoutError`, `account_deleted`).
-- [ ] Verde depois: JUnit do `audit-local` com cada teste novo executado, sem `<skipped>` (R18; item 34 do guia).
-- [ ] `test_enqueue_dedupe_pede_dono_antes_da_linha` verde (premissa I6).
+- [x] Verde depois: JUnit do `audit-local` com cada teste novo executado, sem `<skipped>` (R18; item 34 do guia).
+- [x] `test_enqueue_dedupe_pede_dono_antes_da_linha` verde (premissa I6).
 - [x] Catálogo de eventos regerado sem diff residual; `tests/test_log_event_registry.py` verde.
-- [ ] `tests/test_job_logging.py`, `tests/test_rls_runtime_config.py`, `tests/test_size_budget.py` verdes; `ruff check`
+- [x] `tests/test_job_logging.py`, `tests/test_rls_runtime_config.py`, `tests/test_size_budget.py` verdes; `ruff check`
       sem achado; `size_budget.py` rc 0.
 - [x] Nenhuma migração; `supabase/migrations/` sem diff.
 - [ ] `uv run pytest` verde (suíte completa offline, no pouso).
-- [ ] Guard de FallbackLLM: não se aplica (sem LLM). Saves antigos: não se aplica (nenhum formato persistido muda).
-- [ ] Revisão `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
+- [x] Guard de FallbackLLM: não se aplica (sem LLM). Saves antigos: não se aplica (nenhum formato persistido muda).
+- [x] Revisão `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
 - [ ] Variantes E e F registradas pelo coordenador no `ESTADO_ATUAL.md` (§8 D8).
 
 ## 6. Smoke test real

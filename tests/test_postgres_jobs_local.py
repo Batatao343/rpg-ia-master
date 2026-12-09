@@ -724,7 +724,7 @@ def test_writer_de_job_trava_dono_antes_da_linha(infra, writer):
             raw.execute(_BEGIN_UPDATE_SQL, (owner,))  # hoje: ciclo, DeadlockDetected
             raw.commit()
         if writer in ("lease_key", "cancel"):
-            assert future.result(timeout=3) in (None, False)
+            assert future.result(timeout=3) is (None if writer == "lease_key" else False)
         else:
             with pytest.raises(LeaseHeld):
                 future.result(timeout=3)

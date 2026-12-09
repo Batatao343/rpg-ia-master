@@ -29,7 +29,11 @@ DEAD_JOB_REVIVE_COOLDOWN = timedelta(minutes=15)
 def revive_dead_job(
     connection, kind: str, dedupe_key: str, cooldown: timedelta = DEAD_JOB_REVIVE_COOLDOWN
 ) -> bool:
-    """Requeue a dead/cancelled job with fresh attempts; True when one was revived."""
+    """Requeue a dead/cancelled job with fresh attempts; True when one was revived.
+
+    Takes the job row without the owner lock: safe only because both callers already hold it
+    (their `insert ... on conflict do nothing` on a fenced table took it first; SPEC-449 review, P3-5).
+    """
     result = connection.execute(
         """
         update app.jobs set status='queued', attempts=0, available_at=now(),
