@@ -14,14 +14,13 @@
 - **446: Baralho ligado por default; os 7 dias da G2 vão de 09 a 16/12.** Interruptor: `--flag RPG_CARD_DECK=off` + redeploy.
 - **422:** `shadow` depois da 453: 11 de 24 descansos (46 %) pulariam o arquivista (números na 422 § Não rodou). Promover a `on` depende do A/B e do R12(b).
 - **Por delegação, veto do dono possível** (§8 de cada spec): 437 a 454, 457 e 460.
-- **Pouso:** `wt.sh ci NNN --pr`; `validate` e `audit-local` verdes na cabeça do PR.
 - Suíte completa no CI dos PRs desde 08/12. Flakes: itens 31 a 35 do inventário (458 e 459).
 
 ## Próximos passos
 
 1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
 2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte.
-3. **Onda de follow-ups (452 a 466; o que é cada uma: `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452 e 453; em revisão Opus 457; aprovadas 460 e 454; em `draft` 455, 456, 458, 459 e 461 a 466. Depois: eval do arquivista (422 R12b) e flags de 25/01.
+3. **Onda de follow-ups (452 a 467; cada uma em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452 e 453; 457 revisada, no CI; aprovadas 460 e 454; em `draft` 455, 456, 458, 459 e 461 a 467. Depois: eval do arquivista (422 R12b) e flags de 25/01.
 4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging.
 
 ## Bloqueios no dono
@@ -47,6 +46,7 @@ Só ação externa do dono; 3ª coluna = o que o coordenador executa na hora.
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
+- 2026-12-09 · SPEC-467 `draft` — combate-fim-normal-muta-card-usage-e-archive-due-em-simulacao
 - 2026-12-09 · SPEC-466 `draft` — pool-guarda-de-veto-em-promote-due-e-curadoria
 - 2026-12-09 · SPEC-465 `draft` — npc-speech-idempotencia-parentese-aninhado
 - 2026-12-09 · SPEC-464 `draft` — pool-juiz-lore-regiao-e-canone-no-contexto
@@ -83,9 +83,9 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 
 Só o coordenador escreve aqui (≤ 6 linhas por frente); nova onda → mover para `CHANGELOG.md`.
 
-- Piso de RAM vale desde 09/12; CI por PR em toda a leva.
-- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem do que falta: 457, 460, 454, 458, 459, 455, 456, 461 a 466.
-- **Desvio de custo (453 §6):** o `shadow` custou US$ 0,19 no DeepSeek, acima do teto de US$ 0,15 da spec.
+- Piso de RAM vale desde 09/12; CI por PR (`wt.sh ci NNN --pr`) em toda a leva.
+- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem: 457, 460, 454, 458, 459, 455, 456, 461 a 467.
+- **Desvio de custo (453 §6):** `shadow` a US$ 0,19 no DeepSeek; o teto da spec era US$ 0,15.
 
 ## Como rodar
 
