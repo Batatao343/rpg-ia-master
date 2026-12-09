@@ -109,6 +109,23 @@ def last_verdict(handoff_text: str) -> str | None:
     return None
 
 
+def verdict_problem(handoff_text: str) -> str | None:
+    """SPEC-443 R14: por que `last_verdict` deu None (None = veredito valido)."""
+    if last_verdict(handoff_text) is not None:
+        return None
+    lines = _VERDICT_LINE_RE.findall(handoff_text)
+    if not lines:
+        return "nao ha linha '> **Veredito:**'"
+    for line in reversed(lines):
+        found = sorted(set(_VERDICT_RE.findall(line)))
+        if found:
+            return (
+                f"a linha '> **Veredito:**' tem mais de um token ({', '.join(found)}): deixe so o "
+                "veredito atual nessa linha; cite rodadas anteriores em outra linha"
+            )
+    return "a ultima linha '> **Veredito:**' esta sem token (APPROVED, APPROVED_WITH_FOLLOWUPS ou CHANGES_REQUIRED)"
+
+
 def _evidence_filled(text: str) -> bool:
     m = re.search(r"^## Evid[êe]ncia verificada\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     return bool(m and m.group(1).strip())
@@ -153,7 +170,7 @@ def review_problems(risk: str | None, handoffs: Mapping[str, str]) -> list[str]:
     for role, (name, text) in sorted(latest.items()):
         verdict = last_verdict(text)
         if verdict is None:
-            problems.append(f"{name}: sem linha '> **Veredito:**' valida")
+            problems.append(f"{name}: {verdict_problem(text)}")
         elif verdict == "CHANGES_REQUIRED":
             problems.append(f"{name}: veredito CHANGES_REQUIRED")
         elif not _evidence_filled(text):
@@ -191,6 +208,22 @@ def ci_problem(runs: list[dict], head_sha: str) -> str | None:
         f"run de {head_sha[:8]} nao passou (event={r.get('event')}, "
         f"status={r.get('status')}, conclusion={r.get('conclusion')}): rode `wt.sh ci NNN`"
     )
+
+
+def validate_problem(runs: list[dict], head_sha: str) -> str | None:
+    """SPEC-443 R1-R2: o run mais recente do `validate` de PR no sha exato da cabeca decide."""
+    mine = [r for r in runs if r.get("event") == "pull_request" and r.get("headSha") == head_sha]
+    if not mine:
+        return f"nenhum validate de PR para {head_sha[:8]}: rode `wt.sh ci NNN --pr`"
+    r = max(mine, key=lambda x: (x.get("createdAt") or "", x.get("databaseId") or 0))
+    if r.get("status") != "completed":
+        return f"validate de {head_sha[:8]} em andamento (status={r.get('status')}): espere o run"
+    if r.get("conclusion") != "success":
+        return (
+            f"validate de {head_sha[:8]} vermelho (conclusion={r.get('conclusion')}): "
+            f"gh run view {r.get('databaseId')}"
+        )
+    return None
 
 
 # --------------------------------------------------------------------------- contexto
@@ -355,30 +388,47 @@ def check_types(ctx: Ctx) -> Result:
     return (level, detail) if level in ("OK", "WARN", "FAIL") else ("FAIL", lines[-1])
 
 
+def _gh_runs(ctx: Ctx, workflow: str, fields: str) -> tuple[list[dict] | None, str]:
+    rc, out = ctx.run(
+        ["gh", "run", "list", "--workflow", workflow, "--branch", ctx.branch,
+         "--json", fields, "--limit", "20"],
+        ctx.wt,
+    )  # fmt: skip
+    if rc != 0:
+        return None, f"gh run list falhou: {out.strip()[:120]}"
+    try:
+        return json.loads(out or "[]"), ""
+    except json.JSONDecodeError:
+        return None, "saida do gh nao e JSON"
+
+
 def check_ci(ctx: Ctx) -> Result:
-    if parse_risk(ctx.spec_text()) != "alto":
-        return "OK", "nao exigido"
+    """SPEC-443 R1-R4: com RPG_WT_PUSH=1, `validate` do PR (todo risco) + `audit-local` (alto)."""
+    risk = parse_risk(ctx.spec_text())
     if ctx.env.get("RPG_WT_PUSH") != "1":
+        if risk != "alto":
+            return "OK", "nao exigido"
         return "WARN", (
             "CI pre-pouso desligado (aguarda autorizacao do dono para push de branch); "
             "registre em 'Nao rodou e por que'"
         )
     if "ci" in ctx.env.get("RPG_LAND_SKIP", "").split(","):
         return "WARN", "ci ignorado (RPG_LAND_SKIP)"
-    rc, out = ctx.run(
-        ["gh", "run", "list", "--workflow", "audit-local.yml", "--branch", ctx.branch,
-         "--json", "headSha,conclusion,status,event", "--limit", "10"],
-        ctx.wt,
-    )  # fmt: skip
-    if rc != 0:
-        return "FAIL", f"gh run list falhou: {out.strip()[:120]}"
-    try:
-        runs = json.loads(out or "[]")
-    except json.JSONDecodeError:
-        return "FAIL", "saida do gh nao e JSON"
     head = ctx.git("rev-parse", ctx.branch)[1].strip()
-    problem = ci_problem(runs, head)
-    return ("FAIL", problem) if problem else ("OK", f"audit-local verde em {head[:8]}")
+    checks = [
+        ("validate.yml", "headSha,conclusion,status,event,createdAt,databaseId", validate_problem)
+    ]
+    if risk == "alto":
+        checks.append(("audit-local.yml", "headSha,conclusion,status,event", ci_problem))
+    for workflow, fields, judge in checks:
+        runs, err = _gh_runs(ctx, workflow, fields)
+        if runs is None:
+            return "FAIL", err
+        problem = judge(runs, head)
+        if problem:
+            return "FAIL", problem
+    names = ", ".join(w.removesuffix(".yml") for w, _f, _j in checks)
+    return "OK", f"{names} verde(s) em {head[:8]}"
 
 
 _FUNCS: dict[str, Callable[[Ctx], Result]] = {

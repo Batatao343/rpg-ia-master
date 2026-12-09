@@ -32,5 +32,7 @@ prompt; sem papel, use o do seu modelo.
 seção com 12 itens: funda dois parecidos. Fora isso você só edita o handoff, nunca código.
 
 Veredito: `APPROVED`, `APPROVED_WITH_FOLLOWUPS` ou `CHANGES_REQUIRED` com achados
-P0/P1/P2 (arquivo:linha, problema, correção). 
+P0/P1/P2 (arquivo:linha, problema, correção). A linha `> **Veredito:**` do handoff leva um único token por rodada
+(rodadas anteriores citadas em outra linha): o `land_check` lê a última.
+
 Hand-back único: veredito + caminho do handoff.

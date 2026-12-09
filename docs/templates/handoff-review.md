@@ -4,6 +4,7 @@
 > terra, luna} (minúsculo; omitido quando o revisor é o coordenador) e `tipo` ∈ {review,
 > independent-review, eval-authoring, port-review}. Lint: `scripts/check_handoff_names.py`.
 > **Veredito:** `APPROVED` | `APPROVED_WITH_FOLLOWUPS` | `CHANGES_REQUIRED`
+> Uma linha de veredito por rodada, com um único token; o `land_check` lê a última.
 > **Revisor:** <modelo/papel> · **Data:** AAAA-MM-DD · **Commit revisado:** `<sha>`
 
 ## Escopo

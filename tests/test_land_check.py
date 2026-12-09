@@ -227,3 +227,104 @@ def test_types_check_relays_gate_line(tmp_path: Path, capsys) -> None:
     assert "WARN types: basedpyright nao instalado" in capsys.readouterr().out
     assert lc.main(["999", "--only", "types"], gate("FAIL types: 2 erros novos", 1), {}) == 1
     assert "FAIL types: 2 erros novos" in capsys.readouterr().out
+
+
+# --- SPEC-443 R1-R4, R14: validate do PR conta no pouso; veredito inválido explica o motivo ---
+
+SHA = "a" * 40
+
+
+def _vrun(conclusion: str, status: str = "completed", **extra) -> dict:
+    return {
+        "headSha": SHA,
+        "event": "pull_request",
+        "conclusion": conclusion,
+        "status": status,
+        "createdAt": "2026-12-09T10:00:00Z",
+        "databaseId": 11,
+        **extra,
+    }
+
+
+def test_validate_problem() -> None:
+    assert "wt.sh ci NNN --pr" in lc.validate_problem([], SHA)
+    assert "em andamento" in lc.validate_problem([_vrun("", "in_progress")], SHA)
+    red = lc.validate_problem([_vrun("failure", databaseId=4242)], SHA)
+    assert "vermelho" in red and "4242" in red
+    old_red = _vrun("failure", createdAt="2026-12-09T09:00:00Z", databaseId=1)
+    assert lc.validate_problem([old_red, _vrun("success")], SHA) is None
+    old_ok = _vrun("success", createdAt="2026-12-09T09:00:00Z", databaseId=1)
+    assert lc.validate_problem([old_ok, _vrun("failure")], SHA)
+    assert lc.validate_problem([_vrun("success", event="push")], SHA)
+    assert lc.validate_problem([_vrun("success", headSha="c" * 40)], SHA)
+
+
+class _GhRuns(FakeGit):
+    """FakeGit que responde `gh run list` por workflow."""
+
+    def __init__(self, tmp: Path, risk: str, by_workflow: dict[str, list[dict]]):
+        super().__init__(tmp, risk=risk)
+        self.by_workflow = by_workflow
+
+    def __call__(self, args: list[str], cwd: str | None = None) -> tuple[int, str]:
+        import json
+
+        if args[:3] == ["gh", "run", "list"]:
+            self.calls.append(args)
+            return 0, json.dumps(self.by_workflow.get(args[args.index("--workflow") + 1], []))
+        return super().__call__(args, cwd)
+
+
+PUSH = {"RPG_WT_PUSH": "1"}
+B = "b" * 40  # sha que o FakeGit devolve para a branch
+
+
+def test_ci_requires_validate_for_every_risk_with_push(tmp_path: Path, capsys) -> None:
+    run = _GhRuns(tmp_path, "baixo", {})
+    assert lc.main(["999", "--only", "ci"], run, PUSH) == 1
+    assert "FAIL ci" in capsys.readouterr().out
+    green = _GhRuns(tmp_path, "baixo", {"validate.yml": [_vrun("success", headSha=B)]})
+    assert lc.main(["999", "--only", "ci"], green, PUSH) == 0
+    assert "OK ci" in capsys.readouterr().out
+    audit = {"headSha": B, "event": "workflow_dispatch", "conclusion": "success"}
+    both = {"validate.yml": [_vrun("success", headSha=B)], "audit-local.yml": [audit]}
+    alto = _GhRuns(tmp_path, "alto", both)
+    assert lc.main(["999", "--only", "ci"], alto, PUSH) == 0
+    queried = {c[c.index("--workflow") + 1] for c in alto.calls if c[:3] == ["gh", "run", "list"]}
+    assert queried == {"validate.yml", "audit-local.yml"}
+    no_audit = _GhRuns(tmp_path, "alto", {"validate.yml": [_vrun("success", headSha=B)]})
+    assert lc.main(["999", "--only", "ci"], no_audit, PUSH) == 1
+    no_validate = _GhRuns(tmp_path, "alto", {"audit-local.yml": [audit]})
+    assert lc.main(["999", "--only", "ci"], no_validate, PUSH) == 1
+
+
+def test_ci_off_without_push_is_ok_for_baixo(tmp_path: Path, capsys) -> None:
+    run = _GhRuns(tmp_path, "baixo", {})
+    assert lc.main(["999", "--only", "ci"], run, {}) == 0
+    assert "OK ci: nao exigido" in capsys.readouterr().out
+    assert not any(c[0] == "gh" for c in run.calls)
+    skipped = _GhRuns(tmp_path, "baixo", {})
+    assert lc.main(["999", "--only", "ci"], skipped, {**PUSH, "RPG_LAND_SKIP": "ci"}) == 0
+    assert "WARN ci" in capsys.readouterr().out
+
+
+def test_verdict_problem_explains_each_case() -> None:
+    assert lc.verdict_problem("> **Veredito:** `APPROVED`\n") is None
+    assert "nao ha linha" in lc.verdict_problem("sem nada\n")
+    assert "sem token" in lc.verdict_problem("> **Veredito:** aprovado\n")
+    two = "> **Veredito:** `APPROVED` (antes `CHANGES_REQUIRED`)\n"
+    msg = lc.verdict_problem(two)
+    assert "APPROVED" in msg and "CHANGES_REQUIRED" in msg
+    assert "deixe so o veredito atual" in msg
+
+
+def test_review_fail_uses_verdict_explanation(tmp_path: Path, capsys) -> None:
+    run = FakeGit(tmp_path, risk="médio")
+    hand = tmp_path / "handoffs"
+    hand.mkdir()
+    (hand / "SPEC-999-terra-review.md").write_text(
+        "> **Veredito:** `APPROVED` (antes `CHANGES_REQUIRED`)\n## Evidência verificada\nx\n",
+        encoding="utf-8",
+    )
+    assert lc.main(["999", "--only", "review"], run, {}) == 1
+    assert "deixe so o veredito atual" in capsys.readouterr().out

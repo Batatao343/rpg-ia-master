@@ -71,3 +71,17 @@ def test_agent_docs_mention_new_rules() -> None:
 
 def test_review_handoff_template_has_evidence_section() -> None:
     assert "## Evidência verificada" in _read("docs/templates/handoff-review.md")
+
+
+def test_handoff_template_states_single_verdict_rule() -> None:
+    """SPEC-443 R15: uma linha de veredito por rodada, com um token; land_check le a ultima."""
+    template = _read("docs/templates/handoff-review.md")
+    lines = template.splitlines()
+    i = next(n for n, ln in enumerate(lines) if ln.startswith("> **Veredito:**"))
+    assert "um único token" in lines[i + 1] and not lines[i + 1].startswith("> **Veredito:**")
+    assert "um único token" in _read(".claude/agents/spec-reviewer.md")
+
+
+def test_spec_land_mentions_validate_of_pr() -> None:
+    text = _read(".claude/skills/spec-land/SKILL.md")
+    assert "wt.sh ci NNN --pr" in text and "validate" in text

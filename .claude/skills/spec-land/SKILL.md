@@ -25,9 +25,11 @@ separado de índice. Quem roda é o **coordenador**.
    `bash scripts/dev/full.sh` (Bash com
    `run_in_background: true`, `timeout: 1200000`). Espere com **uma** notificação; não
    faça `sleep` em loop. Vermelho → devolva ao executor, não pouse.
-   `Risco: alto` com `RPG_WT_PUSH=1`: `bash scripts/dev/wt.sh ci NNN` e um `ci-watcher`
-   (Haiku) para o run; sem a variável, registre na spec em "Não rodou e por quê" (push de
-   branch não autorizado).
+   Com `RPG_WT_PUSH=1`: `bash scripts/dev/wt.sh ci NNN --pr` (sincroniza, empurra, abre o PR se
+   não houver e dispara o `audit-local`) e um `ci-watcher` (Haiku) para os runs; o `land_check`
+   exige o `validate` do PR verde no sha da cabeça (todo risco) e, em `Risco: alto`, também o
+   `audit-local`. Sem a variável, registre na spec em "Não rodou e por quê" (push de branch
+   não autorizado).
 4. **Pouso**: `bash scripts/dev/wt.sh land NNN` (re-sincroniza se a `main` andou, repete o
    `land_check` e recusa o `ff` se falhar; depois faz `--ff-only`). Depois `bash scripts/dev/wt.sh drop NNN`.
 5. **Estado**: rode `/estado` (gera "Decisões recentes" e confere o teto de 8 KB).
