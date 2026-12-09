@@ -1,6 +1,6 @@
 # SPEC-442 — descanso-npc-apresentado-gravado-sem-ia
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-422 (`in-progress`; o código da marca `archive_record` e do registro T1 está pousado na `main` com a flag `off`, e é sobre ele que esta spec trabalha), SPEC-318 (`done`, ficha provisória do NPC e nó `enrich`). Esta spec **não** depende da promoção a `on` da 422.
 > **Desbloqueia:** a medição conclusiva de `would_skip` da SPEC-422 (§6.5) e, por ela, a decisão de promover `RPG_ARCHIVE_RECORD` a `on` (que continua dependendo do R12(b) da 422, do A/B e da leitura de 5 pares).
