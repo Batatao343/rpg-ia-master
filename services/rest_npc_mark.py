@@ -37,7 +37,7 @@ class _Ctx(NamedTuple):
     party_ids: set[str]
 
 
-def _tokens(text: str) -> set[str]:
+def _name_tokens(text: str) -> set[str]:
     return {w for w in _TOKEN.findall(fold(text)) if w not in _CONNECTIVES}
 
 
@@ -48,7 +48,7 @@ def _party_refs(state: dict) -> tuple[set[str], set[str], set[str]]:
     party = [m for m in (state.get("party") or []) if isinstance(m, dict)]
     people = [p for p in [state.get("player"), *party] if isinstance(p, dict)]
     names = {fold(p.get("name") or "").strip() for p in people} - {""}
-    tokens = {w for n in names for w in _tokens(n) if len(w) >= 3} - TITLE_WORDS
+    tokens = {w for n in names for w in _name_tokens(n) if len(w) >= 3} - TITLE_WORDS
     ids = {fold(i) for i in (comp_id(m) for m in party) if i}
     return names, tokens, ids
 
@@ -56,7 +56,7 @@ def _party_refs(state: dict) -> tuple[set[str], set[str], set[str]]:
 def _is_party(name: str, key: str | None, row: Any, ctx: _Ctx) -> bool:
     """R1: igual a nome do jogador/companheiro, token comum ou ficha de companheiro."""
     f = fold(name).strip()
-    if f in ctx.party_names or (_tokens(f) - TITLE_WORDS) & ctx.party_tokens:
+    if f in ctx.party_names or (_name_tokens(f) - TITLE_WORDS) & ctx.party_tokens:
         return True
     refs = {fold(key)} if key else set()
     if isinstance(row, dict) and row.get("id"):
@@ -70,13 +70,13 @@ def _others(name: str, key: str | None, ctx: _Ctx) -> set[str]:
     me = fold(name)
     for other in ctx.names:
         if fold(other) != me:
-            out |= _tokens(other)
+            out |= _name_tokens(other)
     for k, row in ctx.npcs.items():
         if k == key or not isinstance(row, dict):
             continue
-        out |= _tokens(str(k)) | _tokens(str(row.get("name") or ""))
+        out |= _name_tokens(str(k)) | _name_tokens(str(row.get("name") or ""))
         for alias in row.get("aliases") or []:
-            out |= _tokens(str(alias))
+            out |= _name_tokens(str(alias))
     return out
 
 
