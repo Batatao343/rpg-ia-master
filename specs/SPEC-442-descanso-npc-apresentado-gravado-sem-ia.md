@@ -340,7 +340,7 @@ monta descanso com NPC antes do hand-back.
 - [ ] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador)
 - [x] Nenhum `with_structured_output` novo; guard de FallbackLLM do arquivista intacto (`archivist.py:1008`)
 - [x] Saves antigos continuam carregando (nenhum campo persistido novo; I9)
-- [ ] Smoke local §6 itens 1–4 com DeepSeek real registrado nesta spec
+- [x] Smoke local §6 itens 1–4 com DeepSeek real registrado em `docs/spec442/smoke.md` (09/12: 20 turnos, ~US$ 0,08; item 1 sem `rest_unmarked` em `shadow`, o evento saiu em `on`)
 - [ ] `shadow` repetido (§6 item 5, local e staging) com a taxa nova de `would_skip` e a contagem por `rest_unmarked.reasons` registradas aqui e na SPEC-422 "Não rodou e por quê"
 
 ## 6. Smoke test com LLM real
