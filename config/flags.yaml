@@ -78,6 +78,11 @@ RPG_AUDIT_PROJECTION_MODE:
   default: null
   spec: SPEC-440
   note: "só teste/CI/desenvolvimento (audit projection mode)"
+RPG_AUDIT_VARIANT_URL:
+  kind: dev
+  default: null
+  spec: SPEC-448
+  note: "só teste/CI: URL da API variante do audit-local"
 RPG_AUDIT_EXPORT_MAX_BYTES:
   kind: dev
   default: null

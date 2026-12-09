@@ -126,6 +126,7 @@ STACK_ENV_VARS = (
     "RPG_TEST_SUPABASE_",  # prefixo: _URL, _PUBLISHABLE e _SERVICE
     "RPG_BROWSER_BASE_URL",
     "RPG_AUDIT_BROWSER_URL",
+    "RPG_AUDIT_VARIANT_URL",
 )
 # Helpers que sobem ou consultam a stack (leem `supabase status`, não uma variável): importar um
 # deles torna o arquivo "de stack". Lista única; acrescente aqui o helper novo.
@@ -242,9 +243,93 @@ def pytest_targets() -> tuple[str, ...]:
     return (*INFRA_TEST_FILES, *SECURITY_TEST_FILES)
 
 
-def main() -> int:
-    port = 8767
-    url = f"http://127.0.0.1:{port}"
+SHARED_PORT = 8767
+VARIANT_PORT = 8768
+# SPEC-448: a API variante é a compartilhada + estas duas chaves, só para os 2 testes que as pedem.
+VARIANT_FLAGS: dict[str, str] = {"RPG_CARD_REWARDS": "on", "RPG_PROJECTION_MODE": "post_response"}
+
+
+def _url(port: int) -> str:
+    return f"http://127.0.0.1:{port}"
+
+
+def server_envs(base: Mapping[str, str]) -> dict[str, dict[str, str]]:
+    """Ambiente de cada API filha: a variante difere da compartilhada só por `VARIANT_FLAGS`."""
+    return {"compartilhada": {**base}, "variante": {**base, **VARIANT_FLAGS}}
+
+
+def pytest_env(base: Mapping[str, str]) -> dict[str, str]:
+    """Ambiente do pytest: o da compartilhada + a URL da variante; nunca as flags da variante."""
+    return {
+        **base,
+        "RPG_AUDIT_VARIANT_URL": _url(VARIANT_PORT),
+        "RPG_AUDIT_PROJECTION_MODE": "post_response",
+    }
+
+
+def build_summary(exit_code: int, elapsed: float) -> dict[str, object]:
+    return {
+        "exit_code": exit_code,
+        "elapsed_seconds": round(elapsed, 2),
+        "provider_mode": "mock",
+        "image_provider_mode": "fake",
+        "api": _url(SHARED_PORT),
+        "variant_api": _url(VARIANT_PORT),
+        "junit": "results.xml",
+    }
+
+
+def _start_server(port: int, env: Mapping[str, str]) -> subprocess.Popen:
+    return subprocess.Popen(
+        [sys.executable, "scripts/audit_local_server.py", "--port", str(port)],
+        cwd=ROOT,
+        env=dict(env),
+        stdout=subprocess.DEVNULL,
+    )
+
+
+def _wait_ready(
+    servers: Mapping[str, tuple[subprocess.Popen, str]],
+    *,
+    attempts: int = 60,
+    sleep=time.sleep,
+    client=None,
+) -> None:
+    """Espera `/health` 2xx de cada API; o erro nomeia qual saiu ou estourou."""
+    own = client or httpx.Client(timeout=2, trust_env=False)
+    try:
+        for name, (proc, url) in servers.items():
+            for _ in range(attempts):
+                if proc.poll() is not None:
+                    raise RuntimeError(f"audit API {name} exited before readiness")
+                try:
+                    if own.get(url + "/health").is_success:
+                        break
+                except httpx.HTTPError:
+                    pass
+                sleep(1)
+            else:
+                raise RuntimeError(f"local audit API {name} readiness timed out")
+    finally:
+        if client is None:
+            own.close()
+
+
+def _stop(servers: Iterable[subprocess.Popen]) -> None:
+    """Só os filhos criados pelo gate; um erro não impede parar os demais."""
+    for server in servers:
+        try:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=10)
+        except Exception as exc:  # noqa: BLE001 - parar as outras APIs vale mais que o erro desta
+            print(f"audit gate: falha ao parar API ({type(exc).__name__}: {exc})", file=sys.stderr)
+
+
+def _base_env(url: str) -> dict[str, str]:
     env = {
         **os.environ,
         "RPG_FORCE_MOCK": "1",
@@ -262,40 +347,32 @@ def main() -> int:
         }
     )
     env.update(_stack_env(status))  # SPEC-440 lote A: sem estas, os testes pulam e o R7 reprova
+    return env
+
+
+def main() -> int:
+    url = _url(SHARED_PORT)
+    env = _base_env(url)
     artifacts = ROOT / "readiness_artifacts" / "audit"
     artifacts.mkdir(parents=True, exist_ok=True)
     env["RPG_AUDIT_ARTIFACTS"] = str(artifacts)
     env["RPG_IMAGE_PRICE_PROFILE"] = f"audit-image-{uuid4()}"
     started = time.monotonic()
     result_code = 1
-    server = subprocess.Popen(
-        [sys.executable, "scripts/audit_local_server.py", "--port", str(port)],
-        cwd=ROOT,
-        env=env,
-        stdout=subprocess.DEVNULL,
-    )
+    envs = server_envs(env)
+    ports = {"compartilhada": SHARED_PORT, "variante": VARIANT_PORT}
+    procs: dict[str, subprocess.Popen] = {}
     try:
-        with httpx.Client(timeout=2, trust_env=False) as client:
-            for _ in range(60):
-                if server.poll() is not None:
-                    raise RuntimeError("audit API exited before readiness")
-                try:
-                    response = client.get(url + "/health")
-                    if response.is_success:
-                        break
-                except httpx.HTTPError:
-                    pass
-                time.sleep(1)
-            else:
-                raise RuntimeError("local audit API readiness timed out")
-        # Orçamento de login: todos os testes abaixo batem na mesma API local, do mesmo IP,
-        # e dividem o limiter de auth (`account_security.IP_ATTEMPTS` = 20 por 15 min).
-        # Hoje são 3 POST /auth/login (2 em test_http_idor_local, 1 em
-        # test_mutation_api_local); o storage loga direto no GoTrue e não conta. SPEC-440
-        # (lotes A-D) soma 0: os arquivos novos usam TestClient em processo (outro IP, outras
-        # chaves) ou só SQL; o único login novo, em test_projection_db_local, fica pulado em
-        # ALLOWED_SKIPS. Total 3, teto do R11: 15 por run. Arquivo novo: login com escopo de
-        # módulo, nunca por teste. Nunca afrouxar o limiter de produção para caber aqui.
+        for name, port in ports.items():
+            procs[name] = _start_server(port, envs[name])
+        _wait_ready({name: (procs[name], _url(ports[name])) for name in procs})
+        # Orçamento de login (SPEC-440 R11, teto 15 por run): as duas APIs veem 127.0.0.1 e
+        # dividem o limiter de auth (`account_security.IP_ATTEMPTS` = 20 por 15 min, Postgres).
+        # SPEC-448, medido no source: test_http_idor_local 2 (módulo) + test_mutation_api_local 6
+        # (fixture por teste; 5 na compartilhada, 1 na variante) + test_audit_browser_local 4
+        # (2 larguras x login inicial e relogin) + test_projection_db_local 1 (variante) = 13.
+        # test_browser_local e o storage não passam por /auth/login. Arquivo novo: login com
+        # escopo de módulo, nunca por teste. Nunca afrouxar o limiter de produção para caber aqui.
         result_code = subprocess.run(
             [
                 sys.executable,
@@ -305,31 +382,15 @@ def main() -> int:
                 f"--junitxml={artifacts / 'results.xml'}",
             ],
             cwd=ROOT,
-            env=env,
+            env=pytest_env(env),
             check=False,
         ).returncode
         result_code = result_code or _check_skips(artifacts / "results.xml")
         return result_code
     finally:
-        # Only the child created above, never another developer's server.
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait(timeout=10)
+        _stop(procs.values())
         (artifacts / "summary.json").write_text(
-            json.dumps(
-                {
-                    "exit_code": result_code,
-                    "elapsed_seconds": round(time.monotonic() - started, 2),
-                    "provider_mode": "mock",
-                    "image_provider_mode": "fake",
-                    "api": url,
-                    "junit": "results.xml",
-                },
-                indent=2,
-            ),
+            json.dumps(build_summary(result_code, time.monotonic() - started), indent=2),
             encoding="utf-8",
         )
 

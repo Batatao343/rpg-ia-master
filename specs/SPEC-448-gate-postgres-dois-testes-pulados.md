@@ -1,6 +1,6 @@
 # SPEC-448 — Os dois testes pulados do gate de Postgres: API variante no mesmo passo do `audit-local`
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (executor 09/12; falta Etapa 3 do coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-440 (`done`; criou `ALLOWED_SKIPS` e a regra "entrada que não pulou é erro"), SPEC-447 (`done`; deadlock do `lease`, sem ele o `audit-local` não fica verde em sequência)
 > **Desbloqueia:** `ALLOWED_SKIPS` vazio no gate; um lugar para rodar qualquer teste futuro que precise de API com flag diferente da compartilhada (padrão "API variante")
@@ -72,8 +72,7 @@ gate fica dentro do teto da SPEC-440 R14.
   (`services/account_security.py:235-237`, 20 por 15 min, `:138`) e as duas APIs veem `127.0.0.1`, então os logins se somam. Total ≤ 15
   (SPEC-440 R11). Contagem de partida, do source: a fixture `campaign` tem escopo de função (`tests/test_mutation_api_local.py:18`) e
   é usada por 6 itens (3 parametrizados em `:59`, mais `:102`, `:127`, `:149`), ou seja 6 logins nesse arquivo, não o "1" do comentário
-  atual (`:304-305`). Esta spec move 1 login (espólio) para a variante (saldo 0) e acrescenta 1 (projeção). Total:
-  `<MEDIR: logins por run contra as duas APIs, contados pelo executor no source de todo arquivo que lê RPG_AUDIT_BROWSER_URL, RPG_BROWSER_BASE_URL ou RPG_AUDIT_VARIANT_URL (Grep "/auth/login" + escopo da fixture); gravar no comentário do gate e na §3.5>`.
+  atual (`:304-305`). Esta spec move 1 login (espólio) para a variante (saldo 0) e acrescenta 1 (projeção). Total medido no source (Etapa 0): **13** (`test_http_idor_local` 2 de escopo de módulo + `test_mutation_api_local` 6 + `test_audit_browser_local` 4, duas larguras x login inicial e relogin + `test_projection_db_local` 1; `test_browser_local` e o storage não passam por `/auth/login`), abaixo do teto 15; comentário do gate atualizado.
 
 ### Bloco B — teste do espólio (`test_mutation_api_local.py`)
 
@@ -183,9 +182,9 @@ escrita sabendo do default novo": esta spec escolhe a segunda, e `services/card_
 | canário (§6.2) | | | | | esperado: os 2 ids `failed` |
 
 - Tempos depois: `<MEDIR: duração do passo "uv run python scripts/audit_local_gate.py" e do job infra-browser no run verde da Etapa 2 (gh run view <id> --json jobs), gravar na linha "verde" acima; teto SPEC-440 R14: passo ≤ 12 min, job ≤ 25 min>`.
-- Logins: `<MEDIR: ver R10>`.
-- R16: asserção que falha em `inline`: `<MEDIR: linha do teste que falhou no canário §6.2, gravar aqui>`.
-- Semeadura: `<MEDIR: no run verde, número de ofertas que grant_after_conflict gerou para a campanha nova do gate (o teste imprime em caso de falha; o executor confirma offline antes com make_state + monkeypatch, sem banco), gravar aqui>`.
+- Logins: 13 por run (ver R10).
+- R16: pelo source, a asserção que reprova em `inline` é `assert rows, "nenhum job project_archive enfileirado"` (o job só nasce com derivado adiado, `infrastructure/postgres_turns.py:55-72`); `lease_owner` não serve (o job limpa o dono ao concluir). Confirmação da linha no canário §6.2: `<MEDIR: linha que falhou no canário §6.2>`.
+- Semeadura: offline (`make_state` + `RPG_CARD_REWARDS=on`, `grant_after_conflict(..., objective_result="cumprido", defeated=[], seed=448)`) gerou 3 ofertas; a confirmação no run verde segue com o coordenador (o teste asserta 1+ oferta e falha se vazia).
 - I1: `<MEDIR: diff de ids/resultado entre results.xml do run 48300445036 e do run verde, gravar aqui (esperado: só os 2 ids, de skipped para passed)>`.
 
 ### 3.6 Arquivos
@@ -338,3 +337,4 @@ Não há LLM real (MockLLM forçado em `audit_local_server.py:38`; nenhum provid
 ## Histórico de mudanças
 
 - 2026-12-09 — `draft` (spec-author).
+- 2026-12-09 — `implemented` (executor): commit 1 só testes + `ALLOWED_SKIPS` vazio; commit 2 gate com `server_envs`/`pytest_env`/`build_summary`/`_wait_ready`/`_stop`. Medições offline gravadas na §3.5.
