@@ -33,6 +33,7 @@ Regras:
 - Modo `off` de flag nova tem de ser byte a byte o comportamento anterior; o que já muda em `off` vai na spec e no smoke (SPEC-410 P2-1)
 - Critério "testes `infra_local` reescritos verdes" só marca com o JUnit do `audit-local` mostrando CADA arquivo reescrito executado (sem `<skipped>`); arquivo fora de `INFRA_TEST_FILES` não roda em lugar nenhum (SPEC-413 R2-P1-1, `tests/test_account_lifecycle_local.py`)
 - Checagem de `<skipped>` no JUnit casa o módulo por `classname or name` (skip de módulo grava `classname=""`; teste em classe grava `tests.test_x.TestY`) e reprova arquivo da lista sem nenhum `testcase` executado ou `results.xml` ausente; senão um arquivo inteiro some com o gate verde (SPEC-440 P1-1, `scripts/audit_local_gate.py:157`)
+- Expansão e contração na mesma branch: confira se o comando do roteiro aplica só a expansão; `migrations.py push` (e `db push`) aplica todas as pendentes, e a contração entra com o código antigo no ar (SPEC-441 P1-1, `scripts/staging/migrations.py:146`)
 
 ## api
 
