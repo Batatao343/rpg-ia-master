@@ -200,7 +200,7 @@ def _run_story(
     world=None,
     swamp=False,
     npcs=None,
-):
+) -> dict:
     import random
 
     import world_utils

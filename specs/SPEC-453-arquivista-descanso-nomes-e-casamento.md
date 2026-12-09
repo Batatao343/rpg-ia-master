@@ -1,6 +1,6 @@
 # SPEC-453 — arquivista-descanso-nomes-e-casamento
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-442 (`done`, marca do descanso com NPC apresentado), SPEC-422 (`in-progress`; o código do registro T1 está pousado com a flag `off`, e esta spec trabalha sobre ele). Não depende da promoção a `on`.
 > **Desbloqueia:** o pré-requisito "P3-3 resolvido antes de promover `RPG_ARCHIVE_RECORD`" (`handoffs/SPEC-442-sol-review.md:154`); fecha os itens 8 a 14 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:18-24`.
@@ -255,14 +255,14 @@ Antes do 1º teste: ler as seções `persistência` e `llm-structured` de
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R12 cobertos pelos testes de §4; I1–I7 verdes
-- [ ] Os cinco testes do campo `Evidência` falharam antes (saída no hand-back) e passam depois
-- [ ] `tests/test_npc_knowledge.py` verde sem edição; oráculo `hypothesis` verde em 3 sementes
-- [ ] Golden da SPEC-382 sem diff; catálogo de eventos sem diff
-- [ ] `agents/storyteller.py`, `agents/archivist.py`, `config/flags.yaml` sem diff; `npc_knowledge.py` não cresceu
-- [ ] `dup_helpers --diff main...HEAD` limpo; `ruff check` limpo; basedpyright do teste sem os erros de P3-5
+- [x] R1–R12 cobertos pelos testes de §4; I1–I7 verdes
+- [x] Os cinco testes do campo `Evidência` falharam antes (saída no hand-back) e passam depois
+- [x] `tests/test_npc_knowledge.py` verde sem edição; oráculo `hypothesis` verde em 3 sementes
+- [x] Golden da SPEC-382 sem diff; catálogo de eventos sem diff
+- [x] `agents/storyteller.py`, `agents/archivist.py`, `config/flags.yaml` sem diff; `npc_knowledge.py` não cresceu
+- [x] `dup_helpers --diff main...HEAD` limpo; `ruff check` limpo; basedpyright do teste sem os erros de P3-5
 - [ ] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador)
-- [ ] Nenhum `with_structured_output` novo; saves antigos carregam (nenhum campo persistido novo)
+- [x] Nenhum `with_structured_output` novo; saves antigos carregam (nenhum campo persistido novo)
 - [ ] `shadow` repetido no staging (§6) com os números registrados aqui e na SPEC-422 "Não rodou e por quê"
 
 ## 6. Smoke test com LLM real
@@ -334,3 +334,4 @@ Ficam para aprovação (por delegação):
 
 - 2026-12-09 — draft (autor: spec-author Opus).
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor.
+- 2026-12-09 — implemented (executor): helper em `services/text.py`; validação de nomes em `services/rest_npc_mark.py` (R12: `archive_record` importa de lá); suíte completa, revisão e smoke §6 pendentes.

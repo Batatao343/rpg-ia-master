@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -25,6 +26,9 @@ from tests.test_archive_record import (
     _without,
 )
 
+if TYPE_CHECKING:  # pragma: no cover
+    from state import GameState
+
 _NARR = "Mira surge entre as barracas e observa o herói dormir."
 
 
@@ -39,7 +43,15 @@ def _mira(**kw) -> dict:
     return row
 
 
+_PLAYER = {"player": {"name": "Ari Valen"}, "party": [{"name": "Tavi", "origin_npc": "npc_tavi"}]}
+_LADY_E_SOL = {
+    "Lady Mira": _mira(name="Lady Mira"),
+    "Mira Sol": _mira(id="npc_mira_sol", name="Mira Sol"),
+}
+
+
 def _npc_turn(names, narration, new_npcs, **kw):
+    kw.setdefault("state", {})
     return _rest_turn(
         update=SimpleNamespace(introduced_npcs=list(names)),
         narrative_text=narration,
@@ -131,7 +143,7 @@ def test_rest_unmarked_lista_fixa(monkeypatch, caplog, record_on):
         (_rest_turn(dest="x"), ["travel"]),
         (_npc_turn(["Mira"], "Nada.", {}), ["npc_not_in_narration"]),
         (_npc_turn(["Mira"], _NARR, {}), ["npc_unresolved"]),
-        (_npc_turn(["A", "B", "C"], "A B C", {}), ["npcs_many"]),
+        (_npc_turn(["A", "B", "C"], "A B C", {}), ["npcs_many", "npc_unresolved"]),
     ]
     for t, want in cases:
         caplog.clear()
@@ -161,6 +173,11 @@ def test_rest_unmarked_bate_com_a_decisao(caplog, record_on):
         (_npc_turn(["Mira"], _NARR, {"Mira": _mira(dead=True)}), False),
         (_npc_turn(["Mira"], _NARR, {"Mira": _mira(in_scene=False)}), False),
         (_npc_turn(["Mira"], "Ninguém.", {"Mira": _mira()}), False),
+        (_npc_turn(["Ari"], "Ari dorme.", {"Ari": _mira(name="Ari")}, state=_PLAYER), False),
+        (_npc_turn(["Mira"], "Mira-Lua dorme.", {"Mira": _mira()}), False),
+        (_npc_turn(["Lady Mira"], "Mira dorme.", {"Lady Mira": _mira(name="Lady Mira")}), False),
+        (_npc_turn(["Lady Mira"], "Mira dorme.", _LADY_E_SOL), False),
+        (_npc_turn(["Rapaz magro do beco"], "Um rapaz magro.", {}), False),
     ]
     for t, rumor in turns:
         caplog.clear()
@@ -192,13 +209,22 @@ def test_rest_unmarked_so_em_descanso(caplog, record_on):
     assert not _unmarked(caplog)
 
 
-def test_off_identico_com_npc_apresentado(monkeypatch, caplog):
+@pytest.mark.parametrize(
+    "names,narration",
+    [
+        (["Mira"], _NARR),
+        (["Ari"], "Ari dorme."),
+        (["Mira"], "Mira-Lua dorme."),
+        (["a encapuzada"], "a encapuzada"),
+    ],
+)
+def test_off_identico_com_nomes_duvidosos(monkeypatch, caplog, names, narration):
     monkeypatch.delenv("RPG_ARCHIVE_RECORD", raising=False)
     with caplog.at_level(logging.INFO):
         out = _run_story(
             monkeypatch,
             "Descanso até o amanhecer.",
-            _upd(narrative=_NARR, introduced_npcs=["Mira"]),
+            _upd(narrative=narration, introduced_npcs=names),
         )
     assert "archive_record" not in out and not _unmarked(caplog)
 
@@ -244,7 +270,7 @@ def test_arquivista_nao_escreve_npcs(monkeypatch):
     bad = ScriptedLLM.failing("[erro de llm]", is_fallback=True)
     monkeypatch.setattr(archivist, "get_llm", lambda **_kw: bad)
     monkeypatch.setattr(archivist, "add_memory_to_session", lambda *_a, **_k: True)
-    assert "npcs" not in archivist._archive_node(_npc_state())
+    assert "npcs" not in archivist._archive_node(cast("GameState", _npc_state()))
 
 
 def test_npc_nao_resolvido_usa_llm(monkeypatch, caplog):
@@ -273,7 +299,7 @@ def test_frase_usa_nome_narrado_nao_a_chave(monkeypatch):
     )
     on, llm, _ = _run_archive(monkeypatch, st, "on")
     assert llm.calls == []
-    assert "a encapuzada apareceu durante o descanso." in on["narrative_summary"]
+    assert "A encapuzada apareceu durante o descanso." in on["narrative_summary"]
     assert "Ysolde" not in on["narrative_summary"]
 
 
@@ -287,6 +313,9 @@ def test_frase_npc_idempotente():
     two = ar.rest_summary(_SUMMARY, st, {**_MARK, "npcs": ["Mira", "Joro"]})
     assert "Mira e Joro apareceram durante o descanso." in two
     assert ar.npc_sentence(["Mira"]) == _NPC_SENT
+    low = {**_MARK, "npcs": ["a encapuzada"]}
+    once = ar.rest_summary(_SUMMARY, st, low)
+    assert ar.rest_summary(once, st, low) == once
 
 
 def test_dois_descansos_mantem_frase_do_npc(monkeypatch):
@@ -333,7 +362,7 @@ def test_frase_de_npc_sobrevive_aos_saneadores():
     from services.narrative_evidence import build_evidence, validate_narrative
 
     st = _npc_state(npcs={"Mira": _mira(), "Joro": _mira(id="npc_joro", name="Joro")})
-    for names in (["Mira"], ["Mira", "Joro"]):
+    for names in (["Mira"], ["Mira", "Joro"], ["a encapuzada"], ["a encapuzada", "Mira"]):
         text = ar.npc_sentence(names)
         for fn in (
             sanitize_location_grounding,
@@ -375,7 +404,7 @@ def test_nome_dentro_de_outra_palavra_nao_conta(caplog, record_on, name, narrati
     from services import archive_record
 
     t = _npc_turn([name], narration, {name: _mira(id="npc_x", name=name)})
-    assert archive_record.rest_npc_names(t) == ([], "npc_not_in_narration")
+    assert archive_record.rest_npc_names(t) == ([], ["npc_not_in_narration"])
     with caplog.at_level(logging.INFO):
         marks = archive_record.story_marks(t, same_region=lambda: False)
     assert "archive_record" not in marks
@@ -396,4 +425,122 @@ def test_nome_com_pontuacao_e_composto_contam(name, narration):
     from services import archive_record
 
     t = _npc_turn([name], narration, {name: _mira(id="npc_x", name=name)})
-    assert archive_record.rest_npc_names(t) == ([name], None)
+    assert archive_record.rest_npc_names(t) == ([name], [])
+
+
+# --- SPEC-453: nomes do descanso ----------------------------------------------------------------
+
+
+def _marks(t, caplog):
+    from services import archive_record
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        marks = archive_record.story_marks(t, same_region=lambda: False)
+    return marks, [r for row in _unmarked(caplog) for r in row["reasons"]]
+
+
+@pytest.mark.parametrize(
+    "name,row,state",
+    [
+        ("Ari", {}, {"player": {"name": "Ari"}}),
+        ("Tavi", {}, {"party": [{"name": "Tavi", "id": "comp_tavi"}]}),
+        (
+            "Mira",
+            {"id": "npc_mira"},
+            {"party": [{"name": "Companheira", "origin_npc": "npc_mira"}]},
+        ),
+        ("Ari", {}, {"player": {"name": "Ari Valen"}}),
+        ("Lady Tavi", {}, {"party": [{"name": "Tavi"}]}),
+    ],
+)
+def test_nome_do_jogador_ou_companheiro_nao_marca(caplog, record_on, name, row, state):
+    t = _npc_turn([name], f"{name} dorme.", {name: _mira(name=name, **row)}, state=state)
+    marks, reasons = _marks(t, caplog)
+    assert "archive_record" not in marks
+    assert reasons == ["npc_is_party"]
+
+
+def test_rest_unmarked_acumula_motivos_de_npc(caplog, record_on):
+    t = _npc_turn(["Mira", "Joro"], "Mira dorme.", {})
+    marks, reasons = _marks(t, caplog)
+    assert "archive_record" not in marks
+    assert reasons == ["npc_not_in_narration", "npc_unresolved"]
+
+
+@pytest.mark.parametrize(
+    "narration", ["Mira-Lua dorme.", "Lua-Mira dorme.", "Ele chama d'Mira.", "A Mira’s lanterna."]
+)
+def test_nome_colado_por_hifen_ou_apostrofo_nao_conta(caplog, record_on, narration):
+    t = _npc_turn(["Mira"], narration, {"Mira": _mira()})
+    marks, reasons = _marks(t, caplog)
+    assert "archive_record" not in marks and reasons == ["npc_not_in_narration"]
+
+
+@pytest.mark.parametrize("narration", ["Ele chama 'Mira'!", "‘Mira’ sorri.", "— Mira. Vem."])
+def test_nome_entre_aspas_ainda_marca(caplog, record_on, narration):
+    t = _npc_turn(["Mira"], narration, {"Mira": _mira()})
+    assert "archive_record" in _marks(t, caplog)[0]
+
+
+def test_apelido_parcial_casa_com_token_unico(caplog, record_on):
+    t = _npc_turn(["Lady Mira"], "Mira dorme perto.", {"Lady Mira": _mira(name="Lady Mira")})
+    assert _marks(t, caplog)[0]["archive_record"]["npcs"] == ["Lady Mira"]
+    val = {"Mira Valcor": _mira(id="npc_v", name="Mira Valcor")}
+    t = _npc_turn(["Mira Valcor"], "Valcor vigia.", val)
+    assert _marks(t, caplog)[0]["archive_record"]["npcs"] == ["Mira Valcor"]
+
+
+@pytest.mark.parametrize(
+    "names,narration,npcs,want",
+    [
+        (
+            ["Rapaz magro do beco"],
+            "Um rapaz magro, de pés sujos.",
+            {"Rapaz magro do beco": {}},
+            "npc_descriptor",
+        ),
+        (["Lady Mira"], "Mira dorme.", _LADY_E_SOL, "npc_ambiguous"),
+        (
+            ["Mira"],
+            "Mira dorme.",
+            {"Mira": _mira(), "Mira Valcor": _mira(id="npc_v", name="Mira Valcor")},
+            "npc_ambiguous",
+        ),
+        (
+            ["Ordem de Brekmar"],
+            "A ordem vigia a porta.",
+            {"Ordem de Brekmar": _mira(name="Ordem de Brekmar")},
+            "npc_not_in_narration",
+        ),
+    ],
+)
+def test_duvida_de_nome_nao_marca(caplog, record_on, names, narration, npcs, want):
+    t = _npc_turn(names, narration, npcs)
+    marks, reasons = _marks(t, caplog)
+    assert "archive_record" not in marks and reasons == [want]
+
+
+def test_frase_npc_comeca_em_maiuscula():
+    from services import archive_record as ar
+
+    assert ar.npc_sentence(["a encapuzada"]) == "A encapuzada apareceu durante o descanso."
+    assert (
+        ar.npc_sentence(["a encapuzada", "Mira"])
+        == "A encapuzada e Mira apareceram durante o descanso."
+    )
+    assert ar.npc_sentence(["Mira"]) == _NPC_SENT
+
+
+def test_duvida_de_nome_usa_llm(monkeypatch, caplog):
+    st = _npc_state(
+        npcs={"Ari": _mira(name="Ari")},
+        archive_record={"kind": "rest", "turn": _TURN, "npcs": ["Ari"]},
+    )
+    _, llm, _ = _run_archive(monkeypatch, st, "on")
+    assert len(llm.calls) == 1
+    with caplog.at_level(logging.INFO):
+        _, llm_sh, _ = _run_archive(monkeypatch, st, "shadow")
+    lines = [r.getMessage() for r in caplog.records if "record_shadow" in r.getMessage()]
+    assert lines and "npc_is_party" in lines[0] and '"would_skip": false' in lines[0]
+    assert len(llm_sh.calls) == 1

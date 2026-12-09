@@ -51,7 +51,7 @@ def test_mentions_whole_termo_vazio_e_false():
 
 
 def test_title_words_igual_ao_antigo():
-    assert TITLE_WORDS == {
+    assert {
         "lorde",
         "protetor",
         "comandante",
@@ -65,4 +65,4 @@ def test_title_words_igual_ao_antigo():
         "capitao",
         "dama",
         "lady",
-    }
+    } == TITLE_WORDS
