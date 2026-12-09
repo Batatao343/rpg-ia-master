@@ -1,6 +1,6 @@
 # SPEC-446 — Baralho de Conflito ligado por padrão (384 G2 + G4)
 
-> **Status:** `implemented` (09/12, executor; falta o pouso do coordenador: suíte completa nos dois modos, revisão Opus, smoke §6, staging) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: executada; revisão Opus em 2 rodadas, `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-446-sol-review.md`: a rodada 1 reprovou por 4 P1 de teste e de harness, corrigidos; P3-2 a P3-4 aplicados; P2-1 e P3-1 em Follow-ups); suíte completa verde nos dois modos no CI; faltam o deploy do staging sem a flag no preset e o smoke §6) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Escopo × slug:** o slug reservado diz "corte do combate sem tabuleiro", mas **esta spec não corta nada**. Ela faz a virada do default de `RPG_CARD_DECK` para `on` (trava G2 da SPEC-384) e o que a G4 pede (suíte e `playtest/` rodando `on` por omissão, com o caminho antigo coberto de propósito). O corte (R4.2 da SPEC-384) é outra spec, depois dos 7 dias sem incidente e da G3.
 > **Depende de:** SPEC-384 `done` com a G2 decidida (`specs/SPEC-384-poda-decisoes-dono-flags-perfis.md:632-637`); épico de cartas 342–362 `done` (G1: todas `done` em 09/12, conferido no cabeçalho de cada spec).
@@ -173,7 +173,7 @@ Ordem pensada para cada commit ter o seu vermelho-antes. As Etapas 1 a 3 **não*
 
 ### Etapa 5 — pouso (coordenador)
 
-1. `wt.sh sync`; suíte completa 1× sem a variável e 1× com `RPG_CARD_DECK=off` (a 2ª prova que o interruptor não quebra a suíte: os testes que fixam `on` continuam `on`; os sem pino rodam o antigo como hoje). `<MEDIR: as duas contagens>`.
+1. `wt.sh sync`; suíte completa 1× sem a variável e 1× com `RPG_CARD_DECK=off` (a 2ª prova que o interruptor não quebra a suíte: os testes que fixam `on` continuam `on`; os sem pino rodam o antigo como hoje). Medido em 09/12, no CI (D-36 e a regra de RAM da máquina): **sem a variável**, o `validate` do PR #101 na cabeça `d5d423c6` (run `48360476011`): 12897 passed, 344 skipped, 1 xfailed; **com `RPG_CARD_DECK=off`** no ambiente do job `test`, o `validate` do PR descartável #106 (mesma cabeça mais um commit só de workflow, run `48360445514`; fechado sem merge, branch apagada): 12897 passed, 344 skipped, 1 xfailed. As contagens saem das linhas de progresso do pytest (o job roda em `-q` e não imprime o resumo).
 2. Revisão `spec-reviewer` (Opus), foco em R2/I1, R6 (nenhum pino esconde regressão do `on`), R7 e R9.
 3. Deploy do staging com o preset novo (a variável é apagada) e smoke §6. Status `done` só depois. Os 7 dias da G2 começam no deploy (§8 D8); o coordenador anota a data no `ESTADO_ATUAL.md` § Bloqueios com o gatilho da spec da G3/corte.
 
@@ -189,7 +189,7 @@ Ordem pensada para cada commit ter o seu vermelho-antes. As Etapas 1 a 3 **não*
 - [x] R9, R10 e R12 com teste verde; round-trip save/load estável.
 - [x] Preset do staging sem `RPG_CARD_DECK`; `vercel_env.py` com `RPG_CARD_DECK` em `stale_names` quando ausente (pytest).
 - [x] Runbook com o item do interruptor.
-- [ ] Suíte completa verde sem a variável e com `RPG_CARD_DECK=off` (Etapa 5).
+- [x] Suíte completa verde sem a variável e com `RPG_CARD_DECK=off` (Etapa 5): 12897 passed nos dois modos.
 - [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
 - [x] Saves antigos continuam carregando (R9).
 - [ ] Smoke §6 registrado.
