@@ -1148,7 +1148,6 @@ def run_campaign(
         rag_sink.append(_normalize_rag_event(event))
 
     from playtest import capabilities as _capabilities
-    from playtest import hand_cards
 
     with (
         _capabilities.counting() as cap_counter,
@@ -1229,7 +1228,9 @@ def run_campaign(
                 state["messages"].append(HumanMessage(content=action))
                 if len(state["messages"]) > 20:
                     state["messages"] = state["messages"][-20:]
-                state["combat_declaration"] = hand_cards.declaration_for(state, decision)
+                state["combat_declaration"] = (
+                    decision.declaration if decision.mode == "declaration" else None
+                )
                 state["combat_flee_attempt"] = decision.mode == "flee"
                 state["combat_flee_destination"] = (
                     decision.flee_destination_id if decision.mode == "flee" else None

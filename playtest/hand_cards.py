@@ -42,14 +42,3 @@ def _in_hand_and_accepted(piles: dict, player: dict, cid: str, target_id: str) -
         return False
     step = ct.TurnStep(kind="card", card_id=cid, target_id=target_id)
     return bool(card_piles.plan_plays(piles, player, [step]).get("ok"))
-
-
-def declaration_for(state: dict, decision) -> dict | None:
-    """`combat_declaration` do turno. Com o tabuleiro aberto a fuga também é declaração
-    (o botão Fugir de `routes/turn.py`); texto livre e `combat_flee_attempt` são recusados."""
-    if decision.mode == "declaration":
-        return decision.declaration
-    if decision.mode == "flee" and (state.get("combat") or {}).get("pilhas"):
-        params = {"destination_id": decision.flee_destination_id}
-        return {"actor_id": "player", "acao": {"kind": "flee", "params": params}}
-    return None
