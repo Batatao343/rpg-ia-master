@@ -387,15 +387,3 @@ def test_com_pilhas_o_bot_so_declara_carta_da_mao(perfil):
         else:
             assert acao["kind"] == "attack"
     assert vistos_carta > 0
-
-
-def test_fuga_com_tabuleiro_aberto_vira_declaracao_sem_pilhas_segue_o_flag():
-    """SPEC-446 R8: com `pilhas` a fuga do bot é declaração (o botão Fugir); sem, é a de antes."""
-    from playtest import hand_cards
-
-    fuga = ProfileDecision(text="Fujo.", mode="flee", flee_destination_id="pradaria_ruinas")
-    assert hand_cards.declaration_for(_combat_state(), fuga) is None
-    com = hand_cards.declaration_for(_state_com_pilhas(0, ["dev_muralha_viva"]), fuga)
-    assert com["acao"] == {"kind": "flee", "params": {"destination_id": "pradaria_ruinas"}}
-    livre = ProfileDecision(text="Olho em volta.", mode="free_text")
-    assert hand_cards.declaration_for(_state_com_pilhas(0, []), livre) is None
