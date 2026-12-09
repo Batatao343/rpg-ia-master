@@ -124,3 +124,59 @@ Não verificado: e2e/navegador do painel antigo com default `on` (a conclusão d
 `CombateTab.tsx` e `routes/turn.py`, não de clique), smoke §6, suíte completa com `RPG_CARD_DECK=off`.
 
 > **Veredito:** `CHANGES_REQUIRED`
+
+---
+
+## Rodada 2 (2026-12-09, commit revisado `0d1e74c7`, delta `6db7acbd..0d1e74c7`)
+
+Commits: `24963a18` (P1-1), `24a3be44` (P1-2), `69ca81fa` (P1-3), `0d1e74c7` (P1-4 e follow-ups). Pelo delta, o único
+código de produto alterado é `playtest/hand_cards.py` e `playtest/runner.py`. O resto são testes, fixtures, a spec e
+a tabela.
+
+### Fechamento dos P1
+
+| ID | Estado | Verificação |
+|---|---|---|
+| P1-1 | fechado | `git diff main -- tests/spec330_equivalence.py` está vazio. O pino ficou na 1ª linha dos 2 testes de `tests/test_card_effects_grammar.py` (`:91` e `:101`), com o marcador. As guardas 353 e 363 passam. Os outros 9 consumidores do `run_card` passam sem pino, rodando `on` (M4 confirmada). |
+| P1-2 | fechado | `tests/fixtures/spec368_scenarios.py:501-505`: a flag fica dispensada do preset só se estiver em `vercel_env.WORLD_FLAGS`, sem afrouxar nada além disso. O `RPG_CARD_DECK` está lá (`vercel_env.py:175`). O cenário [9] passa. |
+| P1-3 | fechado | `hand_cards.declaration_for` só muda o caso `mode == "flee"` com `combat.pilhas`; fora dele devolve o mesmo que o runner de antes. Teste novo: `tests/test_playtest_atomic_decisions.py::test_fuga_com_tabuleiro_aberto_vira_declaracao_sem_pilhas_segue_o_flag`. O motor lê o destino da declaração (`agents/combat.py:3112`), e o runner segue setando `combat_flee_attempt`/`destination` com o mesmo destino (`:3113-3115`), sem conflito. O playtest de todos os perfis com 3 turnos dá 0/0 violações em 16 perfis, exit 0. Explorador, fujao e normal com 30 turnos e seed 0: 0/0 cada. |
+| P1-4 | fechado | Os pinos de `tests/test_fase51.py` e `tests/test_fase52.py` saíram, e os dois testes passam no default `on`. A tabela foi atualizada. |
+
+**Golden 382:** só o caso `campaign_explorador_on` mudou (hashes de `events`, `files`, `result` e `trace`; `state`
+ficou igual). A mudança vem da fuga por declaração por três razões:
+- o único código de produto no delta é o conserto do bot;
+- `declaration_for` é idêntico ao comportamento antigo fora de fuga com `pilhas` (teste acima);
+- os outros 3 casos `campaign_*_on` e todos os `_off` ficaram byte a byte iguais.
+
+O `trace` deixou de ser o hash vazio (`4f53cda18c2baa0c`, que outros 75 campos do arquivo compartilham), o que bate
+com a fuga agora resolvida, encerrando o conflito com desfecho, em vez de recusada. Não comparei o conteúdo decodificado
+do caso (o golden só guarda hashes). A regravação está autorizada pelo coordenador, conforme (b').
+
+### Achados novos
+
+| ID | Sev. | Arquivo:linha | Problema | Correção |
+|---|---|---|---|---|
+| P3-2 | P3 | `specs/SPEC-446-…md:188` | O critério de R8 ainda diz "(As violações de fuga por texto no tabuleiro seguem, ver Desvios.)", o que deixou de ser verdade. | Trocar por "0 violação de erro em 16 perfis (`--turns 3` e 30 turnos nos perfis de fuga)". |
+| P3-3 | P3 | `specs/SPEC-446-…md:34` e `:199` | O texto de R8 em §2 não menciona a fuga por declaração, e o título do Desvio ainda diz "a fuga do bot ficou de fora". A emenda está só no fim do parágrafo. | Acrescentar uma frase a R8 ("com `pilhas`, a fuga do perfil é declaração `kind=flee`, como o botão Fugir") e retitular o Desvio. |
+| P3-4 | P3 | `specs/SPEC-446-…md`, emenda de R6 em Desvios | "Ficam 89 pinos mais os 2 do golden 330" conta em dobro. Pela tabela são 92 linhas, menos 1 reescrita e 2 despinadas: 89 pinos, já incluídos os 2 do golden 330. | "Ficam 89 pinos (incluídos os 2 do golden 330)". |
+
+Nenhum é bloqueante; dá para corrigir no pouso. Os follow-ups P2-1 e P3-1 estão registrados na spec
+("Follow-ups") com prazo e destino e descrevem o código corretamente. As emendas de R7, D4, Etapa 1 e do critério de
+`tests/fixtures` descrevem o que o código faz.
+
+### Evidência verificada (rodada 2)
+
+A tabela do `red_green.sh 446` da rodada 1 segue válida (R1, R8 da mão, R5 e R9 vermelhos na `main` e verdes na branch).
+O teste novo do P1-3 ainda não existia na rodada 1; ele está verde na branch e é uma unidade da função nova.
+
+```text
+bash scripts/dev/pt.sh tests/test_spec353_golden_guard.py tests/test_spec363_golden_guard.py tests/test_spec368_scenarios.py tests/test_spec382_node_golden.py tests/test_card_effects_grammar.py tests/test_fase51.py tests/test_fase52.py tests/test_playtest_atomic_decisions.py tests/test_spec360_flags_off.py tests/test_spec371_flags_off.py → 200 passed, 1 skipped
+RPG_FORCE_MOCK=1 py.sh -m playtest run --all --turns 3 → exit 0; 16 perfis com violações(err/warn)=0/0
+RPG_FORCE_MOCK=1 py.sh -m playtest run --profile {explorador,fujao,normal} --turns 30 --seed 0 → 0/0 cada
+gh pr checks 101 (cabeça 0d1e74c7) → backend-selective pass, api-fuzz/types/deterministic-evals/secret-scan pass; test e infra-browser pending
+```
+
+Não verificado na rodada 2: o resultado final do `test` (suíte completa no CI), que estava pendente quando fechei; a
+suíte com `RPG_CARD_DECK=off` (é do coordenador, no pouso); o conteúdo decodificado do golden 382; navegador; smoke §6.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
