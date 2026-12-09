@@ -219,6 +219,7 @@ def test_ci_retries_gh_on_network_error(ci_repo: tuple[Path, Path, dict[str, str
     assert _gh_calls(env) == ["workflow run audit-local.yml --ref spec-999"] * 2
 
 
+# red-green: guarda — um erro que nao e de rede ja saia na hora (set -e); o teste impede a nova tentativa indevida
 def test_ci_does_not_retry_other_gh_errors(ci_repo: tuple[Path, Path, dict[str, str]]) -> None:
     main, root, env = ci_repo
     _branch_changes_x(main, root)
@@ -271,6 +272,7 @@ def test_ci_pr_is_idempotent(ci_repo: tuple[Path, Path, dict[str, str]]) -> None
     assert "#7" in out.stdout
 
 
+# red-green: guarda — I4: sem RPG_WT_PUSH o ci ja saia 3 antes de qualquer git
 def test_ci_without_env_leaves_branch_untouched(repo: tuple[Path, Path]) -> None:
     main, root = repo
     _branch_changes_x(main, root)

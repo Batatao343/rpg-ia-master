@@ -274,6 +274,7 @@ def test_vercel_falls_back_to_cli_login(monkeypatch, capsys):
         assert "s192.vercel: VERCEL_TOKEN recusado" in capsys.readouterr().err
 
 
+# red-green: guarda — erro que nao e recusa de token nunca repete (I9)
 def test_vercel_no_fallback_on_other_errors(monkeypatch):
     fake = _vercel(monkeypatch, [(1, "", "Error: build failed"), (0, "ok", "")])
     res = s192.vercel(["deploy"], {"VERCEL_TOKEN": TOKEN})
@@ -283,6 +284,7 @@ def test_vercel_no_fallback_on_other_errors(monkeypatch):
     assert len(fake.calls) == 1
 
 
+# red-green: guarda — I9: o token nunca vai para argv nem para a saida
 def test_vercel_fallback_never_leaks_token(monkeypatch, capsys):
     fake = _vercel(monkeypatch, [(1, "", REFUSED_ERR), (0, "ok", "")])
     res = s192.vercel(["whoami"], {"VERCEL_TOKEN": TOKEN})

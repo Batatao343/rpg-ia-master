@@ -19,6 +19,7 @@ GATES = [
 ]
 
 
+# red-green: guarda — os quatro gates ja existem; impede renomear um sem atualizar o pt.sh
 def test_gate_files_exist() -> None:
     assert all((ROOT / g).is_file() for g in GATES)
 

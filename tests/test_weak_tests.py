@@ -281,6 +281,7 @@ def test_private_local_helper_counts_as_assert() -> None:
     assert wt.weak_new_tests(None, src) == []
 
 
+# red-green: guarda — I5: helper sem assert ja era achado; impede o falso negativo do R11
 def test_private_helper_without_assert_still_weak() -> None:
     src = "def _bar():\n    return 1\n\ndef test_b():\n    _bar()\n"
     assert wt.weak_new_tests(None, src) == ["test_b"]

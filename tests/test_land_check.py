@@ -298,6 +298,7 @@ def test_ci_requires_validate_for_every_risk_with_push(tmp_path: Path, capsys) -
     assert lc.main(["999", "--only", "ci"], no_validate, PUSH) == 1
 
 
+# red-green: guarda — I1: sem RPG_WT_PUSH o comportamento de hoje se mantem
 def test_ci_off_without_push_is_ok_for_baixo(tmp_path: Path, capsys) -> None:
     run = _GhRuns(tmp_path, "baixo", {})
     assert lc.main(["999", "--only", "ci"], run, {}) == 0
