@@ -1,6 +1,6 @@
 # SPEC-449 — Cerca de conta: cabeça da fila, writers de uma linha e `shared_pool.due`
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** follow-ups da SPEC-447 (`done`): achado P2-1 de `handoffs/SPEC-447-sol-review.md:73` e os
 > follow-ups A e B de `specs/SPEC-447-fila-jobs-lease-deadlock-entre-donos.md:99-108`
@@ -301,7 +301,7 @@ primeiro (vermelho no `audit-local`), depois a implementação.
    `INFRA_TEST_FILES` (com ou sem a SPEC-440 pousada).
 3. Ler as seções `concorrência`, `sql-rls`, `persistência` e `api` de `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`.
 4. Medição do coordenador (contexto do §8 D2, não bloqueia): ocorrências de `DeadlockDetected` e `LockNotAvailable` nos
-   logs do staging: `<MEDIR: vercel logs <url-staging> --since 55m (repetir por janela) | grep -c -E "DeadlockDetected|lock_timeout">`
+   logs do staging: **medido em 09/12 (coordenador), nos logs do Postgres do projeto Supabase do staging em vez do `vercel logs` (que só alcança 55 min):** janela de 24 h, de 08/12 12:36 a 09/12 12:35 UTC, 5.103 linhas de `postgres_logs`: **0** com `deadlock detected` e **0** com `lock timeout`. É contexto: o staging tem pouco tráfego simultâneo, então a ausência não prova que o ciclo não existe (a prova é a dos testes determinísticos)
    (o worker grava `job.failed` com `error_code=exc:DeadlockDetected`, `workers/job_worker.py:107`; `db.lock_timeout`
    vem de `infrastructure/db_log.py:80-93`).
 
