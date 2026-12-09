@@ -1,6 +1,6 @@
 # SPEC-444 — Busca vetorial que some sem log e memória de sessão que não grava em caminho com acento
 
-> **Status:** `implemented` (10/12 executor; suíte completa e pouso com o coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (09/12: executada (Sonnet) e revisada (Opus, `APPROVED_WITH_FOLLOWUPS`, `handoffs/SPEC-444-sol-review.md`); P3-1 a P3-3 da revisão aplicados; falta só o smoke da §6, que roda depois do pouso) · antes `implemented` (09/12, executor) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-08 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-419 (prazo e disjuntor do embedding) e SPEC-234 (gravação do índice em diretório temporário), ambas `done`
 > **Desbloqueia:** roteiro §6.2 da SPEC-419 com qualquer valor aceito; memória de sessão e reindexação no checkout principal (`…\Área de Trabalho\…`)
@@ -224,3 +224,17 @@ Não há LLM nem structured output novos. O smoke prova o log no ambiente real e
 
   **Recomendo (B1).** Restaura o contrato do `ff018c26` que a SPEC-234 quebrou e não toca formato, leitura nem os dublês da SPEC-378. A B2 resolveria também o `SAVES_DIR` absoluto com acento, mas reimplementa o formato do `langchain-community` (D-13) e troca 4 leituras. A B3 depende de 8.3 ativo no volume (o OneDrive não garante). A B4 deixa a reindexação quebrada no checkout principal.
 - **D4 — Uma spec ou duas, e quem revisa.** **Recomendo** manter uma spec com as Etapas A e B independentes, cada uma num commit próprio. O revisor é o `spec-reviewer` (Opus) para o conjunto, pelo risco `alto` da B. Se o coordenador quiser pousar A antes, A pode pousar sozinha com revisor Sonnet (`médio`), e B segue com Opus.
+
+## Registro da revisão (09/12)
+
+- Revisão Opus (papel Sol), rodada única: `APPROVED_WITH_FOLLOWUPS`, sem P0, P1 ou P2. O revisor provou o caso
+  real com acento no Windows trocando o helper novo pelas três linhas antigas, com o cwd em
+  `…\Área de Trabalho\repo`: com o código antigo os round-trips de sessão e de NPC falham
+  (`rag.session_memory_failed` / `rag.npc_memory_failed`), com a correção passam. `red_green.sh 444`: 16/16.
+- Aplicados pelo coordenador depois da revisão (só testes): P3-1, teste novo
+  `test_save_index_falha_preserva_indice_anterior` (um índice já gravado sobrevive byte a byte a uma gravação
+  que falha); P3-2, `waited_ms` conferido como 149 ou 150 no relógio falso (149 é o truncamento de
+  `1000.15 - 1000.0` em ponto flutuante); P3-3, o teste "sem aviso" do boot também exige a ausência de
+  `embedding_breaker_invalid`.
+- Follow-up fora desta spec: P3-4, `config_warnings` repete o parse de `_env_float`
+  (`services/embedding_guard.py`); hoje os dois concordam, um parser compartilhado evita divergência futura.

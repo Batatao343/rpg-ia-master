@@ -87,7 +87,9 @@ def test_boot_sem_aviso_de_embedding_quando_ausente_ou_valido(capsys, monkeypatc
     monkeypatch.delenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", raising=False)
     monkeypatch.setenv("RPG_EMBEDDING_BREAKER_S", "30")
     boot.log_boot_once()
-    assert "embedding_query_timeout_invalid" not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "embedding_query_timeout_invalid" not in out
+    assert "embedding_breaker_invalid" not in out  # revisao, P3-3
 
 
 def test_every_line_has_instance_ref(capsys):

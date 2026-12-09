@@ -252,7 +252,9 @@ def test_orcamento_esgotado_loga_budget_spent(monkeypatch, caplog):
     assert prov.calls == 0
     rows = _degraded(caplog)
     assert [r["reason"] for r in rows] == ["budget_spent"]
-    assert rows[0]["waited_ms"] >= 0 and rows[0]["budget_ms"] == 200
+    # relogio falso: 0,15 s gastos de um orcamento de 0,2 s (revisao, P3-2); 149 e o truncamento
+    # de 1000.15 - 1000.0 em ponto flutuante
+    assert rows[0]["waited_ms"] in (149, 150) and rows[0]["budget_ms"] == 200
 
 
 def test_5xx_e_orcamento_esgotado_loga_e_levanta_o_http_error(monkeypatch, caplog):

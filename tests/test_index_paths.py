@@ -86,6 +86,19 @@ def test_save_index_falha_limpa_temporario_relativo(accented_cwd):
     assert _leftovers(Path(path).parent) == []
 
 
+def test_save_index_falha_preserva_indice_anterior(accented_cwd):
+    """I5 (revisao, P3-1): um indice ja gravado sobrevive, byte a byte, a uma gravacao que falha no meio."""
+    path = rag._get_session_path("g1")
+    os.makedirs(path, exist_ok=True)
+    Path(path, "index.faiss").write_bytes(b"old-faiss")
+    Path(path, "index.pkl").write_bytes(b"old-pkl")
+    with pytest.raises(RuntimeError):
+        rag._save_index(_FakeDb(fail=True), path, "fake")
+    assert Path(path, "index.faiss").read_bytes() == b"old-faiss"
+    assert Path(path, "index.pkl").read_bytes() == b"old-pkl"
+    assert _leftovers(Path(path).parent) == []
+
+
 def test_staging_dir_relativo_e_absoluto(accented_cwd, tmp_path):
     rel = index_paths.staging_dir("data/saves_memory/g1")
     try:
