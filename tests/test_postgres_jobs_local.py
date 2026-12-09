@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait as futures_wait
+from contextlib import contextmanager
 from decimal import Decimal
 from uuid import uuid4
 
@@ -570,3 +573,84 @@ def test_rate_limit_compartilhado(infra):
     assert limiter.consume(key, limit=2, window_seconds=60).allowed
     denied = limiter.consume(key, limit=2, window_seconds=60)
     assert not denied.allowed and denied.retry_after_seconds > 0
+
+
+# SPEC-447: `lease` nunca espera o advisory lock de conta (chave 190 da exclusao).
+_LEASE_CEILING_S = 3
+
+
+@contextmanager
+def _owner_lock_held(owner_id):
+    """Conexao crua (fora do pool) segurando o lock de conta do dono, como `begin`."""
+    import psycopg
+
+    conn = psycopg.connect(os.environ["RPG_TEST_DATABASE_URL"])
+    try:
+        conn.execute("select pg_advisory_xact_lock(hashtextextended(%s,190))", (str(owner_id),))
+        yield
+    finally:
+        try:
+            conn.rollback()
+        finally:
+            conn.close()
+
+
+def _lease_with_ceiling(queue, kinds, limit):
+    """Roda `lease` numa thread; reprova (TimeoutError) se passar do teto sem esperar o lock."""
+    pool = ThreadPoolExecutor(max_workers=1)
+    future = pool.submit(queue.lease, "w-447", kinds, limit)
+    try:
+        return future.result(timeout=_LEASE_CEILING_S)
+    finally:
+        # o lease antigo destrava sozinho no lock_timeout (5 s); teto para nunca pendurar o CI
+        pool.shutdown(wait=False)
+        futures_wait([future], timeout=15)
+
+
+def _job_row(queue, job_id):
+    with queue.pool.connection() as connection:
+        return connection.execute(
+            "select status,attempts,lease_token,last_error_code from app.jobs where id=%s",
+            (job_id,),
+        ).fetchone()
+
+
+def test_lease_pula_dono_ocupado_sem_esperar(infra):
+    _, queue, _, _ = infra
+    kind = f"spec447-{uuid4()}"
+    busy, free = uuid4(), uuid4()
+    job_busy = queue.enqueue(JobRequest(kind, f"b-{uuid4()}", {}, owner_id=busy))
+    job_free = queue.enqueue(JobRequest(kind, f"f-{uuid4()}", {}, owner_id=free))
+    job_none = queue.enqueue(JobRequest(kind, f"n-{uuid4()}", {}, owner_id=None))
+    with _owner_lock_held(busy):
+        leased = _lease_with_ceiling(queue, {kind}, 4)
+        assert {job.job_id for job in leased} == {job_free, job_none}
+        skipped = _job_row(queue, job_busy)
+        assert skipped["status"] == "queued"
+        assert skipped["attempts"] == 0 and skipped["lease_token"] is None
+        assert _lease_with_ceiling(queue, {kind}, 1) == []
+    again = queue.lease("w-447", {kind}, 4)
+    assert [job.job_id for job in again] == [job_busy]
+    assert _job_row(queue, job_busy)["attempts"] == 1
+
+
+def test_lease_envenenado_pula_dono_ocupado(infra):
+    _, queue, _, _ = infra
+    kind = f"spec447-{uuid4()}"
+    busy, free = uuid4(), uuid4()
+    job_busy = queue.enqueue(JobRequest(kind, f"b-{uuid4()}", {}, owner_id=busy, max_attempts=1))
+    job_free = queue.enqueue(JobRequest(kind, f"f-{uuid4()}", {}, owner_id=free, max_attempts=1))
+    with queue.pool.connection() as connection, connection.transaction():
+        connection.execute(
+            "update app.jobs set status='running', attempts=max_attempts,"
+            " lease_token=gen_random_uuid(), lease_owner='crashed',"
+            " lease_until=now() - interval '1 minute' where id = any(%s)",
+            ([job_busy, job_free],),
+        )
+    with _owner_lock_held(busy):
+        assert _lease_with_ceiling(queue, {kind}, 4) == []
+        assert _job_row(queue, job_free)["status"] == "dead"
+        assert _job_row(queue, job_free)["last_error_code"] == "lease_expired_max_attempts"
+        assert _job_row(queue, job_busy)["status"] == "running"
+    assert queue.lease("w-447", {kind}, 4) == []
+    assert _job_row(queue, job_busy)["status"] == "dead"
