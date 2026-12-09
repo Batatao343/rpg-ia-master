@@ -107,9 +107,8 @@ def _request():
 
 
 def _drive_helper(req, loader, coordinator, monkeypatch):
-    import routes.turn_claim
-
     import routes.turn
+    import routes.turn_claim
 
     _db_profile(monkeypatch, coordinator)
     return routes.turn_claim.load_and_claim(
@@ -217,9 +216,8 @@ def test_non_stale_conflicts_do_not_retry(monkeypatch, exc_name, detail):
 
 
 def test_legacy_profile_loads_once_and_never_claims(monkeypatch):
-    import routes.turn_claim
-
     import routes.turn
+    import routes.turn_claim
 
     coordinator = _Coordinator([])
     _db_profile(monkeypatch, coordinator, database=False)

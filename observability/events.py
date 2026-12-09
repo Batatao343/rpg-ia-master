@@ -346,6 +346,7 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "operation.rejected": ("op_kind", "op_ref", "reason"),
     "operation.release_failed": ("cause_type", "error_type", "op_ref"),
     "operation.replayed": ("op_kind", "op_ref"),
+    "operation.stale_retry": ("op_kind", "op_ref"),
     "payments.checkout_failed": ("error_code", "error_type", "stage"),
     "payments.fee_reconcile_failed": ("error_code", "error_type", "stage"),
     "payments.google_verify": (

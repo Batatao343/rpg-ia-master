@@ -28,6 +28,7 @@ from routes.sse_core import sse_log as _sse_log
 from services.usage_metering import normalize_attempts, operation_cost
 from services.visual_catalog import resolve_turn_visual_state
 import api_core
+from routes import turn_claim
 from api_core import (
     _NOT_A_FAILURE,
     _begin_state_mutation,
@@ -295,9 +296,9 @@ def _begin_turn_operation(state: dict, req: ActionRequest):
         if receipt and isinstance(receipt.get("response"), dict):
             _op_replayed("turn", operation_id)
             return None, request_hash, GameResponse.model_validate(receipt["response"])
+        if isinstance(exc, StaleVersion):  # SPEC-450: quem loga e recarrega é `load_and_claim`
+            raise turn_claim.StaleBase() from exc
         code = "operation_in_progress" if isinstance(exc, LeaseHeld) else "operation_conflict"
-        if isinstance(exc, StaleVersion):
-            code = "stale_version"
         _op_rejected(code, "turn", operation_id)
         raise HTTPException(status_code=409, detail=code) from exc
     return claim, request_hash, None
@@ -1074,7 +1075,8 @@ def _execute_action(
 
     if timeline is None:
         timeline = _lat.TurnTimeline(transport="post")
-    if not req.game_id and not api_core._database_profile():
+    db = api_core._database_profile()
+    if not req.game_id and not db:
         # SPEC-228 R8: resolve o "mais recente" UMA vez; lock e load usam o UUID.
         latest = persistence_module.get_latest_save_file()
         stem = os.path.basename(latest).removesuffix(".json") if latest else ""
@@ -1085,23 +1087,22 @@ def _execute_action(
         except ValueError:
             pass
     _bind_corr(req.game_id, req.action_id)
-    lock = api_core._game_lock(req.game_id) if not api_core._database_profile() else nullcontext()
+    lock = api_core._game_lock(req.game_id) if not db else nullcontext()
     lock_wait_started = _lat.now()
     with lock:
         # SPEC-200 R17: a "fila" do turno = espera do lock (e, em perfis hosted, da operacao).
         timeline.extra["lock_wait_ms"] = int(round((_lat.now() - lock_wait_started) * 1000))
-        _, state = api_core._load_or_404(req.game_id)
-        if not api_core._database_profile():
-            persistence_module.ensure_synthetic_checkpoint(state)  # SPEC-228 R4
         operation_wait_started = _lat.now()
-        if api_core._database_profile():
-            # SPEC-213 R10: projeção do turno anterior em execução → espera e relê.
-            state = _await_projection_db(state, req.game_id)
-        claim, request_hash, receipt = _begin_turn_operation(state, req)
-        if api_core._database_profile():
-            timeline.extra["lock_wait_ms"] += int(
-                round((_lat.now() - operation_wait_started) * 1000)
-            )
+        state, claim, request_hash, receipt = turn_claim.load_and_claim(
+            req,
+            load=lambda: api_core._load_or_404(req.game_id)[1],
+            settle=lambda loaded: _await_projection_db(loaded, req.game_id) if db else loaded,
+            begin=_begin_turn_operation,
+        )
+        if not db:
+            persistence_module.ensure_synthetic_checkpoint(state)  # SPEC-228 R4
+        else:
+            timeline.extra["lock_wait_ms"] += round((_lat.now() - operation_wait_started) * 1000)
         if receipt is not None:
             return receipt
         with operation_scope(get_runtime().turn_coordinator if claim else None, claim):
@@ -1117,7 +1118,6 @@ def _execute_action(
             from services.projections import deferral_scope, projection_mode
 
             owner = _projection_owner()
-            db = api_core._database_profile()
             if owner and not db:
                 # R15: projeção pendente (crash/falha anterior) roda antes do grafo.
                 state = _drain_projection(state, where="pre_turn")

@@ -1,6 +1,6 @@
 # SPEC-450 — Turno em `post_response` com banco: o claim recusa (`stale_version`) quando a projeção do turno anterior grava entre o load e o claim
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `in-progress` (Etapas 1 e 2 feitas na branch `spec-450`: commit A só de testes e gate, commit B com o conserto; faltam o canário e o fechamento, do coordenador) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, "termina tudo ai" e "inclusive o das outras conversas" em 08/12; as decisões da §8 são as recomendações do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-448 (pousada na `main`; hoje `implemented` na branch `spec-448`, `69306881`): é ela que cria a API variante (porta 8768), `VARIANT_FLAGS`, `pytest_env` e deixa o teste e2e em `ALLOWED_SKIPS` com "follow-up SPEC-450". SPEC-213 (`done`; dona do modo `post_response`, do outbox `project_archive` e do R14 que esta spec repara). SPEC-440 (`done`; regra "skip fora de `ALLOWED_SKIPS` reprova").
 > **Desbloqueia:** `ALLOWED_SKIPS` vazio no `audit-local`; qualquer uso futuro de `RPG_PROJECTION_MODE=post_response` com banco (staging/produção seguem `inline`, SPEC-213 cabeçalho).
@@ -245,6 +245,13 @@ def _same_canonical(before: dict, after: dict) -> bool:
 | duas escritas seguidas (projeção + `store.save`) | V → V+1 → V+2 | 409 após 2 claims, nenhuma operação gravada | `test_turn_claim_gives_up_after_second_bump`, `test_stale_twice_returns_409_after_two_claims` |
 | outra aba com turno em curso | lease vigente | `LeaseHeld` → 409 `operation_in_progress`, sem recarga | `test_non_stale_conflicts_do_not_retry` |
 
+Notas da execução (Etapas 1-2): (i) `_execute_action` passa `load`/`settle` como lambdas (`settle` é identidade no legacy) e
+`ensure_synthetic_checkpoint` roda depois do helper, só sem banco (equivalente: legacy carrega 1× e `begin` não levanta);
+(ii) `operation_wait_started` agora abre antes do load, então `lock_wait_ms` em perfil com banco inclui os ~ms do load;
+(iii) nos testes R12/R13 a projeção é publicada por `JobWorker.run_leased` sobre `queue.lease_key` (o `apply_projection`
+exige a cerca do job, `require_job_fence`), não por chamada direta; (iv) `routes.turn` só importa o módulo
+(`from routes import turn_claim`), nenhum nome reexportado.
+
 Não há thread, `asyncio`, timeout ou cancelamento novos: a recarga é síncrona, na mesma thread da requisição; o único laço é o
 de 2 tentativas (sem sono).
 
@@ -260,8 +267,8 @@ recusas seguidas indicam escrita repetida (mutação de outra aba, por exemplo) 
 | Run | Commit | passed / failed / skipped | Nota |
 |---|---|---|---|
 | referência (448 verde) | `45eefa70` | 420 / 0 / 1 | `48355444424`; o skip é o e2e |
-| vermelho (Etapa 1, 3 runs) | | | esperado: os 2 testes do R12/R13 `failed` (409) em 3/3; o e2e `failed` em f/3 (registrar f) |
-| verde (Etapa 2) | | | |
+| vermelho (Etapa 1, 3 runs) | `c67c6156` | local: 8 failed (offline) | local, offline: os 8 testes de `tests/test_turn_claim.py` falham (o via `_execute_action` com `HTTPException 409 stale_version` depois de 1 claim; os demais com `ModuleNotFoundError: routes.turn_claim`); `test_projection_db_local` não roda aqui (D-36). CI: 3 runs pendentes | esperado: os 2 testes do R12/R13 `failed` (409) em 3/3; o e2e `failed` em f/3 (registrar f) |
+| verde (Etapa 2) | commit B | local: 156 passed (escopo da Etapa 2.2) | `routes/turn.py` 1379 linhas (saldo 0); CI do `audit-local` pendente |
 | canário (Etapa 3) | | | esperado: e2e `failed` em `assert rows` |
 | fechamento (10 runs) | | | ids dos runs |
 

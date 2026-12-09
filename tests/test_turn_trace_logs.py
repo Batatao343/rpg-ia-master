@@ -226,6 +226,7 @@ def test_operation_conflict_logged(capsys, monkeypatch, exc_name, reason):
 
     import api
     import routes.turn
+    import routes.turn_claim
     from infrastructure import contracts
 
     _patch_db(monkeypatch, _FakeCoordinator(claim_exc=getattr(contracts, exc_name)("x")))
@@ -234,7 +235,13 @@ def test_operation_conflict_logged(capsys, monkeypatch, exc_name, reason):
         input_text="olho", game_id=state["game_id"], action_id=str(uuid.uuid4())
     )
     with pytest.raises(HTTPException) as caught:
-        routes.turn._begin_turn_operation(state, req)
+        # SPEC-450: `stale_version` é logado por `load_and_claim` depois da 2ª recusa.
+        routes.turn_claim.load_and_claim(
+            req,
+            load=lambda: dict(state),
+            settle=lambda loaded: loaded,
+            begin=routes.turn._begin_turn_operation,
+        )
     assert caught.value.status_code == 409
     (line,) = _find(_lines(capsys), "operation.rejected")
     assert line["reason"] == reason and line["op_kind"] == "turn"
