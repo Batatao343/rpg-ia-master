@@ -278,7 +278,10 @@ def test_handoff_check_ignores_bestiary_entries(tmp_path, monkeypatch):
     data = json.loads(catalog.read_text(encoding="utf-8"))
     data["assets"].append(entry)  # o importador do bestiario acrescenta no fim
     catalog.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    iva.import_assets(source, catalog, out, check=True)  # nao levanta
+    before = catalog.read_bytes()
+    checked = iva.import_assets(source, catalog, out, check=True)  # nao levanta
+    assert checked["assets"][-1] == entry  # a entrada do bestiario faz parte do esperado
+    assert catalog.read_bytes() == before  # --check so compara, nao reescreve
 
 
 APPROVED_PACK = [
