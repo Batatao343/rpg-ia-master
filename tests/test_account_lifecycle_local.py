@@ -8,6 +8,7 @@ import base64
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ from infrastructure.account_lifecycle import PRIVATE_TABLES, PostgresAccountLife
 from infrastructure.contracts import Principal, Unauthorized
 from infrastructure.supabase_identity import SupabaseIdentityProvider
 from infrastructure.wallet import PostgresWallet
+from tests.account_fence_support import call_with_ceiling, owner_lock_held, wait_owner_waiter
 
 pytestmark = pytest.mark.infra_local
 
@@ -378,3 +380,104 @@ def test_recovery_batch_rotates_failed_tombstone_before_next_claim(deletion_case
     )
     assert claim_pending(c.pool, 1)[0]["owner_id"] == c.a.user_id
     assert claim_pending(c.pool, 1)[0]["owner_id"] == c.b.user_id
+
+
+# SPEC-449 Etapa 3: `due`/`update` do pool compartilhado respeitam a cerca de conta.
+_POOL_INSERT_SQL = """insert into app.shared_pool (entry_id, namespace, status, region_id, name,
+    name_fold, name_origin, document, origin_owner_id, promote_after)
+    values (%s,'npc_template','held','nova_arcadia',%s,%s,'narrator','{}'::jsonb,%s,
+            now() - interval '1 hour')"""
+
+
+@pytest.fixture
+def pool_store():
+    pytest.importorskip("psycopg")
+    from infrastructure.postgres import PostgresPool
+    from infrastructure.postgres_shared_pool import PostgresSharedPoolStore
+
+    dsn = os.getenv("RPG_TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("RPG_TEST_DATABASE_URL absent")
+    pool = PostgresPool(dsn, max_size=3)
+    created: list[str] = []
+    tombstones: list = []
+
+    def seed(owner):
+        entry_id = f"pool_npc_449_{uuid4().hex[:16]}"
+        name = f"Cerca {entry_id[-8:]}"
+        with pool.connection() as db, db.transaction():
+            db.execute(_POOL_INSERT_SQL, (entry_id, name, name.lower(), owner))
+        created.append(entry_id)
+        return entry_id
+
+    def tombstone(owner):
+        with pool.connection() as db, db.transaction():
+            db.execute(
+                "insert into app.account_deletions (owner_id, status) values (%s,'deleted')",
+                (owner,),
+            )
+        tombstones.append(owner)
+
+    def promote_after(entry_id):
+        with pool.connection() as db:
+            row = db.execute(
+                "select promote_after from app.shared_pool where entry_id=%s", (entry_id,)
+            ).fetchone()
+        return row["promote_after"] if row else None
+
+    yield SimpleNamespace(
+        store=PostgresSharedPoolStore(pool),
+        seed=seed,
+        tombstone=tombstone,
+        promote_after=promote_after,
+        dsn=dsn,
+    )
+    with pool.connection() as db, db.transaction():
+        db.execute("delete from app.shared_pool where entry_id = any(%s)", (created,))
+        db.execute("delete from app.account_deletions where owner_id = any(%s)", (tombstones,))
+    pool.close()
+
+
+def _due_now(store):
+    from datetime import UTC, datetime
+
+    return store.due(datetime.now(UTC), 1000)
+
+
+def test_due_pula_dono_ocupado_sem_esperar(pool_store):
+    busy, free = uuid4(), uuid4()
+    entry_busy, entry_free = pool_store.seed(busy), pool_store.seed(free)
+    before = pool_store.promote_after(entry_busy)
+    with owner_lock_held(busy):
+        due = call_with_ceiling(_due_now, pool_store.store)
+    assert {e.entry_id for e in due} & {entry_busy, entry_free} == {entry_free}
+    assert pool_store.promote_after(entry_busy) == before
+
+
+def test_due_ignora_dono_com_tombstone(pool_store):
+    gone, free = uuid4(), uuid4()
+    entry_gone, entry_free = pool_store.seed(gone), pool_store.seed(free)
+    pool_store.tombstone(gone)
+    due = _due_now(pool_store.store)  # hoje: account_deleted derruba a rodada inteira
+    assert {e.entry_id for e in due} & {entry_gone, entry_free} == {entry_free}
+
+
+def test_pool_update_trava_dono_antes_da_linha(pool_store):
+    owner = uuid4()
+    entry_id = pool_store.seed(owner)
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        with owner_lock_held(owner) as raw:
+            future = pool.submit(pool_store.store.update, entry_id, {"attempts": 1})
+            wait_owner_waiter(pool_store.dsn, owner)
+            raw.execute("set local lock_timeout = '3s'")
+            raw.execute(  # SQL do erase_owner (postgres_shared_pool.py)
+                "delete from app.shared_pool where origin_owner_id=%s "
+                "and status in ('held','local_only','rejected')",
+                (owner,),
+            )  # hoje: ciclo, DeadlockDetected
+            raw.commit()
+        with pytest.raises(KeyError):
+            future.result(timeout=3)
+    finally:
+        pool.shutdown(wait=False)
