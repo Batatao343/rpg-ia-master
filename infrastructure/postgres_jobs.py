@@ -217,6 +217,25 @@ def _log_owner_busy(busy_owners: int, rounds: int, leased: int) -> None:
     log_event("job", "lease_owner_busy", busy_owners=busy_owners, rounds=rounds, leased=leased)
 
 
+_BY_ID = "id=%s"
+_BY_KEY = "kind=%s and dedupe_key=%s"
+
+
+def _lock_job_owner(connection, where_sql: str, params: tuple) -> None:
+    """SPEC-449: trava o dono do job ANTES da linha, a ordem de `begin`/`finish` da exclusao.
+
+    Todo UPDATE de ``app.jobs`` pede o lock de conta no trigger; pegar a linha primeiro fecharia
+    ciclo com ``begin`` (que segura o dono e espera a linha). Aqui o primeiro comando espera
+    so o dono, sem segurar linha. ``where_sql`` e um dos dois literais acima (chave unica);
+    job sem dono ou inexistente: nenhum lock. Lock na lista de selecao, nunca no ``where``.
+    """
+    connection.execute(
+        "select pg_advisory_xact_lock(hashtextextended(owner_id::text, %s)) "
+        f"from app.jobs where {where_sql} and owner_id is not null",
+        (_ACCOUNT_FENCE_LOCK_SEED, *params),
+    )
+
+
 class PostgresJobQueue:
     def __init__(self, pool: PostgresPool, *, lease_seconds: int = 90) -> None:
         if lease_seconds <= 0:
@@ -282,6 +301,7 @@ class PostgresJobQueue:
         lease_token = uuid4()
         interval = timedelta(seconds=self.lease_seconds)
         with admin_connection(self.pool) as connection, connection.transaction():
+            _lock_job_owner(connection, _BY_KEY, (kind, dedupe_key))
             row = connection.execute(
                 """
                 update app.jobs j set
@@ -329,6 +349,7 @@ class PostgresJobQueue:
     def heartbeat(self, job_id: UUID, lease_token: UUID) -> None:
         interval = timedelta(seconds=self.lease_seconds)
         with admin_connection(self.pool) as connection, connection.transaction():
+            _lock_job_owner(connection, _BY_ID, (job_id,))
             self._require_running(connection, job_id, lease_token)
             connection.execute(
                 "update app.jobs set lease_until=now()+%s,updated_at=now() where id=%s",
@@ -338,6 +359,7 @@ class PostgresJobQueue:
     @_timed("job.complete")
     def complete(self, job_id: UUID, lease_token: UUID, result: dict[str, Any]) -> None:
         with admin_connection(self.pool) as connection, connection.transaction():
+            _lock_job_owner(connection, _BY_ID, (job_id,))
             self._require_running(connection, job_id, lease_token)
             connection.execute(
                 """
@@ -351,6 +373,7 @@ class PostgresJobQueue:
     def fail(self, job_id: UUID, lease_token: UUID, error_code: str) -> dict[str, Any]:
         """Devolve ``{status: retry|dead, next_run_in_s}`` (SPEC-255: o worker loga o resultado)."""
         with admin_connection(self.pool) as connection, connection.transaction():
+            _lock_job_owner(connection, _BY_ID, (job_id,))
             row = self._require_running(connection, job_id, lease_token)
             terminal = int(row["attempts"]) >= int(row["max_attempts"])
             status = "dead" if terminal else "retry"
@@ -370,6 +393,7 @@ class PostgresJobQueue:
     def defer(self, job_id: UUID, lease_token: UUID, delay_seconds: float, reason: str) -> None:
         """Back to 'queued' for later WITHOUT burning the attempt (kill-switch pause, not failure)."""
         with admin_connection(self.pool) as connection, connection.transaction():
+            _lock_job_owner(connection, _BY_ID, (job_id,))
             self._require_running(connection, job_id, lease_token)
             connection.execute(
                 """
@@ -383,6 +407,7 @@ class PostgresJobQueue:
     @_timed("job.cancel")
     def cancel(self, job_id: UUID) -> bool:
         with admin_connection(self.pool) as connection, connection.transaction():
+            _lock_job_owner(connection, _BY_ID, (job_id,))
             result = connection.execute(
                 """
                 update app.jobs set status='cancelled',updated_at=now()
