@@ -6,6 +6,7 @@ Jina real sobre ``httpx.MockTransport``; nenhuma rede. O handler "travado" dorme
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -202,10 +203,99 @@ def test_breaker_zero_desliga_so_o_disjuntor(monkeypatch):
     assert prov.calls == 2 and prov.reads[0] <= 0.2
 
 
-@pytest.mark.parametrize("raw", ["abc", "0", "999", " 6 "])
+@pytest.mark.parametrize("raw", ["abc", "0", "999", " 6 ", "0.1", "0.15"])
 def test_env_invalido_ou_fora_da_faixa_cai_no_default(monkeypatch, raw):
     monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", raw)
     assert embedding_guard.query_timeout_s() == 6.0
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("0.1", 6.0), ("0.2", 0.2)])
+def test_faixa_aceita_comeca_acima_do_minimo_por_tentativa(monkeypatch, raw, expected):
+    """SPEC-444 R3/I1: com T aceito a 1a tentativa sempre acontece."""
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", raw)
+    assert embedding_guard.query_timeout_s() == expected
+    prov = Provider("ok")
+    with embedding_guard.interactive_query():
+        assert prov.embeddings().embed_query("x") == VEC
+    assert prov.calls == 1
+
+
+def _degraded(caplog) -> list[dict]:
+    rows = [json.loads(r.getMessage()) for r in caplog.records if r.name == "rpg.embedding"]
+    return [r for r in rows if r.get("event") == "embedding.query_degraded"]
+
+
+def _spend_budget_after_deadline(monkeypatch, spent: float = 0.15) -> None:
+    """Relogio falso: o orcamento nasce em deadline() e encolhe `spent` logo depois."""
+    now = [1000.0]
+    monkeypatch.setattr(embedding_guard.time, "monotonic", lambda: now[0])
+    original = embedding_guard.deadline
+
+    def deadline_then_spend():
+        end = original()
+        now[0] += spent
+        return end
+
+    monkeypatch.setattr(embedding_guard, "deadline", deadline_then_spend)
+
+
+def test_orcamento_esgotado_loga_budget_spent(monkeypatch, caplog):
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", "0.2")
+    _spend_budget_after_deadline(monkeypatch)
+    prov = Provider("ok")
+    with caplog.at_level(logging.DEBUG), embedding_guard.interactive_query():
+        with pytest.raises(EmbeddingSkipped):
+            prov.embeddings().embed_query("x")
+    assert prov.calls == 0
+    rows = _degraded(caplog)
+    assert [r["reason"] for r in rows] == ["budget_spent"]
+    assert rows[0]["waited_ms"] >= 0 and rows[0]["budget_ms"] == 200
+
+
+def test_5xx_e_orcamento_esgotado_loga_e_levanta_o_http_error(monkeypatch, caplog):
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", "0.2")
+    now = [1000.0]
+    monkeypatch.setattr(embedding_guard.time, "monotonic", lambda: now[0])
+    prov = Provider("503-then-ok")
+    emb = prov.embeddings()
+    monkeypatch.setattr(emb, "_sleep_before_retry", lambda *a, **k: now.__setitem__(0, 1000.15))
+    with caplog.at_level(logging.DEBUG), embedding_guard.interactive_query():
+        with pytest.raises(httpx.HTTPStatusError):
+            emb.embed_query("x")
+    assert prov.calls == 1
+    assert [r["reason"] for r in _degraded(caplog)] == ["budget_spent"]
+
+
+def test_budget_spent_por_escopo_nao_abre_disjuntor(monkeypatch, caplog):
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", "0.2")
+    _spend_budget_after_deadline(monkeypatch)
+    prov = Provider("ok")
+    emb = prov.embeddings()
+    with caplog.at_level(logging.DEBUG):
+        for _ in range(2):  # prefetch e inline: dois escopos, cada um com seu prazo
+            with embedding_guard.interactive_query(), pytest.raises(EmbeddingSkipped):
+                emb.embed_query("x")
+    assert [r["reason"] for r in _degraded(caplog)] == ["budget_spent"] * 2
+    assert embedding_guard._open_until == 0.0 and prov.calls == 0
+
+
+def test_timeout_nao_duplica_com_budget_spent(monkeypatch, caplog):
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", "0.2")
+    prov = Provider("hang")
+    with caplog.at_level(logging.DEBUG), embedding_guard.interactive_query():
+        with pytest.raises(httpx.ReadTimeout):
+            prov.embeddings().embed_query("x")
+    assert [r["reason"] for r in _degraded(caplog)] == ["timeout"]
+
+
+def test_config_warnings_so_para_valor_presente_e_rejeitado():
+    warn = embedding_guard.config_warnings
+    assert warn({}) == []
+    assert warn({"RPG_EMBEDDING_QUERY_TIMEOUT_S": "6"}) == []
+    assert warn({"RPG_EMBEDDING_QUERY_TIMEOUT_S": "0.1"}) == ["embedding_query_timeout_invalid"]
+    assert warn({"RPG_EMBEDDING_QUERY_TIMEOUT_S": "abc"}) == ["embedding_query_timeout_invalid"]
+    assert warn({"RPG_EMBEDDING_BREAKER_S": "-1"}) == ["embedding_breaker_invalid"]
+    assert warn({"RPG_EMBEDDING_BREAKER_S": "0"}) == []
 
 
 def test_logs_sem_texto_da_consulta(monkeypatch, caplog):
@@ -218,3 +308,12 @@ def test_logs_sem_texto_da_consulta(monkeypatch, caplog):
         with pytest.raises(EmbeddingSkipped):
             emb.embed_query("SEGREDO_X")
     assert caplog.text and "SEGREDO_X" not in caplog.text
+
+
+def test_logs_de_budget_spent_sem_texto_da_consulta(monkeypatch, caplog):
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", "0.2")
+    _spend_budget_after_deadline(monkeypatch)
+    with caplog.at_level(logging.DEBUG), embedding_guard.interactive_query():
+        with pytest.raises(EmbeddingSkipped):
+            Provider("ok").embeddings().embed_query("SEGREDO_X")
+    assert "budget_spent" in caplog.text and "SEGREDO_X" not in caplog.text

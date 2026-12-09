@@ -69,6 +69,27 @@ def test_missing_telemetry_secret_warns(capsys, monkeypatch):
     assert {"telemetry_secret_weak", "git_sha_missing"} <= codes
 
 
+def test_boot_avisa_timeout_de_embedding_invalido(capsys, monkeypatch):
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", "0.1")
+    monkeypatch.setenv("RPG_EMBEDDING_BREAKER_S", "abc")
+    boot.log_boot_once()
+    out = capsys.readouterr().out
+    warns = [json.loads(x) for x in out.splitlines() if "config_warning" in x and "embedding_" in x]
+    assert {w["code"] for w in warns} == {
+        "embedding_query_timeout_invalid",
+        "embedding_breaker_invalid",
+    }
+    assert all(w["present"] is True for w in warns)
+    assert '"0.1"' not in out and "abc" not in out
+
+
+def test_boot_sem_aviso_de_embedding_quando_ausente_ou_valido(capsys, monkeypatch):
+    monkeypatch.delenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", raising=False)
+    monkeypatch.setenv("RPG_EMBEDDING_BREAKER_S", "30")
+    boot.log_boot_once()
+    assert "embedding_query_timeout_invalid" not in capsys.readouterr().out
+
+
 def test_every_line_has_instance_ref(capsys):
     from observability.telemetry import log_event
 
