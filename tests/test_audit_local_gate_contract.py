@@ -503,8 +503,18 @@ class _DownClient:
 
 
 def test_wait_ready_passes_when_both_answer():
+    seen: list[str] = []
+    naps: list[float] = []
+
+    class _Recording(_OkClient):
+        def get(self, url):
+            seen.append(url)
+            return super().get(url)
+
     servers = {"compartilhada": (_FakeProc(), "u1"), "variante": (_FakeProc(), "u2")}
-    gate._wait_ready(servers, attempts=2, sleep=lambda _s: None, client=_OkClient())
+    gate._wait_ready(servers, attempts=2, sleep=naps.append, client=_Recording())
+    assert seen == ["u1/health", "u2/health"]
+    assert naps == []
 
 
 def test_wait_ready_names_the_server_that_exited():
