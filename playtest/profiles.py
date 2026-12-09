@@ -353,7 +353,7 @@ def _declared_decision(state: dict, declaration: dict) -> ProfileDecision:
 
 def _combat_decision(state: dict, rng: random.Random) -> ProfileDecision:
     """Escolhe uma declaração uma vez e deriva o texto dela."""
-    from services import cards
+    from playtest import hand_cards
 
     player = state.get("player") or {}
     enemies = [e for e in (state.get("enemies") or []) if e.get("status") == "ativo"]
@@ -381,17 +381,7 @@ def _combat_decision(state: dict, rng: random.Random) -> ProfileDecision:
             )
     target = enemies[rng.randrange(len(enemies))]
     tid = target.get("id") or target.get("name")
-    payable_cards: list[tuple[str, str]] = []
-    for cid in player.get("prepared_cards") or []:
-        c = cards.get_card(cid)
-        if not c:
-            continue
-        # Mesma economia de `use_card` (custo efetivo + frequência 1×cena/descanso): o bot
-        # não insiste numa Carta que o motor recusaria (empate artificial = no_progress falso).
-        if c.get("tipo") == "ativa" and cards.can_use_card(player, cid):
-            target_id = _card_target_id(state, c, str(tid))
-            if target_id is not None:
-                payable_cards.append((cid, target_id))
+    payable_cards = hand_cards.payable_cards(state, player, str(tid), _card_target_id)
     if payable_cards and rng.random() < 0.6:
         chosen_card, chosen_target = payable_cards[rng.randrange(len(payable_cards))]
         declaration = {
