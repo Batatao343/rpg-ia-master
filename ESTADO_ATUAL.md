@@ -20,7 +20,7 @@
 
 1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
 2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte.
-3. **Onda de follow-ups (452 a 467; cada uma em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452, 453 e 457; em execução 460; aprovada 454; em `draft` 455, 456, 458, 459 e 461 a 467. Depois: eval do arquivista (422 R12b) e flags de 25/01.
+3. **Onda de follow-ups (452 a 468; cada uma em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452, 453 e 457; em execução 460; aprovada 454; em `draft` 455, 456, 458, 459 e 461 a 468. Depois: eval do arquivista (422 R12b) e flags de 25/01.
 4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging.
 
 ## Bloqueios no dono
@@ -46,6 +46,7 @@ Só ação externa do dono; 3ª coluna = o que o coordenador executa na hora.
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
+- 2026-12-09 · SPEC-468 `draft` — fila-anuncio-remontagem-apagado-na-montagem
 - 2026-12-09 · SPEC-467 `draft` — combate-fim-normal-muta-card-usage-e-archive-due-em-simulacao
 - 2026-12-09 · SPEC-466 `draft` — pool-guarda-de-veto-em-promote-due-e-curadoria
 - 2026-12-09 · SPEC-465 `draft` — npc-speech-idempotencia-parentese-aninhado
@@ -84,7 +85,7 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 Só o coordenador escreve aqui (≤ 6 linhas por frente); nova onda → mover para `CHANGELOG.md`.
 
 - Piso de RAM vale desde 09/12; CI por PR em toda a leva.
-- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem: 460, 454, 458, 459, 455, 456, 461 a 467.
+- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem: 460, 454, 458, 459, 455, 456, 461 a 468.
 - **Desvio de custo (453 §6):** `shadow` a US$ 0,19; teto da spec US$ 0,15.
 
 ## Como rodar
