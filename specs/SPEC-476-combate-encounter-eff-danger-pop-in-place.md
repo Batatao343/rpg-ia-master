@@ -1,6 +1,6 @@
 # SPEC-476 — Combate: o consumo de `encounter_eff_danger` sai no retorno do nó, sem mutar o `world` de entrada
 
-> **Status:** `implemented` (10/12; D1 (a), D2 (a), D3 sem achado: ver Desvios)
+> **Status:** `implemented` (10/12: revisão Opus APPROVED (só P3); red_green 3/5 com R4 e R8 verdes de propósito; antes: 10/12; D1 (a), D2 (a), D3 sem achado: ver Desvios)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Origem:** P3-2 da revisão da SPEC-467 (`handoffs/SPEC-467-sol-review.md:77`, `:121-123`; `specs/SPEC-467-combate-fim-normal-muta-card-usage-e-archive-due-em-simulacao.md:337`).
 > **Depende de:** SPEC-467 (isolação de `player`/`enemies`/`combat`/`party`, `done`, `6a16cd9f`), SPEC-382 (golden do nó, `done`), SPEC-233 (flag one-shot `encounter_eff_danger`, `done`).
@@ -158,3 +158,4 @@ N/A: o caminho alterado não chama LLM (consumo da flag e montagem do retorno, `
 - **Etapa 0.1:** base 224 passed (4 arquivos, `-n 0`). **Etapa 0.2:** sonda fora do repo (dict/list instrumentados, por identidade para não contar cópias) sobre os 33 casos de `combat_node` do golden (COMBAT_CASES + CAMPAIGN_CASES; a spec dizia 34): única escrita no `world` de entrada é o `pop` de `:967` (18 ocorrências), nenhuma aninhada. D3 não disparou: nenhuma spec nova.
 - `carry_world` recebe também o `contador` de `creature_gen` (SPEC-361 R4), para o bloco ficar dentro do orçamento de `agents/combat.py` (3.880 linhas, saldo -4). `own_world` é genérico (`[S: Mapping]`) para o `type_gate` aceitar `GameState`.
 - `services/combat_input.py` entrou no `include` do basedpyright (`pyproject.toml`) e a baseline de tipos encolheu (`agents/combat.py` -4 `reportArgumentType`, -1 `reportCallIssue`).
+- 2026-12-10 — - 2026-12-10 — Revisão Opus (sol): APPROVED; 271 testes focados verdes, red_green 3/5 (R4 e R8 guardas verdes antes e depois, --allow-green), P3-1 a P3-3 sem bloqueio; handoffs/SPEC-476-sol-review.md.
