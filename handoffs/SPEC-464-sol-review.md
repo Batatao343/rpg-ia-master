@@ -96,3 +96,14 @@ bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → só `te
 pior caso medido (script ad hoc, 12 regiões × 6 raças × facções × ofício mais longo) → canon 2147, system 3832
 comparação AST de EVENTS main × branch → só falta pool.region_summary_failed
 ```
+
+## Rodada 2
+
+Rodada 1: `CHANGES_REQUIRED` (P1-1). Commit revisado: `fbbd6411`.
+
+> **Veredito:** `APPROVED_WITH_FOLLOWUPS`
+
+- P1-1 corrigido: `git diff main...HEAD -- observability/events.py` traz só a linha `-    "pool.region_summary_failed": ("error",),`; `uv run ruff format --check .` → 1438 files already formatted; `gen_event_catalog.py --check` → rc 0.
+- `fbbd6411` só toca `observability/events.py`, este handoff e a linha do guia; o código de produto não mudou desde a rodada 1.
+- `bash scripts/dev/pt.sh -n 0 tests/test_log_event_registry.py tests/test_shared_pool_judge.py` → 20 passed.
+- Follow-ups opcionais: P3-1, P3-2 e P3-3 da rodada 1, a cargo do coordenador.
