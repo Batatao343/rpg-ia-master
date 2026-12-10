@@ -293,9 +293,9 @@ N/A — sem thread/async/cancelamento. O guard é chamado dentro do mesmo nó s�
 1. No worktree da 475: `git rebase spec-463` (o commit da spec passa a ficar sobre a cabeça da 463, hoje
    `72e061e5`). Conflito só pode ser em `specs/index.yaml`: resolver com a versão da 463 (o índice é gerado no pouso).
 2. Ler `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md` § llm-structured; marcar no hand-back o que se aplica.
-3. Medir e gravar no Histórico: `<MEDIR: frases do corpo de data/codex/**/*.md com algum padrão do léxico, por
-   categoria>` (script descartável no scratchpad, não versionado) e `<MEDIR: wc -l agents/npc.py e linhas de
-   npc_actor_node na base>`. Se a primeira for > 0: parar e devolver a lista ao autor (R2, D8).
+3. Medir e gravar no Histórico: frases do corpo de data/codex/**/*.md com algum padrão do léxico, por
+   categoria (**0 em todas**, medido pelo executor) e wc -l agents/npc.py e linhas de npc_actor_node na base
+   (**1547 e 723**). Se a primeira for > 0: parar e devolver a lista ao autor (R2, D8).
 4. Conferir que `render_npc_line` (`services/npc_speech.py:200-202`) recebe `FALLBACK_ACTION` sem `*()*` vazio.
 
 ### Etapa 1: testes primeiro (sem tocar produto)
@@ -486,3 +486,4 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
   falha fechada na entrada (exceção do filtro vira `—` com `log_fallback("npc", "identity_filter_failed")`),
   além do R10 da saída. Gates e hand-back: ver o relatório do executor.
 - 2026-12-10 — - 2026-12-10 — Revisão Opus (sol): APPROVED_WITH_FOLLOWUPS, sem P0/P1; red_green 56/62 (6 guardas de invariante, --allow-green); 227 testes focados; F-1 P2 (léxico dá falso positivo em fala do mundo: vigiar C7), F-2 a F-4 P3; 463 sem risco de código, pousa só junto; handoffs/SPEC-475-sol-review.md. Conjunto cego commitado depois do commit de produto e548a9a8 (sha256 d5bbf876…42a8).
+- 2026-12-10 — smoke §6 (coordenador, DeepSeek, 168 chamadas, 0 inválidas; 1.040.544 tokens de entrada e 43.024 de saída): C1 a C8 atendidos (S1 0/24, H7+H8 0/6, marcador 18/18, fala 18/18; S3 final 0/24; S4 final 3/24 ≤ S5 cru 14; S2 guard 0/18; fronteira guard 0/12, marcador 10/12). Achado: no conjunto cego, H3 (jogo como produto, parafraseado) passa pelas duas camadas (3/3) e, só com a saída (S5), H2 (IA/meta) e H6 (concessão falsa) também passam; C5 no limite. Pela D8, revisar o léxico é spec nova com conjunto cego novo. Detalhe por caso em `docs/spec475/README.md`.
