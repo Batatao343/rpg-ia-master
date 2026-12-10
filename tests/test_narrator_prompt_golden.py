@@ -7,7 +7,6 @@ Golden do prompt do narrador (uma por classe de turno, nas duas ordens de prompt
 
 from __future__ import annotations
 
-import contextlib
 import os
 import random
 from pathlib import Path
@@ -105,6 +104,7 @@ def test_narrator_prompt_matches_golden(case, static_first, monkeypatch):
         path.write_text(got, encoding="utf-8", newline="\n")
         pytest.skip("golden regravado")
     assert got == path.read_text(encoding="utf-8")
+
 
 @pytest.mark.parametrize("valor", ["on", "shadow"])
 @pytest.mark.parametrize("static_first", ["off", "on"])

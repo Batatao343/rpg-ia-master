@@ -87,7 +87,6 @@ OPTIONAL_FLAGS = (
     "RPG_TOKEN_STREAM",
     "RPG_MEDIATED_STREAM",
     "RPG_ARCHIVE_RECORD",
-    "RPG_NARRATION_SIZE",
     "RPG_PROLOGUE_STREAM",
     "RPG_OPENING_STREAM",
     "RPG_LLM_HEDGE_MS",
@@ -154,7 +153,6 @@ WORLD_FLAGS = (
     "RPG_TOKEN_STREAM",  # SPEC-319 R8: off|shadow|on (ausente = shadow)
     "RPG_MEDIATED_STREAM",  # SPEC-421 R1: off|shadow|on (ausente = off)
     "RPG_ARCHIVE_RECORD",  # SPEC-422 R1: off|shadow|on (ausente = off)
-    "RPG_NARRATION_SIZE",  # SPEC-428 R1: off|shadow|on (ausente = off)
     "RPG_PROLOGUE_STREAM",  # SPEC-423 R7: off|shadow|on (ausente = off)
     "RPG_OPENING_STREAM",  # SPEC-423 R17: off|shadow|on (ausente = off)
     "RPG_LLM_HEDGE_MS",  # SPEC-319 R5: ms ate o 2o candidato (ausente = 0 = sem hedge)

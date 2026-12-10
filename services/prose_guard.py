@@ -308,6 +308,14 @@ def openings_clause(aberturas: list[str]) -> str:
     )
 
 
+# Cláusula de opções de SPEC-043 R3 (movida do módulo de tamanho-alvo da SPEC-428 na SPEC-461, sem mudar um byte).
+OPCOES_CLAUSE = (
+    "\n    - FECHE com 2 a 3 OPÇÕES concretas de ação, cada uma numa "
+    "linha iniciada por '— ', e termine com '— Ou outra ação.' "
+    "(dê rumo ao jogador; as opções mecânicas de combate vêm à parte)."
+)
+
+
 def log_if_repeats(new_text: str, prev_text: str, *, where: str = "prose") -> bool:
     """R4: telemetria (não pune) — loga warning se a abertura repete a anterior."""
     if repeats(new_text, prev_text):

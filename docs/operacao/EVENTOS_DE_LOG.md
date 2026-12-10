@@ -248,7 +248,6 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `loot.trade_prose_rejected` | `reason` |
 | `lore_query.fallback` | — |
 | `lore_quests.fallback` | — |
-| `narration.size_class` | `chars_max`, `mode`, `shortened`, `size_class` |
 | `narrative.rejected` | `count`, `kind`, `reason_code` |
 | `new_game.fallback` | — |
 | `new_game.timing` | `attempts`, `claim_ms`, `total_ms`, `transport`, `with_scenario` |
