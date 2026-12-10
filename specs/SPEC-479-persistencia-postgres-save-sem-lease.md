@@ -1,10 +1,10 @@
 # SPEC-479: `GameStore.save` sem lease fica restrito a um único chamador, travado por teste de arquitetura
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-479-1 (a) guarda de arquitetura e docstring, D-479-2 (a), D-479-3 risco `médio` com revisor Sonnet, D-479-4 arquivo novo)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-473 (`done`, pousada em `81e36a14`; criou `services/game_store_writes.py`, hoje o único chamador de produto).
 > **Desbloqueia:** nada. Fecha o follow-up opcional da revisão da SPEC-473 (`specs/SPEC-473-persistencia-save-game-state-com-banco-sem-cas.md` §7 "Lease (D-473-3)" e a linha "Writer direto com turno em voo" da tabela de Concorrência).
-> **Risco:** `alto` (padrão do AGENTS.md para persistência; D-479-3 propõe `médio` se D-479-1 = (a), porque aí nenhuma linha de comportamento de produto muda: só docstring e teste).
+> **Risco:** `médio` (D-479-3: diff de produto só docstring; antes `alto`) (padrão do AGENTS.md para persistência; D-479-3 propõe `médio` se D-479-1 = (a), porque aí nenhuma linha de comportamento de produto muda: só docstring e teste).
 > **Requer:** nada (sem web, sem staging, sem dono, sem LLM). Se D-479-1 = (b): CI `audit-local` (Postgres não roda nesta máquina, D-36).
 > **Domínios de revisão:** persistência, concorrência (guia: `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`)
 > **Evidência:** teste de arquitetura com conjunto exato de chamadores e prova de que a guarda está viva (arquivo plantado num diretório temporário é acusado; mutação no worktree, um `get_runtime().game_store.save(...)` acrescentado numa rota, deixa o teste vermelho). Hoje não há defeito ativo a reproduzir (§1.1), então o teste é guarda verde antes e depois, declarado `--allow-green`.
@@ -291,3 +291,4 @@ coordenador por delegação seguindo a recomendação; cada decisão é vetável
 ## Histórico
 
 - 2026-12-10: draft (autor: spec-author Opus), follow-up da revisão da SPEC-473 (§7, lease do writer direto).
+- 2026-12-10 — approved (coordenador, por delegação): D-479-1 (a), D-479-2 (a), D-479-3 médio/Sonnet, D-479-4 arquivo novo `tests/test_game_store_direct_writes.py`.
