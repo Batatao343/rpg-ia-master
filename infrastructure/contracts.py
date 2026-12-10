@@ -239,7 +239,9 @@ class GameStore(Protocol):
         game_id: UUID,
         expected_version: int,
         state: dict[str, Any],
-    ) -> StoredGame: ...
+    ) -> StoredGame:
+        """CAS de versao SEM lease: rota com banco grava por `turn_coordinator.commit_*`; chamador direto so em `services/game_store_writes.py` (tests/test_game_store_direct_writes.py)."""
+        ...
 
     def delete(self, principal: Principal, game_id: UUID) -> bool: ...
 

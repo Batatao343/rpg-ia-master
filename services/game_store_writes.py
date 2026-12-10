@@ -1,5 +1,10 @@
 """SPEC-473: escritas diretas no `GameStore` (perfil com banco) com CAS.
 
+ATENCAO (SPEC-479): `GameStore.save` confere so a versao (CAS), nao o lease do turno; escrever aqui
+passa por cima de turno em voo (o turno perde com 409). Rota com banco grava por
+`turn_coordinator.commit_game`/`commit_create`. Este e o unico chamador de produto, travado por
+`tests/test_game_store_direct_writes.py`.
+
 Dono do ramo com banco de `persistence.save_game_state` e `save_checkpoint`:
 quem escreve prova a versao que carregou (`state["_storage_version"]`), nunca
 a que acabou de reler. Contrato: devolve `bool`, nunca levanta.

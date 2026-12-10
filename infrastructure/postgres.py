@@ -322,6 +322,7 @@ class PostgresGameStore:
     def save(
         self, principal: Principal, game_id: UUID, expected_version: int, state: dict[str, Any]
     ) -> StoredGame:
+        """CAS de versao SEM lease: rota com banco grava por `turn_coordinator.commit_*`; chamador direto so em `services/game_store_writes.py` (tests/test_game_store_direct_writes.py)."""
         document, digest, projection = self._prepare(state)
         if UUID(str(document["game_id"])) != game_id:
             raise Conflict("game_id do documento divergiu")
@@ -383,6 +384,7 @@ class PostgresGameStore:
         *,
         memory_commit_version: int = 0,
     ) -> None:
+        """CAS de versao SEM lease: rota com banco grava por `turn_coordinator.commit_*`; chamador direto so em `services/game_store_writes.py` (tests/test_game_store_direct_writes.py)."""
         document = serialize_game_state(state)
         world = document.get("world") or {}
         continuity = document.get("continuity") or {}

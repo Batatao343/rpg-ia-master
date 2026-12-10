@@ -1,6 +1,6 @@
 # SPEC-479: `GameStore.save` sem lease fica restrito a um único chamador, travado por teste de arquitetura
 
-> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-479-1 (a) guarda de arquitetura e docstring, D-479-2 (a), D-479-3 risco `médio` com revisor Sonnet, D-479-4 arquivo novo)
+> **Status:** `implemented` (10/12; era `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-479-1 (a) guarda de arquitetura e docstring, D-479-2 (a), D-479-3 risco `médio` com revisor Sonnet, D-479-4 arquivo novo)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-473 (`done`, pousada em `81e36a14`; criou `services/game_store_writes.py`, hoje o único chamador de produto).
 > **Desbloqueia:** nada. Fecha o follow-up opcional da revisão da SPEC-473 (`specs/SPEC-473-persistencia-save-game-state-com-banco-sem-cas.md` §7 "Lease (D-473-3)" e a linha "Writer direto com turno em voo" da tabela de Concorrência).
@@ -292,3 +292,4 @@ coordenador por delegação seguindo a recomendação; cada decisão é vetável
 
 - 2026-12-10: draft (autor: spec-author Opus), follow-up da revisão da SPEC-473 (§7, lease do writer direto).
 - 2026-12-10 — approved (coordenador, por delegação): D-479-1 (a), D-479-2 (a), D-479-3 médio/Sonnet, D-479-4 arquivo novo `tests/test_game_store_direct_writes.py`.
+- 2026-12-10 — implemented (executor): levantamento da Etapa 0 reconfirmado sem diferença (só `services/game_store_writes.py:61` e `:88`). Três testes novos verdes na `main` (guardas, `--allow-green` por construção). Mutação 1 (`get_runtime().game_store.save(...)` em `routes/art.py`): `test_direct_game_store_writes_are_only_in_game_store_writes` vermelho com `Pontos novos: ['routes/art.py:479:save']; ausentes: []`. Mutação 2 (`_commit_state_mutation` com `if True:` em vez de `if claim is None:`): R4 vermelho (`assert 2 > 2`, versão não avançou porque o espião engoliu a escrita; o `assert calls == []` foi movido antes do da versão para a mensagem acusar a rota). Ambas revertidas. Docstrings nos quatro pontos de R5; diff de produto só docstring. Desvios: nenhum.
