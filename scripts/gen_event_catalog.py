@@ -5,10 +5,15 @@ Varre o codigo (AST) atras de chamadas de log com area/evento literais — diret
 ``MANUAL`` para eventos cujo nome e montado em tempo de execucao. Uso::
 
     uv run python scripts/gen_event_catalog.py          # reescreve os dois arquivos
+    uv run python scripts/gen_event_catalog.py --check  # so confere (rc 0/1), nunca escreve
+
+``--check`` compara o dict ``EVENTS`` (lido por AST, sem importar) e o texto do doc com o que o
+codigo gera; a formatacao do ``.py`` nao conta (SPEC-458 R20).
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
 import sys
 from pathlib import Path
@@ -296,7 +301,38 @@ def render_doc(events: dict[str, tuple[str, ...]]) -> str:
     return "\n".join(out) + "\n"
 
 
-def main() -> None:
+def _read_events(path: Path) -> dict[str, tuple[str, ...]]:
+    """``EVENTS`` de ``observability/events.py`` por AST (sem importar o modulo)."""
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else None
+        if isinstance(target, ast.Name) and target.id == "EVENTS" and node.value is not None:
+            return ast.literal_eval(node.value)
+    raise ValueError(f"EVENTS nao encontrado em {path}")
+
+
+def check() -> int:
+    """0 se catalogo e doc batem com ``build()``; 1 (detalhe no stderr) se nao. Nao escreve."""
+    wanted = build()
+    have = _read_events(ROOT / "observability" / "events.py")
+    doc = (ROOT / "docs" / "operacao" / "EVENTOS_DE_LOG.md").read_text(encoding="utf-8")
+    missing, extra = sorted(set(wanted) - set(have)), sorted(set(have) - set(wanted))
+    changed = sorted(k for k in set(wanted) & set(have) if tuple(have[k]) != tuple(wanted[k]))
+    doc_stale = doc.replace("\r\n", "\n") != render_doc(wanted)
+    if not (missing or extra or changed or doc_stale):
+        return 0
+    print(f"faltando em events.py ({len(missing)}): {missing[:20]}", file=sys.stderr)
+    print(f"sobrando em events.py ({len(extra)}): {extra[:20]}", file=sys.stderr)
+    print(f"campos diferentes ({len(changed)}): {changed[:20]}", file=sys.stderr)
+    print(f"EVENTOS_DE_LOG.md desatualizado: {doc_stale}", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Gera/confere o catalogo de eventos de log.")
+    parser.add_argument("--check", action="store_true", help="so confere; nunca escreve")
+    args = parser.parse_args(argv)
+    if args.check:
+        return check()
     events = build()
     (ROOT / "observability" / "events.py").write_text(
         render_module(events), encoding="utf-8", newline="\n"
@@ -305,8 +341,9 @@ def main() -> None:
         render_doc(events), encoding="utf-8", newline="\n"
     )
     print(f"{len(events)} eventos")
+    return 0
 
 
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
-    main()
+    raise SystemExit(main())
