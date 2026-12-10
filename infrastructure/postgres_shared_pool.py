@@ -169,7 +169,9 @@ class PostgresSharedPoolStore:
                     values.append(value.value if hasattr(value, "value") else value)
             if sets:
                 guard = " and status=%s" if expect_status is not None else ""
-                args = (*values, entry_id) + ((expect_status.value,) if guard else ())
+                args = (*values, entry_id) + (
+                    (expect_status.value,) if expect_status is not None else ()
+                )
                 done = db.execute(
                     f"update app.shared_pool set {', '.join(sets)} where entry_id=%s{guard}", args
                 )
