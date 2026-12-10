@@ -29,15 +29,17 @@ def test_baseline_bate_com_a_regua_atual() -> None:
     assert any(r.suite == "cards_combat" for r in baseline.results)
 
 
-def _compare(current: Path, baseline: Path) -> int:
-    return subprocess.run(
+def _compare(current: Path, baseline: Path) -> tuple[int, str]:
+    """Return (returncode, CLI output) so a failing assert shows why (SPEC-458 R14)."""
+    proc = subprocess.run(
         [sys.executable, "-m", "evals", "--root", str(ROOT), "compare"]
         + ["--current", str(current), "--baseline", str(baseline)],
         cwd=ROOT,
         capture_output=True,
         text=True,
         encoding="utf-8",
-    ).returncode
+    )
+    return proc.returncode, (proc.stdout + proc.stderr)[-1500:]
 
 
 def _local_run(tmp_path: Path) -> Path:
@@ -60,17 +62,20 @@ def test_compare_sai_0_contra_si_mesmo_1_em_regressao_e_2_em_regua_trocada(
     current = _local_run(tmp_path)
     baseline = tmp_path / "baseline.json"
     shutil.copy(current, baseline)
-    assert _compare(current, baseline) == 0
+    rc, out = _compare(current, baseline)
+    assert rc == 0, out
 
     def lower_metric(payload: dict) -> None:
         payload["metric_values"]["state_transition_pass_rate"] = 0.5
 
     regressed = _edited_copy(current, tmp_path / "regressed.json", lower_metric)
-    assert _compare(regressed, baseline) == 1
+    rc, out = _compare(regressed, baseline)
+    assert rc == 1, out
 
     def other_ruler(payload: dict) -> None:
         hashes = payload["metadata"]["dataset_hashes"]
         hashes[next(iter(hashes))] = "sha256:" + "0" * 64
 
     stale = _edited_copy(baseline, tmp_path / "stale.json", other_ruler)
-    assert _compare(current, stale) == 2
+    rc, out = _compare(current, stale)
+    assert rc == 2, out
