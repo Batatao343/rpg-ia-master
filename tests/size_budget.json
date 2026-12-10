@@ -7,7 +7,7 @@
  "files": {
   "agents/archivist.py": 1196,
   "agents/combat.py": 3880,
-  "agents/npc.py": 1548,
+  "agents/npc.py": 1547,
   "agents/storyteller.py": 3008,
   "api_presenters.py": 1347,
   "combat_mechanics.py": 1089,
@@ -52,7 +52,7 @@
   "agents/combat.py::_spawn_v4_enemies": 144,
   "agents/loot.py::loot_node": 280,
   "agents/npc.py::generate_new_npc": 110,
-  "agents/npc.py::npc_actor_node": 725,
+  "agents/npc.py::npc_actor_node": 723,
   "agents/storyteller.py::_with_new_npc": 133,
   "agents/storyteller.py::storyteller_node": 118,
   "agents/turn_finalizer.py::turn_finalizer_node": 104,

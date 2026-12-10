@@ -25,7 +25,7 @@ PERSONA_DATA_RULE = (
 )
 
 
-def _field(value: object) -> str:
+def _clean_field(value: object) -> str:
     text = escape_data(" ".join(str(value or "").split()))
     return text or _EMPTY
 
@@ -33,9 +33,9 @@ def _field(value: object) -> str:
 def npc_identity_lines(npc: Mapping[str, object]) -> str:
     """Bloco de identidade do `<ROLE>`: nome e a ficha como dado delimitado."""
     return (
-        f"Você é {_field(npc.get('name'))}.\n"
+        f"Você é {_clean_field(npc.get('name'))}.\n"
         f"<{PERSONA_TAG}>\n"
-        f"Ocupação: {_field(npc.get('role'))}\n"
-        f"Persona: {_field(npc.get('persona'))}\n"
+        f"Ocupação: {_clean_field(npc.get('role'))}\n"
+        f"Persona: {_clean_field(npc.get('persona'))}\n"
         f"</{PERSONA_TAG}>"
     )
