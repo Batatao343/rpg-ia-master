@@ -643,6 +643,26 @@ e depois a ponte`);
       expect(await sentQueued(page, backend)).toBe(0);
     });
 
+    // SPEC-460 R12/R15: a nota de devolução expira quando começa o turno seguinte, também por `onAction` (rodada de cartas).
+    test("devolve a com o Baralho: a nota sai quando a 1ª rodada de cartas é enviada", async ({ page, backend }) => {
+      backend.actionQueue = true;
+      backend.combatHits = true;
+      await installControlledSse(page);
+      await openGame(page);
+      await toQueued(page);
+      await composer(page).fill("e depois a ponte");
+      armDeck(backend, { enemies: [["e1", "Saqueador"]] });
+      await closeTurn(page);
+      await expect(page.locator(".composer-locked")).toHaveCount(1);
+      await expect(hint(page)).toContainText("começou um combate");
+      await page.getByText("Manobras e ações", { exact: true }).click();
+      await page.getByRole("group", { name: "Manobras táticas" }).getByRole("button", { name: "Ataque básico" }).click();
+      await waitSseReqs(page, 2);
+      await expect(page.locator(".ws-mhead__note")).toHaveCount(0);
+      await expect(page.locator(".ws-composer .composer-hint")).toHaveCount(0);
+      expect(await sentQueued(page, backend)).toBe(0);
+    });
+
     test("devolve d: uma escolha de nível anexada atrás de outra já pendente também devolve", async ({ page, backend }) => {
       backend.actionQueue = true;
       const state = backend.states.get("game-a")!;
