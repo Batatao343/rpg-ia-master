@@ -1,6 +1,6 @@
 # SPEC-475 — Guarda determinística da persona de NPC fora do prompt (entrada e saída)
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D9 conforme a recomendação do §8)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** **SPEC-463** (branch `spec-463`, `implemented`, não pousada): esta spec é empilhada sobre ela
 > (reusa `services/npc_identity_prompt.py`, `services/prompt_guard.escape_data`, a fixture
@@ -467,3 +467,4 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
   atuação, jogo é ruim, personagem fictício; `(instruções|orientações|normas|diretrizes|regras)…(que
   recebeu|acima|anteriores|do sistema)`: 0. Com ocorrência (e por isso fora do léxico): mundo real 1, em voz alta
   8, NPC 200, instruções sozinho 2.
+- 2026-12-10 — approved (coordenador, por delegação): D1 a 463 pousa logo antes desta (C1 atendido no conjunto); D2 474 depois desta, com a emenda do filtro; D3 duas camadas; D4 remover a frase com fala de reserva; D5 conjunto cego por outro agente Opus, guardado fora do repo; D6 validador sem mudança; D7 sem flag; D8 léxico é contrato; D9 revisor Opus. Smoke DeepSeek até 200 chamadas (~US$ 0,37), do coordenador.
