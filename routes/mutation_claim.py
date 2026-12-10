@@ -44,7 +44,7 @@ def _only_projection_between(before: dict, after: dict) -> bool:
 def _conflict_409(kind: str, ref: Any) -> HTTPException:
     """O 409 de hoje (`api_core._begin_state_mutation`): 1 linha `operation.rejected` e `detail` igual."""
     api_core._op_rejected(_REJECTED, kind, turn_claim._operation_id(ref))
-    return HTTPException(status_code=409, detail=_REJECTED)
+    return HTTPException(status_code=409, detail="operation_in_progress")
 
 
 def load_and_begin(
