@@ -133,7 +133,7 @@ def close_no_active(
         "enemies": [],
         "conflict_summary": conflict_sum,
         "combat": {**meta, "active": False, "round": meta.get("round", 0), "scene": None},
-        "archive_due": True,
+        "archive_due": not is_simulation,
     }
     _consume_one_shots(result, state)
     if not is_simulation:

@@ -15,6 +15,7 @@ import pytest
 import agents.combat as combat
 import api
 from agents.turn_finalizer import turn_finalizer_node
+from services import combat_early_close as early
 from services import conflict_orchestrator as orch
 from tests.test_encounter_lifecycle_reload import (
     _card_decl,
@@ -392,3 +393,59 @@ def test_save_antigo_sem_inimigo_ativo_encerra(monkeypatch, deck, com_manifesto)
     assert after["combat"].get("outcome_reason") == "hero_fell"
     assert after["npcs"][MINA] == out["npcs"][MINA]
     assert after["npcs"][MINA]["status"] == "morto"
+
+
+# --------------------------------------------------------------------------------------------
+# SPEC-467 R6 / R7 / D2 — `archive_due` em simulação e a cópia do herói no atalho
+# --------------------------------------------------------------------------------------------
+def test_saida_antecipada_simulacao_nao_arquiva(monkeypatch, deck):
+    state = _mark(_as_mina(_open(monkeypatch, deck)), "dead")
+    fora = copy.deepcopy(state)
+    state["combat_simulation"] = {"enabled": True}
+    assert combat.combat_node(copy.deepcopy(state))["archive_due"] is False
+    assert combat.combat_node(fora)["archive_due"] is True  # guarda: fora da simulação arquiva
+
+
+@pytest.mark.parametrize("case", list(_CASES))
+def test_oraculo_simulacao_fim_normal_igual_saida_antecipada(monkeypatch, deck, case):
+    spec = _CASES[case]
+    random.seed(9)
+    base = _open(monkeypatch, deck)
+    if spec["mina"]:
+        _as_mina(base)
+    if spec["hero"]:
+        _wound_hero(base)
+    base["combat_simulation"] = {"enabled": True}
+    normal = copy.deepcopy(base)
+    if deck == "on":
+        normal["combat_declaration"] = _card_decl(normal)
+    monkeypatch.setattr(orch, "run_round", _final_round(deck, spec["how"]))
+    random.seed(9)
+    out_n = combat.combat_node(normal)
+    early = _mark(copy.deepcopy(base), spec["how"])
+    monkeypatch.setattr(orch, "run_round", lambda *a, **k: pytest.fail("rodada rodou no atalho"))
+    out_e = combat.combat_node(early)
+    proj_n = {**_project(base, out_n), "archive_due": out_n.get("archive_due")}
+    proj_e = {**_project(base, out_e), "archive_due": out_e.get("archive_due")}
+    assert proj_n == proj_e
+    assert proj_n["archive_due"] is False and proj_n["phase"] == "ended"
+
+
+def test_close_no_active_nao_muta_player(monkeypatch, deck):
+    state = _mark(_open(monkeypatch, deck), "dead", registered=True)
+    state["player"]["card_usage"] = {"bas_dev_golpe": {"used_this_scene": 2, "used_this_turn": 1}}
+    entry = copy.deepcopy(state["player"])
+    out = early.close_no_active(  # direto: sem a isolação do nó
+        state=state,
+        player=state["player"],
+        enemies=state["enemies"],
+        scene=state["combat"]["scene"],
+        combat_meta=state["combat"],
+        conflict_sum={},
+        is_simulation=False,
+        turn=1,
+        finish=combat._finish_encounter,
+        kill_events=combat._kill_events,
+    )
+    assert state["player"] == entry
+    assert out["player"]["card_usage"]["bas_dev_golpe"]["used_this_scene"] == 0

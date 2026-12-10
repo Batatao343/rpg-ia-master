@@ -1,6 +1,6 @@
 # SPEC-467 — Combate: o nó não muta o estado de entrada e a saída antecipada não arquiva simulação
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D5 da §8 seguem a recomendação do autor; D6 ajustada pelo coordenador: o gravador do golden da SPEC-382 é corrigido e o golden regravado num commit só de teste, com o produto intacto, e o commit de produto passa o golden sem regravar; os três marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12: executada; registro, desvios e mutações em "Registro de implementação", antes do Histórico; aguarda revisão independente) · aprovada: (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D5 da §8 seguem a recomendação do autor; D6 ajustada pelo coordenador: o gravador do golden da SPEC-382 é corrigido e o golden regravado num commit só de teste, com o produto intacto, e o commit de produto passa o golden sem regravar; os três marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10 (emendas: oráculo de estado efetivo; golden antes do produto, D6)
 > **Origem:** 457-P3-3 e 457-P3-4 (`handoffs/SPEC-457-sol-review.md:27-28`, `:122-123`, `:154-155`); item 43 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:53`.
 > **Depende de:** SPEC-457 (saída antecipada, `done`, `0a897bd0`), SPEC-382 (golden do nó, `done`), SPEC-203 (replay do encontro, `done`). Todas `done`.
@@ -182,9 +182,9 @@ Antes do primeiro teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`
 
 ### Etapa 0 — Conferir fatos (sem commit)
 
-1. **Quem depende da mutação hoje.** Num rascunho **não commitado**, aplicar só a troca de `:2311` (com o módulo novo) e rodar, com `-n 2`, os arquivos da Etapa 6 menos o golden. Registrar na spec os testes que falham: um teste que lia o estado de entrada depois do nó dependia da mutação. Esperado pela leitura: nenhum. Se aparecer algum, seguir a D4. `<MEDIR: bash scripts/dev/pt.sh <arquivos da Etapa 6 sem o golden> com o rascunho; anotar a lista de testes vermelhos (ou "nenhum")>`. Desfazer o rascunho.
-2. **Custo da cópia.** `<MEDIR: script curto por bash scripts/dev/py.sh que monta o estado de _open(mp, "on") (tests/test_combat_early_close.py:35-44) dentro de pytest.MonkeyPatch.context() e roda timeit.timeit(lambda: combat_input.isolate(state), number=200) / 200; anotar µs por chamada e len(json.dumps(state["combat"], default=str)) em bytes>`. Só registro; não há teto (o turno já faz `deepcopy` do estado inteiro).
-3. **Golden com o gravador corrigido e o produto intacto.** Num rascunho só com a troca de `tests/spec382_node_golden.py:187` para `copy.deepcopy(result)`, rodar `tests/test_spec382_node_golden.py` (`-n 2`, sem `SPEC382_REGEN`) e anotar cada caso e parte que divergem. `<MEDIR: bash scripts/dev/pt.sh tests/test_spec382_node_golden.py com o rascunho do Recorder; anotar "caso: partes" de cada vermelho (a mensagem de _check traz partes=[...])>`. Esperado pela sondagem m: só `result`, nos 9 casos da §1 (8 de combate e `combat_status_cards_on`); nenhum de storyteller, stream, campanha nem dos demais de rodada. Se aparecer parte diferente de `result`, ou caso fora dessas famílias, parar e seguir a D4.
+1. **Quem depende da mutação hoje.** Num rascunho **não commitado**, aplicar só a troca de `:2311` (com o módulo novo) e rodar, com `-n 2`, os arquivos da Etapa 6 menos o golden. Registrar na spec os testes que falham: um teste que lia o estado de entrada depois do nó dependia da mutação. Esperado pela leitura: nenhum. Se aparecer algum, seguir a D4. **Medido (10/12): nenhum.** Rascunho só com a isolação, 56 arquivos (os da Etapa 6 sem o golden mais todo arquivo de `tests/` que chama o nó), 812 testes verdes sem edição de teste.. Desfazer o rascunho.
+2. **Custo da cópia.** **Medido (10/12): 142,7 µs por chamada** de `isolate` (média de 200, estado de `_open(mp, "on")`); `len(json.dumps(state["combat"], default=str))` = 3.498 bytes (player+enemies+party: 2.545 bytes).. Só registro; não há teto (o turno já faz `deepcopy` do estado inteiro).
+3. **Golden com o gravador corrigido e o produto intacto.** Num rascunho só com a troca de `tests/spec382_node_golden.py:187` para `copy.deepcopy(result)`, rodar `tests/test_spec382_node_golden.py` (`-n 2`, sem `SPEC382_REGEN`) e anotar cada caso e parte que divergem. **Medido (10/12): exatamente os 9 casos da sondagem m, só a parte `result`** (`combat_basic_off`, `combat_death_off`, `combat_flee_dest_off`, `combat_flee_off`, `combat_flee_on`, `combat_flee_rooted_off`, `combat_party_off`, `combat_start_spawn_off`, `combat_status_cards_on`); nenhum outro caso nem parte (67 verdes, 9 vermelhos).. Esperado pela sondagem m: só `result`, nos 9 casos da §1 (8 de combate e `combat_status_cards_on`); nenhum de storyteller, stream, campanha nem dos demais de rodada. Se aparecer parte diferente de `result`, ou caso fora dessas famílias, parar e seguir a D4.
 4. Linhas antes: `agents/combat.py` 3.884, `_combat_node` 125 (medido na autoria, `wc -l` e `tests/size_budget.json:9`, `:49`).
 
 ### Etapa 1 — Commit A: gravador do golden (R10), produto intacto
@@ -304,9 +304,44 @@ Decididas em 2026-12-09/10 pelo coordenador, por delegação do dono.
 - **D5 — A normalização de `ferimentos` que T3 e T4 deixam de propagar. Decidido: A.** Aceitar a perda com a prova de R11: a recusa e o atalho não alteram as chaves que não devolvem, e o `canon` do oráculo se restringe a essa normalização. Descartado: (B) T3 devolver `player`/`enemies` e T4 sempre `party` (mudaria a saída da recusa e contrariaria `tests/test_combat_early_close.py:373-377`).
 - **D6 — O golden da SPEC-382. Decidido (ajustado pelo coordenador): ordem obrigatória em commits separados.** (1) Commit A, só de teste e com o produto intacto: o `Recorder` guarda cópia funda da saída no retorno e o golden é regravado; prova de que só `result` muda, só nos casos medidos na Etapa 0.3, e de que cada valor novo é a saída do código atual copiada no retorno; nenhuma outra parte muda, senão o executor para e devolve. (2) Commit B, de produto: isolação e `archive_due`; o golden passa sem regravar em todas as partes; divergência faz o executor parar e devolver (D4). O oráculo de R9 roda no commit B. Descartados: regravar `result` no mesmo passo da isolação, e deixar a ordem em aberto. Motivo: quem muda o produto não muda o esperado na mesma tarefa.
 
+## Registro de implementação (10/12, executor)
+
+**Commits.** A `edc5cc21` (só `tests/`: `Recorder.call` guarda `copy.deepcopy(result)`, `test_recorder_guarda_a_saida_do_retorno` visto vermelho antes, golden regravado). B: isolação, `archive_due`, testes novos (sha no hand-back).
+
+**Prova do commit A (R10).** Fixture antes × depois comparado por script: 66 casos, mesmas chaves; 9 diferenças, todas `(caso, result)`, os 9 da Etapa 0.3; nenhuma outra parte de nenhum caso mudou. `git show --stat A`: só os três arquivos de `tests/`. Golden verde no A sem `SPEC382_REGEN`.
+
+**Commit B (R5).** Golden verde sem regravar (76 testes); `git diff A..B` vazio em `tests/fixtures/spec382_node_golden.json`, `tests/spec382_node_golden.py`, `tests/test_spec382_node_golden.py`. `agents/combat.py` 3.884 linhas (saldo 0), `_combat_node` sem crescer, `services/combat_input.py` 20 linhas.
+
+**Vermelhos vistos antes da implementação:** R1 (2: `on`/`off`), R2 (6), R3 (2), R6 `test_saida_antecipada_simulacao_nao_arquiva` (2), R7 oráculo em simulação (10); `test_close_no_active_nao_muta_player` verde hoje (guarda de D2, como previsto).
+
+**Mutações** (cada uma aplicada e revertida; testes que reprovaram):
+
+| Mutação | Reprovou |
+|---|---|
+| MR (Recorder sem cópia, golden regravado, produto do B) | `test_recorder_guarda_a_saida_do_retorno` e golden `combat_basic_off`, `combat_death_off`, `combat_party_off` (no A, sobre o produto antigo, são os 9 casos) |
+| M1 `isolate` = `dict(state)` | R1, R2, R3, roteiros do oráculo, R11 (19 testes; o oráculo reprova aqui porque os roteiros embutem `state == entry`) |
+| M2 sem `party` | R2, roteiros do oráculo, R11, `test_canon_so_tolera_ferimentos_ausentes_da_saida` |
+| M3 sem `combat` | R1, R2, R3, roteiros e corpus (a) do oráculo |
+| M4 `archive_due` = `True` | R6 e R7 (12 testes) |
+| M5 sem a cópia de `:110` | `test_close_no_active_nao_muta_player` |
+| M6 `canon` também em chave presente na saída | `test_canon_so_tolera_ferimentos_ausentes_da_saida` (teste unitário do `canon`, com `active_conditions` de um membro) |
+| M7 `deepcopy` por chave | corpus (a): 7 casos (`combat_*_off` e `campaign_combate_*`/`campaign_explorador_*`) |
+| M8 sem `player` em `_combat_result_base` | 41 testes: R1, R2, roteiros e corpus (a) do oráculo, R11, oráculo da 457 |
+| M9 sem `party` em `_combat_result_base` | roteiros do oráculo (6: a rodada fere a companheira); o corpus (a) não reprova (nenhum caso do golden fere membro da `party`) |
+| M10 sem `enemies` | 57 testes (oráculo, R1, R2, R3, R11, corpus c/d, 457) |
+| M11 sem `combat` | 67 testes |
+| M12 `_board_opening_result` sem `party` | **nenhum, no começo**: é só a normalização de `ferimentos`, que o R11 tolera (equivalente pelo oráculo). Achado; corpus não ajuda. Acrescentado `test_abertura_do_tabuleiro_devolve_as_quatro_chaves`, que fixa a presença das quatro chaves e reprova M12 |
+
+**Desvios.**
+1. **Oráculo, lado ligado.** A spec comparava o efetivo ligado como `{**entrada_original, **saída}`; o executor usa `{**entrada_depois, **saída}` nos dois lados. Motivo: `agents/combat.py:967` faz `world.pop("encounter_eff_danger")` **in place** no `world` de entrada (fora de `MUTATED_KEYS`, que a isolação não toca por D-escopo), e com o snapshot o oráculo reprovava em 2 casos de campanha por algo que a isolação não altera. `world` segue compartilhado e comparado. Achado fora do escopo: o nó consome essa flag por mutação da entrada, que só chega ao grafo porque `world` não é copiado.
+2. **Corpus (a), não vacuidade.** 4 dos 8 casos de campanha (`campaign_diplomatico_*`, `campaign_secret_rusher_*`) não chegam ao nó de combate; o teste exige `chamadas >= 1` para todo o resto e `== 0` exatamente nesses quatro (lista fixa, para a deriva aparecer).
+3. Os roteiros R1/R2/R3 viraram funções `_cenario_*` reaproveitadas pelo oráculo; o oráculo importa helpers de `tests/test_combat_early_close.py`.
+4. Bateria de mutações refeita com `__pycache__` limpo antes e depois de cada uma (a 1ª rodada teve `.pyc` obsoleto de M7 nas M8 a M12). M12 era equivalente pelo oráculo; ver tabela.
+
 ## Histórico
 
 - 2026-12-09 — draft (autor: spec-author Opus).
 - 2026-12-09 — emenda pedida pelo coordenador antes da aprovação (autor: spec-author Opus). Acrescentados: a tabela dos retornos do nó (T1–T6) com o que cada um devolve e o que já foi escrito; T3 (recusa de texto livre) e T4 (atalho) como os únicos que escrevem e não devolvem, só a normalização de `ferimentos`; o aliasing `combat.scene.enemies[i] is enemies[i]`, que levou à cópia conjunta (R4); o oráculo de estado efetivo por chamada (R9); a tolerância restrita de T3/T4 (R11, D5); as mutações M6–M12; a D4 reescrita. A Etapa 0 ganhou a medida do golden.
 - 2026-12-10 — D1 a D6 decididas pelo coordenador, por delegação do dono (§8). Emenda de alinhamento à D6 (autor: spec-author Opus): R5 (golden sem regravar no commit de produto), R10 (gravador do golden corrigido e golden regravado num commit só de teste, com o produto intacto), I5, plano em dois commits (A: Etapa 1; B: Etapas 2 a 6), critérios de aceite e tabela de mutações (MR) reescritos para essa ordem. Sondagens m, n e o: com o `Recorder` copiando, só muda `result` em 9 casos (8 de combate e `combat_status_cards_on`), nada em storyteller, stream e campanha, e a isolação depois não muda parte alguma do golden. Golden e harness conferidos fora de `evals/protected-paths.txt`.
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D5 da §8 seguem a recomendação do autor; D6 ajustada pelo coordenador: o gravador do golden da SPEC-382 é corrigido e o golden regravado num commit só de teste, com o produto intacto, e o commit de produto passa o golden sem regravar; os três marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso.
+- 2026-12-10 — implemented (executor Sonnet): commits A `edc5cc21` e B (ver registro); desvios 1 a 4; aguarda spec-reviewer Opus.

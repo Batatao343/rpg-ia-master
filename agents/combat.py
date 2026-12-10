@@ -29,7 +29,7 @@ import gamedata
 from agents.bestiary import generate_new_enemy
 from llm_setup import ModelTier, get_llm
 from observability.telemetry import log_event as _log_event
-from services import card_rewards, card_status, death_flow
+from services import card_rewards, card_status, combat_input, death_flow
 from services import combat_early_close as early
 from services import combat_verdict as _cv
 from services import conflict_orchestrator as orch
@@ -2308,7 +2308,7 @@ class _CombatTurn:
 
 
 def _combat_node(state: GameState):
-    t = _CombatTurn(state=state)
+    t = _CombatTurn(state=combat_input.isolate(state))
     t.messages = t.state.get("messages", [])
     if not t.messages:
         return {"next": "dm_router"}
