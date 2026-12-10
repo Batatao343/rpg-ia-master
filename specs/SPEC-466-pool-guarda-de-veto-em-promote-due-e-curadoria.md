@@ -1,6 +1,6 @@
 # SPEC-466 — Pool: veto do operador vence `promote_due` e o curador
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 guardar os 11 writers com janela, D2 `evaluated_at` grava mesmo em entrada vetada, D3 chaves `status_changed` e `missing`, D4 conflito do curador conta em `ignored`, D5 sem correção de dados (Q1 no staging em 10/12: 1 veto intacto, 0 sobrescrito), D6 risco `alto` com `spec-reviewer` Opus, D7 módulo novo `services/shared_pool_writes.py`; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-454 (`done` na `main`; hoje `implemented` na branch `spec-454`, PR #114, cabeça `7a68629e`). Entrega `update(..., expect_status=)` atômico nos dois stores, `PoolStatusConflict` e o padrão "pula, conta e loga" do `reprocess`. A Etapa 0 confere.
 > **Desbloqueia:** ida do pool compartilhado à produção (SPEC-441 segue `in-progress`; o item 42 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:52` marca esta spec como pré-requisito).
@@ -396,8 +396,8 @@ select namespace, status, count(*) as n
 
 Também conferir se o job está agendado: `select jobname, schedule, active from cron.job where jobname = 'rpg-cron-shared-pool';`.
 
-- Vetos intactos (`status = vetoed`): <MEDIR: coordenador roda Q1 no staging e soma as linhas vetoed>
-- Vetos sobrescritos (`status in (promoted, rejected)`): <MEDIR: coordenador roda Q1 no staging e soma as linhas promoted e rejected>
+- Vetos intactos (`status = vetoed`): **1** (`npc_template`; coordenador, Q1 no staging em 10/12).
+- Vetos sobrescritos (`status in (promoted, rejected)`): **0** (coordenador, Q1 no staging em 10/12). Nada a corrigir: o defeito é latente. Tamanho do pool na mesma leitura, só contagem: `npc_template` 126 `local_only`, 15 `held`, 61 `promoted`, 127 `rejected`, 1 `vetoed`; `bestiary_template` 15 `local_only`, 1 `held`. O job `rpg-cron-shared-pool` está agendado (`*/30 * * * *`, ativo).
 
 Limite conhecido de Q1: se um veto foi sobrescrito por `rejected` e depois um `reprocess --apply`
 restaurou a entrada, o `veto_reason` foi zerado e Q1 não vê. O único outro rastro é o log
@@ -467,3 +467,4 @@ Aprovação pelo coordenador por delegação do dono; cada item é vetável. Nad
 - 2026-12-10: draft (autor: spec-author Opus), a partir do item 42 de
   `docs/auditorias/followups-leva-435-451-2026-12-09.md:52` (D6 da SPEC-454), com o código lido na
   branch `spec-454` (`7a68629e`).
+- 2026-12-10 — approved (coordenador, por delegação): D1 guardar os 11 writers com janela, D2 `evaluated_at` grava mesmo em entrada vetada, D3 chaves `status_changed` e `missing`, D4 conflito do curador conta em `ignored`, D5 sem correção de dados (Q1 no staging em 10/12: 1 veto intacto, 0 sobrescrito), D6 risco `alto` com `spec-reviewer` Opus, D7 módulo novo `services/shared_pool_writes.py`.
