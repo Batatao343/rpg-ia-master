@@ -729,3 +729,121 @@ def test_http_stream_post_response_db_e2e(infra):
         if game:
             store.delete(Principal(owner, "test", str(owner), local=True), UUID(game))
         delete_confirmed_user(owner)
+
+
+def _mutation_race_setup(infra, monkeypatch):
+    """SPEC-456: jogo com projeção pendente e uma mutação (equip) dirigida pela rota real; a corrida
+    é o gancho que roda depois da 1ª leitura do jogo (load da mutação) e antes do claim."""
+    import api_core
+    from infrastructure import runtime as runtime_mod
+    from infrastructure.request_context import reset_current_principal, set_current_principal
+
+    store, queue, coordinator, _ = infra
+    principal, game = _principal(), uuid4()
+    created = store.create(principal, _state(game))
+    pending = _pending_state(game)
+    pending["player"] = {
+        "name": "Fila",
+        "class_name": "Devoto",
+        "level": 1,
+        "inventory": [{"id": "espada_gasta", "qty": 1}],
+        "equipment": {},
+    }
+    version = _commit(coordinator, principal, game, created.version, pending)
+    token = set_current_principal(principal)
+    runtime = SimpleNamespace(
+        job_queue=queue,
+        resources=(coordinator.pool,),
+        turn_coordinator=coordinator,
+        memory_store=_NoMemory(),
+    )
+    monkeypatch.setattr(runtime_mod, "get_runtime", lambda: runtime)
+    monkeypatch.setattr(api_core, "_database_profile", lambda: True)
+    monkeypatch.setattr(api_core, "_resolve_save_file", lambda _g: "x")
+    reads: list[int] = []
+    hooks: list = []
+
+    def load(_file):
+        stored_version, state = _game(coordinator.pool, game)
+        state["_storage_version"] = stored_version
+        reads.append(stored_version)
+        if len(reads) == 1 and hooks:
+            hooks[0]()  # depois de ler: o estado devolvido é o lido (V)
+        return state
+
+    monkeypatch.setattr(api_core, "load_game_state", load)
+
+    def bump_without_turn():
+        current = store.get(principal, game)
+        store.save(principal, game, current.version, copy.deepcopy(current.state))
+
+    def teardown():
+        reset_current_principal(token)
+        store.delete(principal, game)
+
+    return SimpleNamespace(
+        game=game,
+        version=version,
+        reads=reads,
+        hooks=hooks,
+        publish=lambda: _publish_projection(queue, coordinator.pool, game),
+        bump=bump_without_turn,
+        teardown=teardown,
+        pool=coordinator.pool,
+    )
+
+
+def _equip_request(race):
+    from api_models import EquipRequest
+
+    return EquipRequest(item_id="espada_gasta", game_id=str(race.game), action_id=str(uuid4()))
+
+
+def test_equip_survives_projection_commit_between_load_and_claim(infra, monkeypatch):
+    """SPEC-456 I1: load (V) -> projeção publica (V+1) -> claim da mutação. Sem o conserto o claim
+    com base V recusa com 409 `operation_in_progress`; com ele recarrega e a mutação aplica sobre o
+    estado projetado, sem perder nenhuma das duas escritas."""
+    import routes.play
+
+    race = _mutation_race_setup(infra, monkeypatch)
+    try:
+        race.hooks.append(race.publish)
+        request = _equip_request(race)
+        assert routes.play.game_equip(request)["ok"] is True
+        assert len(race.reads) == 2
+        version, doc = _game(race.pool, race.game)
+        assert version == race.version + 2
+        assert doc["narrative_summary"] == "projetado na janela"
+        assert doc["player"]["equipment"]  # a mudança da mutação também está no banco
+        with race.pool.connection() as connection:
+            row = connection.execute(
+                "select status from app.operations where id=%s", (UUID(request.action_id),)
+            ).fetchone()
+        assert row["status"] == "completed"
+    finally:
+        race.teardown()
+
+
+def test_mutation_keeps_409_when_another_write_lands_in_window(infra, monkeypatch):
+    """SPEC-456 I3/I5: outro escritor (save sem turno, marcador da projeção igual) na janela mantém o
+    409 de hoje; a guarda releu o jogo (2 leituras) e nenhuma operação ficou gravada."""
+    from fastapi import HTTPException
+
+    import routes.play
+
+    race = _mutation_race_setup(infra, monkeypatch)
+    try:
+        race.hooks.append(race.bump)
+        request = _equip_request(race)
+        with pytest.raises(HTTPException) as caught:
+            routes.play.game_equip(request)
+        assert caught.value.status_code == 409 and caught.value.detail == "operation_in_progress"
+        assert len(race.reads) == 2  # sem o conserto a rota lê 1 vez só
+        with race.pool.connection() as connection:
+            rows = connection.execute(
+                "select 1 from app.operations where id=%s", (UUID(request.action_id),)
+            ).fetchall()
+        assert rows == []
+        assert _game(race.pool, race.game)[0] == race.version + 1
+    finally:
+        race.teardown()
