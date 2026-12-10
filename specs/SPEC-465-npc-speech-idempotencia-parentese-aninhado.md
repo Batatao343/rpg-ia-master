@@ -1,6 +1,6 @@
 # SPEC-465 — npc-speech-idempotencia-parentese-aninhado
 
-> **Status:** `implemented` (10/12: revisão Sonnet APPROVED_WITH_FOLLOWUPS, sem P0-P2; antes: 10/12, executor; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11); veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `a1d409fc`, PR #119; CI verde na cabeça: `validate` `48549965008`, `audit-local` `48549965147` e `48549953250`, `eval-gates` `48549965231`) · antes `implemented` (10/12: revisão Sonnet APPROVED_WITH_FOLLOWUPS, sem P0-P2; antes: 10/12, executor; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11); veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-437 (`done`: marcação da fala de NPC, invariantes I3/I4, `specs/SPEC-437-npc-falha-do-ator-nao-vira-fala-e-aspas.md:128-130,157-161`), SPEC-460 (`done` em `870de348`: aspa colada depois de pontuação e par de aspas curvas, `specs/SPEC-460-polimento-retrato-vorrnak-aspas-nota-fila.md:36-45`).
 > **Desbloqueia:** fecha o item 41 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:51` (contraexemplo de I4 que a SPEC-460 deixou fora de escopo, `specs/SPEC-460-…md:64`) e três variantes: as famílias B e C, achadas nesta autoria, e a D, cenas coladas, incluída na emenda de 09-10/12 (§1).
@@ -195,18 +195,18 @@ N/A: sem thread, async, cancelamento, timeout, retry ou lock. Função pura.
 
 ## 5. Critérios de aceite
 
-- [ ] R1 a R3 e R10 implementados; R4 respeitado (contrato igual, nenhum helper fora do módulo, nenhum espaço inserido).
-- [ ] R5: as 12 linhas novas vermelhas antes e verdes depois (saída exata e `mixed`).
-- [ ] R6: vermelho na base, em (iii) com 206 entradas (ou o número da Etapa 0) e em (iv), e verde depois; duração registrada.
-- [ ] R7 e R8 verdes; as 3 saídas do R8 iguais às da `main`.
-- [ ] R11: `cd web && npm test` verde com o caso novo de `mdLite`; nenhum arquivo de `web/src/` alterado.
-- [ ] I1 a I5 verdes com as sementes 1, 2 e 3 e a `.hypothesis` limpa.
-- [ ] Oráculo diferencial (§3.3) com 0 saídas válidas mudadas nos quatro alfabetos.
-- [ ] Tabela de mutação (Etapa 3.3) com m1 a m7 vermelhos e diff limpo depois.
-- [ ] `pt.sh --gates`, `ruff check` e `dup_helpers` limpos; nenhum `skip`/`xfail` novo.
-- [ ] `uv run pytest` verde (suíte completa, coordenador, no pouso).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
-- [ ] Saves antigos carregam iguais: nenhum formato de save muda e nada é re-marcado no load (§3.4).
+- [x] R1 a R3 e R10 implementados; R4 respeitado (contrato igual, nenhum helper fora do módulo, nenhum espaço inserido).
+- [x] R5: as 12 linhas novas vermelhas antes e verdes depois (saída exata e `mixed`).
+- [x] R6: vermelho na base, em (iii) com 206 entradas (ou o número da Etapa 0) e em (iv), e verde depois; duração registrada.
+- [x] R7 e R8 verdes; as 3 saídas do R8 iguais às da `main`.
+- [x] R11: `cd web && npm test` verde com o caso novo de `mdLite`; nenhum arquivo de `web/src/` alterado.
+- [x] I1 a I5 verdes com as sementes 1, 2 e 3 e a `.hypothesis` limpa.
+- [x] Oráculo diferencial (§3.3) com 0 saídas válidas mudadas nos quatro alfabetos.
+- [x] Tabela de mutação (Etapa 3.3) com m1 a m7 vermelhos e diff limpo depois.
+- [x] `pt.sh --gates`, `ruff check` e `dup_helpers` limpos; nenhum `skip`/`xfail` novo.
+- [x] `uv run pytest` verde (suíte completa, coordenador, no pouso).
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
+- [x] Saves antigos carregam iguais: nenhum formato de save muda e nada é re-marcado no load (§3.4).
 
 ## 6. Smoke test com LLM real
 
@@ -250,3 +250,5 @@ Não se aplica. A mudança é determinística e não passa por structured output
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11).
 - 2026-12-10 — implemented (executor Sonnet): R1 a R3, R10, testes R5 a R8 e R11; ver Desvios.
 - 2026-12-10 — Revisão independente (Sonnet, papel sol): APPROVED_WITH_FOLLOWUPS; sonda de 60 mil entradas sem violação de idempotência; dois P3 opcionais em handoffs/SPEC-465-sol-review.md.
+- 2026-12-10 — done (coordenador): pousada em `a1d409fc` (PR #119) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados pelo coordenador com base no hand-back do executor, na revisão independente, nos gates do `land_check` e no CI verde do PR.
