@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import contextlib
 import uuid
 
+import pytest
+
 from infrastructure import usage_events
-from infrastructure.contracts import JobRequest, LeasedJob
+from infrastructure.contracts import Conflict, JobRequest, LeasedJob
 from services.job_fence import job_scope, require_job_fence
 from tests.account_fence_support import RecordingConnection, fake_admin_connection
 
@@ -44,10 +45,11 @@ def test_append_job_attempt_trava_dono_primeiro(monkeypatch):
     job = _job()
     owner = uuid.uuid4()
     row = _running(job, kind="embed_memory", owner_id=owner, dedupe_key="k", game_id=None)
-    conn = RecordingConnection([[], [row]])
+    conn = RecordingConnection([[], [], [row]])
     monkeypatch.setattr(usage_events, "admin_connection", fake_admin_connection(conn))
-    with contextlib.suppress(Exception):  # so a ordem dos dois primeiros comandos importa
+    with pytest.raises(Conflict):  # `operations` nao volta linha no fake: so a ordem importa
         usage_events.append_embedding_job_attempt(object(), job, [{"provider": "x"}])
-    first, second = conn.calls[0][0].lower(), conn.calls[1][0].lower()
+    game, first, second = (conn.calls[i][0].lower() for i in range(3))
+    assert "from app.games" in game and "for key share" in game  # G antes de X (P2-1)
     assert "pg_advisory_xact_lock" in first and "from app.jobs" in first
     assert "for update" in second

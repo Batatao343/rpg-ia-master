@@ -799,3 +799,57 @@ def test_restore_effects_trava_dono_antes_dos_jobs(infra):
         pool.shutdown(wait=False)
     row = _job_row(queue, job_id)
     assert row["status"] == "cancelled" and row["last_error_code"] == "account_deleted"
+
+
+def test_uso_de_job_trava_jogo_antes_do_dono(infra):
+    """SPEC-455 P2-1: o registro de uso do job pede G (key share) antes de X; sem ciclo com o commit."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import psycopg
+
+    from infrastructure.usage_events import append_embedding_job_attempt
+    from tests.account_fence_support import _ENTRY_SQL
+
+    store, queue, _, _ = infra
+    owner, game_id = uuid4(), uuid4()
+    principal = Principal(owner, "test", str(owner), local=True)
+    store.create(principal, _state(game_id))
+    kind = "embed_memory"
+    queue.enqueue(JobRequest(kind, f"u-{uuid4()}", {}, owner_id=owner, game_id=game_id))
+    job = queue.lease("w-455", {kind}, 1)[0]
+    attempts = [
+        {
+            "provider": "jina",
+            "model": "jina-embeddings-v3",
+            "outcome": "response",
+            "network_attempted": True,
+            "usage": {"input_tokens": 3},
+        }
+    ]
+    dsn = os.environ["RPG_TEST_DATABASE_URL"]
+    runner = ThreadPoolExecutor(max_workers=1)
+    try:
+        with psycopg.connect(dsn) as raw, psycopg.connect(dsn, autocommit=True) as probe:
+            raw.execute("select 1 from app.games where id=%s for update", (game_id,))
+            pid = raw.execute("select pg_backend_pid()").fetchone()[0]
+            future = runner.submit(append_embedding_job_attempt, queue.pool, job, attempts)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if probe.execute(
+                    "select 1 from pg_stat_activity where wait_event_type='Lock' and pid<>%s "
+                    "and query ilike '%%from app.games%%'",
+                    (pid,),
+                ).fetchone():
+                    break
+                time.sleep(0.02)
+            else:
+                raise AssertionError("o registro de uso nao ficou esperando o jogo")
+            assert (
+                probe.execute(_ENTRY_SQL, (pid, str(owner))).fetchone() is None
+            )  # hoje: X ja preso
+            raw.rollback()
+        future.result(timeout=5)
+    finally:
+        runner.shutdown(wait=False)
+        store.delete(principal, game_id)

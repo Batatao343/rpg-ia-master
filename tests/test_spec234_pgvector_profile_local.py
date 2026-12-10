@@ -196,7 +196,7 @@ def test_migrate_legacy_profile_pula_dono_com_tombstone():
             if foreign:
                 connection.execute(
                     "update app.memory_documents set embedding_profile_id='local-1024' "
-                    "where id = any(%s)",
+                    "where id = any(%s) and embedding_profile_id <> 'local-1024'",
                     (foreign,),
                 )
             connection.execute(

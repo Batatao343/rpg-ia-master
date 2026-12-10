@@ -636,6 +636,7 @@ Sem LLM no código desta spec. O smoke real é Postgres e o staging:
 - **`_lock_purchase_owner`** ficou `staticmethod` de `PostgresPurchaseStore` (não função solta do módulo).
 - **Teste do heartbeat/fence** usa a sonda nova `wait_owner_lock_entry` em `tests/account_fence_support.py`; o guarda da
   projeção (R8) usa `pg_stat_activity` (ambos [H] até o `audit-local`).
+- **P2-1 (revisão Opus, rodada 2):** `_append_job_attempt` ganhou `select ... from app.games ... for key share` (G) antes do fence, porque o FK de `operations`/`usage_events` pede G depois de X (ciclo com `commit_game`, G -> X). Teste `infra_local` `test_uso_de_job_trava_jogo_antes_do_dono` (vermelho antes: X preso enquanto espera G) e offline `test_append_job_attempt_trava_dono_primeiro` com a ordem G, X, J. P2-2 (X -> W da arte x voz W -> X) fica para spec própria.
 - Helpers de teste novos: `RecordingConnection`/`fake_admin_connection` em `tests/account_fence_support.py` (offline).
 
 ## Histórico
