@@ -1,4 +1,4 @@
-// SPEC-427: fila de uma ação (RPG_ACTION_QUEUE=on). O Enter em "registrando…" guarda a ação e o envio só acontece
+// SPEC-427: fila de uma ação. O Enter em "registrando…" guarda a ação e o envio só acontece
 // DEPOIS do `state` do turno anterior, pelo mesmo `handleAction`. Cada caso de devolução ao rascunho tem teste próprio.
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type DeterministicBackend } from "./fixtures";
@@ -102,7 +102,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     test.use({ viewport: { width, height } });
 
     test("fila: nada sai antes do state; 1 envio depois", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toNarrated(page);
@@ -131,24 +130,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await expect(echoes(page, "olho o céu")).toHaveCount(1);
     });
 
-    test("fila desligada: Enter ignorado como hoje", async ({ page, backend }) => {
-      backend.actionQueue = false;
-      await installControlledSse(page);
-      await openGame(page);
-      await toNarrated(page);
-      await expect(pendingBtn(page)).toBeDisabled();
-      await expect(pendingBtn(page)).toHaveText("Aguardando o narrador");
-      await composer(page).fill("olho o céu");
-      await composer(page).press("Enter");
-      await expect(chip(page)).toHaveCount(0);
-      await expect(composer(page)).toHaveValue("olho o céu");
-      await expect(live(page)).toHaveText("registrando…");
-      await closeTurn(page);
-      await expect(pendingBtn(page)).toBeEnabled();
-      expect(await sseReqs(page)).toHaveLength(1);
-    });
     test("fila: action_id novo e 0 consultas", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -172,8 +154,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       expect(await sseReqs(page)).toHaveLength(2);
     });
 
-    test("fila: segundo Enter substitui", async ({ page, backend }) => {
-      backend.actionQueue = true;
+    test("fila: segundo Enter substitui", async ({ page }) => {
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page, "primeira");
@@ -195,7 +176,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     for (const how of ["clique", "teclado"] as const) {
       test(`fila: tirar da fila devolve sem enviar (${how})`, async ({ page, backend }) => {
-        backend.actionQueue = true;
         await installControlledSse(page);
         await openGame(page);
         await toQueued(page);
@@ -214,26 +194,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       });
     }
 
-    for (const value of ["true", 1, "on", "1"] as const) {
-      test(`fila: action_queue=${JSON.stringify(value)} no /auth/config não liga (só o booleano true)`, async ({ page, backend }) => {
-        backend.actionQueue = value;
-        await installControlledSse(page);
-        await openGame(page);
-        await toNarrated(page);
-        await expect(pendingBtn(page)).toBeDisabled();
-        await expect(pendingBtn(page)).toHaveText("Aguardando o narrador");
-        await composer(page).fill(QUEUED);
-        await composer(page).press("Enter");
-        await expect(chip(page)).toHaveCount(0);
-        await expect(composer(page)).toHaveValue(QUEUED);
-        await closeTurn(page);
-        await expect(pendingBtn(page)).toBeEnabled();
-        expect(await sseReqs(page)).toHaveLength(1);
-      });
-    }
-
-    test("fila: Enter em waiting é ignorado como hoje", async ({ page, backend }) => {
-      backend.actionQueue = true;
+    test("fila: Enter em waiting é ignorado como hoje", async ({ page }) => {
       await installControlledSse(page);
       await openGame(page);
       await composer(page).fill("olho ao redor");
@@ -247,8 +208,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await expect(composer(page)).toHaveValue(QUEUED);
     });
 
-    test("fila: acessibilidade (axe, região viva única, alvo de toque, anúncio)", async ({ page, backend }) => {
-      backend.actionQueue = true;
+    test("fila: acessibilidade (axe, região viva única, alvo de toque, anúncio)", async ({ page }) => {
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -263,7 +223,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     // ---------------- R10: devolução ao rascunho, um teste por caso ----------------
     test("devolve a: começou um combate", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -273,7 +232,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     });
 
     test("devolve b: desfecho de combate no turno", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -284,7 +242,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     for (const key of ["death_pending", "game_over"] as const) {
       test(`devolve c: ${key}`, async ({ page, backend }) => {
-        backend.actionQueue = true;
         await installControlledSse(page);
         await openGame(page);
         await toQueued(page);
@@ -294,7 +251,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     }
 
     test("devolve d: escolha de nível nova", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -307,7 +263,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     test("devolve e: erro do turno sem narração mostrada", async ({ page, backend }) => {
       backend.allowFailure(/\/game\/action/); backend.allowConsole(/.*/);
-      backend.actionQueue = true; backend.failNextTurn = true;
+      backend.failNextTurn = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -319,7 +275,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     test("devolve f: não salvo; o retry reenvia o MESMO action_id e a fila não dispara", async ({ page, backend }) => {
       backend.allowFailure(/\/game\/action/); backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -341,7 +296,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     for (const [name, event] of [["replace", { chunk: "Outro texto final.", done: true, replace: true }], ["reset", { reset: true }]] as const) {
       test(`devolve g: ${name} da narração`, async ({ page, backend }) => {
-        backend.actionQueue = true;
         await installControlledSse(page);
         await openGame(page);
         await toQueued(page);
@@ -353,7 +307,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     test("devolve h: stream caiu sem state e o fallback POST concluiu", async ({ page, backend }) => {
       backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -363,7 +316,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     });
 
     test("devolve i: outra aba gravou uma ação pendente", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -383,7 +335,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     test("devolve k: sem conexão no momento do envio", async ({ page, backend }) => {
       backend.allowFailure(/.*/); backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -397,7 +348,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     test("devolve l: sessão expira, volta à partida e o texto está no rascunho (montar nunca envia)", async ({ page, backend }) => {
       backend.allowFailure(/.*/); backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -412,7 +362,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     // SPEC-468 R1/R2: a região viva anuncia a remontagem (não é apagada na montagem) e não a repete no turno seguinte.
     test("devolve l: a região viva anuncia a devolução depois da volta e não a repete no turno seguinte", async ({ page, backend }) => {
       backend.allowFailure(/.*/); backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -434,7 +383,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     // SPEC-468 R3: troca de partida pelo mesmo caminho (Ayla -> Breno -> Ayla).
     test("devolve l por troca de partida: a fila de Ayla volta ao campo de Ayla e é anunciada", async ({ page, backend }) => {
       backend.allowFailure(/.*/); backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -450,7 +398,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     // SPEC-468 R4: "Tirar da fila" não se repete quando o turno fecha.
     test("tirar da fila: o anúncio sai quando o turno fecha (não se repete)", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -465,7 +412,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     test("I7: troca de dono depois da sessão expirada não envia nem guarda o texto", async ({ page, backend }) => {
       backend.allowFailure(/.*/); backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -478,7 +424,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     test("reload com a fila: 0 envios e o texto não volta", async ({ page, backend }) => {
       backend.allowFailure(/.*/); backend.allowConsole(/.*/);
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -491,7 +436,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     });
     // ---------------- I2: no máximo um turno em voo (trava síncrona, `turnLock.ts`) ----------------
     test("I2 corrida: Enter manual no commit do state com a fila cheia = 1 turno só; o texto da fila volta ao campo", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -510,8 +454,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       expect(posts(backend)).toHaveLength(0);
     });
 
-    test("I2 corrida com a fila desligada: dois Enters no commit do state geram 1 stream só", async ({ page, backend }) => {
-      backend.actionQueue = false;
+    test("I2 corrida com a fila vazia: dois Enters no commit do state geram 1 stream só", async ({ page, backend }) => {
       await installControlledSse(page);
       await openGame(page);
       await toNarrated(page);
@@ -591,36 +534,32 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       expect((await sseReqs(page))[2].input_text).toBe("olho o céu");
     });
 
-    // R2-P1-1: o ramo `completed` do retry solta a trava (App.tsx, junto do `setBusy(false)`); vale com a flag off e on.
-    for (const queueOn of [false, true]) {
-      test(`trava solta: 'Tentar de novo' com a operação concluída (flag ${queueOn ? "on" : "off"}) e depois um envio novo`, async ({ page, backend }) => {
-        backend.actionQueue = queueOn;
-        await installControlledSse(page);
-        await openGame(page);
-        await page.clock.install();
-        await composer(page).fill("olho ao redor");
-        await composer(page).press("Enter");
-        await waitSseReqs(page, 1);
-        await push(page, ": ack\n\n" + ev("phase", { node: "campaign_manager", status: "done" }));
-        const opId = String((await sseReqs(page))[0].action_id);
-        const st = backend.states.get("game-a")!;
-        backend.operations.set(opId, {
-          signature: "x", response: { ...st, message: "Concluído no servidor." }, gameId: "game-a", ownerId: backend.userId,
-        } as never);
-        await page.clock.fastForward(25_000);
-        await page.locator(".ws-composer .turn-status").getByRole("button", { name: "Tentar de novo" }).click();
-        await expect(pendingBtn(page)).toBeEnabled();
-        expect(await sseReqs(page)).toHaveLength(1); // completed: restaura, não reenvia
-        await composer(page).fill("olho o céu");
-        await composer(page).press("Enter");
-        await waitSseReqs(page, 2); // sem o unlock do ramo completed a trava segura o envio e o 2º stream nunca chega
-        expect((await sseReqs(page))[1].input_text).toBe("olho o céu");
-      });
-    }
+    // R2-P1-1: o ramo `completed` do retry solta a trava (App.tsx, junto do `setBusy(false)`).
+    test("trava solta: 'Tentar de novo' com a operação concluída e depois um envio novo", async ({ page, backend }) => {
+      await installControlledSse(page);
+      await openGame(page);
+      await page.clock.install();
+      await composer(page).fill("olho ao redor");
+      await composer(page).press("Enter");
+      await waitSseReqs(page, 1);
+      await push(page, ": ack\n\n" + ev("phase", { node: "campaign_manager", status: "done" }));
+      const opId = String((await sseReqs(page))[0].action_id);
+      const st = backend.states.get("game-a")!;
+      backend.operations.set(opId, {
+        signature: "x", response: { ...st, message: "Concluído no servidor." }, gameId: "game-a", ownerId: backend.userId,
+      } as never);
+      await page.clock.fastForward(25_000);
+      await page.locator(".ws-composer .turn-status").getByRole("button", { name: "Tentar de novo" }).click();
+      await expect(pendingBtn(page)).toBeEnabled();
+      expect(await sseReqs(page)).toHaveLength(1); // completed: restaura, não reenvia
+      await composer(page).fill("olho o céu");
+      await composer(page).press("Enter");
+      await waitSseReqs(page, 2); // sem o unlock do ramo completed a trava segura o envio e o 2º stream nunca chega
+      expect((await sseReqs(page))[1].input_text).toBe("olho o céu");
+    });
 
     // ---------------- P2-1: o anúncio de devolução não fica preso na região viva ----------------
     test("devolução: a região viva do turno seguinte não repete a mensagem antiga", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -637,7 +576,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     // ---------------- P2-2: caso a com o Baralho (pilhas) mostra a nota no compositor travado ----------------
     test("devolve a com o Baralho: a nota aparece no compositor travado", async ({ page, backend }) => {
-      backend.actionQueue = true;
       await installControlledSse(page);
       await openGame(page);
       await toQueued(page);
@@ -657,7 +595,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     // O texto devolvido sobrevive ao ramo `deckLocked` (campo desmontado) e volta ao campo quando o combate acaba.
     test("devolve a com o Baralho: o texto (fila + digitado depois) volta ao campo quando o combate termina", async ({ page, backend }) => {
-      backend.actionQueue = true;
       backend.combatHits = true;
       await installControlledSse(page);
       await openGame(page);
@@ -699,7 +636,6 @@ e depois a ponte`);
 
     // SPEC-460 R12/R15: a nota de devolução expira quando começa o turno seguinte, também por `onAction` (rodada de cartas).
     test("devolve a com o Baralho: a nota sai quando a 1ª rodada de cartas é enviada", async ({ page, backend }) => {
-      backend.actionQueue = true;
       backend.combatHits = true;
       await installControlledSse(page);
       await openGame(page);
@@ -718,7 +654,6 @@ e depois a ponte`);
     });
 
     test("devolve d: uma escolha de nível anexada atrás de outra já pendente também devolve", async ({ page, backend }) => {
-      backend.actionQueue = true;
       const state = backend.states.get("game-a")!;
       state.player_stats.pending_choices = [{ id: "level-2", level: 2, kind: "attribute" }];
       await installControlledSse(page);

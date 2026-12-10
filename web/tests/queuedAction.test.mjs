@@ -10,16 +10,16 @@ async function load() {
   return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}#${Math.random()}`);
 }
 
-const base = (over = {}) => ({ enabled: true, busy: true, stage: 'narrated', seq: 3, delivered: false, error: false, gid: 'g',
+const base = (over = {}) => ({ busy: true, stage: 'narrated', seq: 3, delivered: false, error: false, gid: 'g',
   blocked: false, fighting: false, simulation: false, deckLocked: false, combatResultId: null, choiceId: null,
   deathOrOver: false, ...over });
 const closed = (over = {}) => ({ ...base({ busy: false, stage: 'idle', delivered: true }), pendingStored: false, online: true, ...over });
 const queued = { text: 'olho o céu', seq: 3, gid: 'g', combatResultId: null, choiceId: null };
 
-test('canEnqueue só em narrated com busy, flag ligada e compositor livre', async () => {
+test('canEnqueue só em narrated com busy e compositor livre', async () => {
   const { canEnqueue } = await load();
   assert.equal(canEnqueue(base(), 'olho'), true);
-  for (const over of [{ enabled: false }, { stage: 'waiting' }, { stage: 'failed-after-narration' }, { stage: 'idle' },
+  for (const over of [{ stage: 'waiting' }, { stage: 'failed-after-narration' }, { stage: 'idle' },
     { busy: false }, { blocked: true }, { fighting: true }, { simulation: true }, { deckLocked: true }, { gid: null }]) {
     assert.equal(canEnqueue(base(over), 'olho'), false, JSON.stringify(over));
   }
@@ -78,11 +78,7 @@ test('mergeDraft: a fila vem primeiro; campo vazio ou só espaços fica só com 
   assert.equal(mergeDraft('olho o céu', 'e escuto'), 'olho o céu\ne escuto');
 });
 
-test('returnNote traz o motivo e a flag fica desligada por padrão e só liga com true', async () => {
-  const { returnNote, actionQueueEnabled, setActionQueueEnabled } = await load();
+test('returnNote traz o motivo', async () => {
+  const { returnNote } = await load();
   assert.equal(returnNote('offline'), 'A ação na fila não foi enviada: sem conexão. O texto voltou ao campo.');
-  assert.equal(actionQueueEnabled(), false);
-  for (const v of [1, 'true', 'on', undefined, null]) { setActionQueueEnabled(v); assert.equal(actionQueueEnabled(), false); }
-  setActionQueueEnabled(true);
-  assert.equal(actionQueueEnabled(), true);
 });

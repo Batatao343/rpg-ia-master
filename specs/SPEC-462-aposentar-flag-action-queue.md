@@ -1,6 +1,6 @@
 # SPEC-462: aposentar a flag `RPG_ACTION_QUEUE` (a fila de uma ação vira o único caminho)
 
-> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 saída (a), aposentar de vez; D2 só começa com a SPEC-468 `done` na `main`; D3 a chave `action_queue: true` fica na resposta; D4 variável já ausente da Vercel do staging (conferido em 09/12); D5 aceito; D6 risco `médio` com revisor Sonnet (a forma de `/auth/config` não muda); veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12, executor; branch `spec-462`, ver Desvios; aguarda revisor Sonnet e smoke do coordenador) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 saída (a), aposentar de vez; D2 só começa com a SPEC-468 `done` na `main`; D3 a chave `action_queue: true` fica na resposta; D4 variável já ausente da Vercel do staging (conferido em 09/12); D5 aceito; D6 risco `médio` com revisor Sonnet (a forma de `/auth/config` não muda); veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-427 (`done`: a fila), SPEC-436 (`done`: default `on`), SPEC-460 (`done` em `870de348`: nota da fila) e **SPEC-468 pousada** (`approved` na branch `spec-468`, ainda não executada; ordem em §8 D2).
 > **Desbloqueia:** tira `RPG_ACTION_QUEUE` da lista de flags `release` que vencem (`docs/auditorias/followups-leva-435-451-2026-12-09.md:69-73`); sem esta spec, `tests/test_flag_registry.py` reprova a suíte a partir de 2027-03-01.
@@ -228,3 +228,13 @@ Cada uma é vetável pelo dono.
 
 - 2026-12-09: `draft` (spec-author). Leitura na base `4ed3e3c9`; nada executado.
 - 2026-12-10 — approved (coordenador, por delegação): D1 saída (a), aposentar de vez; D2 só começa com a SPEC-468 `done` na `main`; D3 a chave `action_queue: true` fica na resposta; D4 variável já ausente da Vercel do staging (conferido em 09/12); D5 aceito; D6 risco `médio` com revisor Sonnet (a forma de `/auth/config` não muda).
+
+## Desvios
+
+- **Etapa 0, JSON de `/auth/config` na `main` (e igual no worktree, I1):** `{"action_queue": true, "authenticated": false, "captcha": {"mode": "app", "provider": "turnstile", "required": false, "site_key": null}, "email_confirmation_required": false, "lifecycle_available": false, "required": false}`.
+- **Base e2e (workers=1):** `action-queue`, `turn-wait`, `effects`, `opening-stream` e `a11y-live-offsurface`: 217 passed, 10 skipped.
+- **Sonda do pino (Etapa 0 item 5) não rodada:** a lista de e2e fora de `action-queue.spec.ts` que dependiam do `off` veio por leitura: só `turn-wait.spec.ts` (R9), que o Playwright confirma verde na Etapa 3.
+- **Ordem dos commits:** o commit vermelho cobre só o pytest (R10, R12); a parte e2e vai junto da implementação do cliente (o vermelho do cliente não foi registrado em separado).
+- **`turn-wait.spec.ts`:** além de `:147`, a asserção seguinte de "botão desabilitado" (após o `replace`, antes do `state`) também passou a `toBeEnabled`; título do teste atualizado.
+- **Lint do e2e:** três testes de `action-queue.spec.ts` perderam o parâmetro `backend`, que ficou sem uso depois da remoção do arranjo.
+

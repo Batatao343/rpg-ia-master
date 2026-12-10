@@ -104,7 +104,6 @@ test.describe("390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("celular: devolução por combate anunciada na superfície Combate", async ({ page, backend }) => {
-    backend.actionQueue = true;
     await installControlledSse(page);
     await openGame(page);
     await toNarrated(page);

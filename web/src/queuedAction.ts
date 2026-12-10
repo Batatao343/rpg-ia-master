@@ -1,12 +1,7 @@
-// SPEC-427: fila de uma ação (RPG_ACTION_QUEUE). Lógica pura, sem React: quando enfileirar, o que fazer quando o
+// SPEC-427: fila de uma ação. Lógica pura, sem React: quando enfileirar, o que fazer quando o
 // turno fecha (esperar, enviar, devolver ao rascunho) e os textos. O envio em si é do hook `useQueuedAction`.
 import type { GameResponse } from "./types";
 import type { TurnStage, TurnWait } from "./turnWait";
-
-let enabled = false;
-/** `/auth/config` → `action_queue === true` (qualquer outro valor desliga). Mesmo padrão de `setClientLatencyReport`. */
-export function setActionQueueEnabled(on: boolean): void { enabled = on === true; }
-export function actionQueueEnabled(): boolean { return enabled; }
 
 export interface QueuedAction {
   text: string;
@@ -19,7 +14,6 @@ export interface QueuedAction {
 
 /** O que o compositor sabe do turno e do jogo (sem `pendingStored`/`online`, lidos só na hora de decidir). */
 export interface QueueBase {
-  enabled: boolean;
   busy: boolean;
   stage: TurnStage;
   seq: number;
@@ -45,22 +39,22 @@ export type QueueDecision = { kind: "wait" } | { kind: "send" } | { kind: "retur
 export function queueBase(data: GameResponse | null, turn: TurnWait, busy: boolean, blocked: boolean, deckLocked: boolean): QueueBase {
   const result = data?.combat_result as { result_event_id?: string } | undefined;
   return {
-    enabled: actionQueueEnabled(), busy, stage: turn.stage, seq: turn.seq, delivered: turn.delivered, error: !!turn.error,
+    busy, stage: turn.stage, seq: turn.seq, delivered: turn.delivered, error: !!turn.error,
     gid: data?.game_id ?? null, blocked, fighting: !!data?.combat?.active, simulation: !!data?.combat_simulation?.enabled,
     deckLocked, combatResultId: result?.result_event_id ?? null, choiceId: (data?.player_stats?.pending_choices ?? []).map((c) => c.id).join(",") || null, // lista inteira (P3-2)
     deathOrOver: !!data?.death_pending || !!data?.game_over,
   };
 }
 
-/** R4: só em `narrated` (narração entregue, `state` ainda não), com a flag ligada e o compositor livre. */
+/** R4: só em `narrated` (narração entregue, `state` ainda não), com o compositor livre. */
 export function canEnqueue(s: QueueBase, text: string): boolean {
-  return s.enabled && s.busy && s.stage === "narrated" && !!s.gid && !s.blocked && !s.fighting
+  return s.busy && s.stage === "narrated" && !!s.gid && !s.blocked && !s.fighting
     && !s.simulation && !s.deckLocked && text.trim() !== "";
 }
 
 /** R4/R5: o botão primário vira "Pôr na fila" (habilitado) neste estado do turno. */
 export function queueButtonActive(s: QueueBase): boolean {
-  return s.enabled && s.busy && s.stage === "narrated" && !s.blocked && !s.fighting && !s.simulation;
+  return s.busy && s.stage === "narrated" && !s.blocked && !s.fighting && !s.simulation;
 }
 
 /** R8–R10. `send` só com o sinal positivo `delivered`, turno fechado e nenhuma condição de devolução.

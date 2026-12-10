@@ -127,7 +127,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     });
 
     // ---------------- SPEC-316 §3.1 (RPG_EARLY_NARRATIVE=on) ----------------
-    test("316: ack, fases, 'registrando…' com envio travado até o state, e replace troca o texto inteiro", async ({ page }) => {
+    test("316: ack, fases, 'registrando…' com a fila (\"Pôr na fila\") até o state, e replace troca o texto inteiro", async ({ page }) => {
       await installControlledSse(page);
       await openGame(page);
       await composer(page).fill("olho ao redor");
@@ -144,14 +144,15 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await push(page, ev("narrative", { chunk: "", done: true }));
       await expect(status(page)).toContainText("registrando…");
       await expect(live(page)).toHaveText("registrando…");
-      await expect(pendingBtn(page)).toBeDisabled(); // envio travado até o state
+      await expect(pendingBtn(page)).toBeEnabled(); // fila: o botão vira "Pôr na fila" até o state
+      await expect(pendingBtn(page)).toHaveText("Pôr na fila");
       await a11y(page, "registrando");
       await push(page, ev("phase", { node: "archivist", status: "done" })
         + ev("narrative", { chunk: "O nevoeiro cobre o cais.", done: true, replace: true }));
       // replace: o texto inteiro é trocado (nunca anexado) e revelado direto, sem redigitar do zero
       const last = page.locator(".story article.msg--story").last();
       await expect(last).toHaveText("O nevoeiro cobre o cais.", { timeout: 800 });
-      await expect(pendingBtn(page)).toBeDisabled();
+      await expect(pendingBtn(page)).toBeEnabled();
       await push(page, ev("state", await finalState(page, "O nevoeiro cobre o cais.")));
       await closeSse(page);
       await expect(pendingBtn(page)).toBeEnabled();
