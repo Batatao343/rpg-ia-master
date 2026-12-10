@@ -623,7 +623,7 @@ folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.opera
   em `tests/test_spec191_staging_tools.py` vistos vermelhos antes (`AttributeError` em `cut_pending` e
   `parse_args`, `TypeError` em `run(through=…)`). O §6 passo 1 usa `--through 20261209100000`, o passo 7 aplica
   a contração, e a linha da tabela de concorrência (§3) cita o corte. O código de produto da 441 não mudou.
-  Follow-ups da revisão que ficam fora desta spec: P3-1 (`action` é redigido pelo logger, defeito da 297: na
+  Follow-ups da revisão (P3-1 a P3-3 fechados em 10/12 pela SPEC-454, `7a68629e`): P3-1 (`action` é redigido pelo logger, defeito da 297: na
   medição do R15 contar reprocessos por `old_code`), P3-2 (`admin_restore` não confere o status: um veto entre
   a seleção e o restore seria desfeito; o `reprocess --apply` do smoke roda sem moderação concorrente), P3-3
   (o teste da I1 não compara o prompt inteiro).

@@ -1,4 +1,4 @@
-# ESTADO_ATUAL — 2026-12-09
+# ESTADO_ATUAL — 2026-12-10
 
 > **Regra deste arquivo: substituir, nunca anexar.** Teto de 8 KB
 > (`uv run python scripts/spec_index.py estado-size` falha acima disso).
@@ -8,18 +8,18 @@
 
 ## Estado em 10 linhas
 
-- **staging = `870de348` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` no default `on`. 7 crons.
+- **staging = `7a68629e` (10/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` no default `on`. 7 crons.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12**: renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
 - **441: não ligar o pool compartilhado em produção.** R15(b): 41,8 % de promoção contra o piso de 70 %; 50 das 55 rejeições `eval_lore` são "região não reconhecida": conserto na SPEC-464.
 - **446: Baralho ligado por default; os 7 dias da G2 vão de 09 a 16/12.** Interruptor: `--flag RPG_CARD_DECK=off` + redeploy.
 - **422:** `shadow` depois da 453: 11 de 24 descansos (46 %) pulariam o arquivista. Promover a `on` depende do A/B e do R12(b).
-- **Por delegação, veto do dono possível** (§8 de cada spec): 437 a 454 e 457 a 460.
+- **Por delegação, veto do dono possível** (§8 de cada spec): 437 a 454, 457 a 460, 465, 467 e 468.
 
 ## Próximos passos
 
 1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
 2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte.
-3. **Onda de follow-ups (452 a 469; itens em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452, 453, 457 e 460; em revisão 454; aprovadas 458 e 459; em `draft` 455, 456 e 461 a 469. Depois: eval do arquivista (422 R12b) e flags de 25/01.
+3. **Onda de follow-ups (452 a 474; itens em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452 a 454, 457 e 460; em revisão 458; aprovadas 459, 465, 467 e 468; em `draft` as demais. Depois: eval do arquivista (422 R12b) e flags de 25/01.
 4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging.
 
 ## Bloqueios no dono
@@ -45,40 +45,14 @@
 Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os marcadores.
 
 <!-- recent:start -->
-- 2026-12-09 · SPEC-469 `draft` — telemetria-campo-de-evento-com-chave-redigida
-- 2026-12-09 · SPEC-468 `draft` — fila-anuncio-remontagem-apagado-na-montagem
-- 2026-12-09 · SPEC-467 `draft` — combate-fim-normal-muta-card-usage-e-archive-due-em-simulacao
-- 2026-12-09 · SPEC-466 `draft` — pool-guarda-de-veto-em-promote-due-e-curadoria
-- 2026-12-09 · SPEC-465 `draft` — npc-speech-idempotencia-parentese-aninhado
-- 2026-12-09 · SPEC-464 `draft` — pool-juiz-lore-regiao-e-canone-no-contexto
-- 2026-12-09 · SPEC-463 `draft` — pool-persona-como-dado-no-prompt
-- 2026-12-09 · SPEC-462 `draft` — aposentar-flag-action-queue
-- 2026-12-09 · SPEC-461 `draft` — aposentar-flag-narration-size
-- 2026-12-09 · SPEC-460 `done` — Polimentos: retrato do Vorrnak no chip, aspas da fala de NPC e nota da fila no combate de cartas
-- 2026-12-09 · SPEC-459 `draft` — e2e-flakes-perf-effects-f17-a11y
-- 2026-12-09 · SPEC-458 `draft` — tooling-gate-env-check-storage-flakes-relogio
-- 2026-12-09 · SPEC-457 `done` — Combate: a saída antecipada sem inimigo ativo usa o mesmo veredito, motivo e destino de NPC do fim normal
-- 2026-12-09 · SPEC-456 `draft` — mutacoes-stale-version-post-response
-- 2026-12-09 · SPEC-455 `draft` — cerca-conta-variantes-e-f-g
-- 2026-12-09 · SPEC-454 `draft` — pool-admin-restore-status-e-telemetria
-- 2026-12-09 · SPEC-453 `done` — arquivista-descanso-nomes-e-casamento
-- 2026-12-09 · SPEC-452 `done` — Viagem em texto livre: nome próprio que não é lugar, movimento dentro da cena e "rumo ao/à" no router
-- 2026-12-09 · SPEC-451 `done` — Gêmeos `on` do ciclo de combate com reload
-- 2026-12-09 · SPEC-450 `done` — Turno em `post_response` com banco: o claim recusa (`stale_version`) quando a projeção do turno anterior grava entre o load e o claim
-- 2026-12-09 · SPEC-449 `done` — Cerca de conta: cabeça da fila, writers de uma linha e `shared_pool.due`
-- 2026-12-09 · SPEC-448 `done` — Os dois testes pulados do gate de Postgres: API variante no mesmo passo do `audit-local`
-- 2026-12-09 · SPEC-447 `done` — Fila de jobs: `lease` sem espera na cerca de conta (deadlock entre donos)
-- 2026-12-09 · SPEC-446 `done` — Baralho de Conflito ligado por padrão (384 G2 + G4)
-- 2026-12-09 · SPEC-445 `done` — retratos aprovados do bestiário: seis artes, quatro entram no jogo
-- 2026-12-09 · SPEC-444 `done` — Busca vetorial que some sem log e memória de sessão que não grava em caminho com acento
-- 2026-12-09 · SPEC-443 `done` — Ferramentas de pouso: achados de 04 a 09/12
-- 2026-12-09 · SPEC-442 `done` — descanso-npc-apresentado-gravado-sem-ia
-- 2026-12-09 · SPEC-441 `in-progress` — Pool compartilhado: tetos de texto, formato do id e leitura do `rpg_api` sem dados de origem
-- 2026-12-09 · SPEC-440 `done` — Testes de Postgres que não rodam em lugar nenhum: inventário com gate e inclusão no `audit-local`
-- 2026-12-09 · SPEC-438 `done` — Combate de cartas: desfecho único e coerente, e o destino do NPC derrotado
-- 2026-12-09 · SPEC-429 `in-progress` — finops-stream-interrompido-estimativa-por-tokens
-- 2026-12-09 · SPEC-427 `done` — latencia-fila-de-uma-acao
-- 2026-12-09 · SPEC-422 `in-progress` — latencia-arquivista-sem-llm-fatos-canonicos
+- 2026-12-10 · SPEC-474 `draft` — pool-texto-de-npc-como-dado-nos-demais-prompts
+- 2026-12-10 · SPEC-473 `draft` — persistencia-save-game-state-com-banco-sem-cas
+- 2026-12-10 · SPEC-472 `draft` — narrador-opcoes-finais-ausentes-com-llm-real
+- 2026-12-10 · SPEC-471 `draft` — telemetria-repassadores-log-fora-do-catalogo-de-eventos
+- 2026-12-10 · SPEC-470 `draft` — a11y-regiao-viva-escondida-fora-do-chat-no-celular
+- 2026-12-10 · SPEC-454 `done` — Pool: `reprocess` não desfaz veto, `pool.admin_action` diz a ação, I1 com o prompt inteiro
+- 2026-12-10 · SPEC-450 `done` — Turno em `post_response` com banco: o claim recusa (`stale_version`) quando a projeção do turno anterior grava entre o load e o claim
+- 2026-12-10 · SPEC-441 `in-progress` — Pool compartilhado: tetos de texto, formato do id e leitura do `rpg_api` sem dados de origem
 <!-- recent:end -->
 
 ## Notas da onda em curso (coordenador)
