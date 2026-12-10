@@ -1,6 +1,6 @@
 # SPEC-461 — aposentar-flag-narration-size
 
-> **Status:** `implemented` (10/12: revisão Sonnet `APPROVED` (`handoffs/SPEC-461-sol-review.md`); variável já ausente na Vercel do staging (conferido em 09/12); antes: 09/12 executor: sem desvios; vermelho da Etapa 1 foram 15 testes, os 12 de `on` cobrem todas as classes pois `paragraph_rule` mudava o prompt de todas) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 aposentar pelo lado `off` (a SPEC-428 fechou `NO_GO` e não há spec sucessora), D2 variável já ausente da Vercel do staging (conferido em 09/12, pouso numa fase só), D3 apagar o script de pares, D4 renomear só o arquivo de teste; o achado de que o narrador fecha com opções em menos da metade dos turnos reais vira item 48 do inventário; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `50a915af`, PR #116; CI verde na cabeça: `validate` `48543812306`, `audit-local` `48543812395` e `48543800426`, `eval-gates` `48543812600`; smoke §6 no staging em `50a915af`: e2e de 5 turnos ok, 0 `narration.size_class` e 0 `structured_invalid` em 102 linhas de log) · antes `implemented` (10/12: revisão Sonnet `APPROVED` (`handoffs/SPEC-461-sol-review.md`); variável já ausente na Vercel do staging (conferido em 09/12); antes: 09/12 executor: sem desvios; vermelho da Etapa 1 foram 15 testes, os 12 de `on` cobrem todas as classes pois `paragraph_rule` mudava o prompt de todas) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 aposentar pelo lado `off` (a SPEC-428 fechou `NO_GO` e não há spec sucessora), D2 variável já ausente da Vercel do staging (conferido em 09/12, pouso numa fase só), D3 apagar o script de pares, D4 renomear só o arquivo de teste; o achado de que o narrador fecha com opções em menos da metade dos turnos reais vira item 48 do inventário; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-428 (`done`, decisão `NO_GO` por medição em 06/12: `specs/SPEC-428-latencia-narracao-tamanho-alvo.md:3`).
 > **Desbloqueia:** tira `RPG_NARRATION_SIZE` da lista de flags `release` que vencem (`docs/auditorias/followups-leva-435-451-2026-12-09.md:69-73`); a spec de inventário "aposentar ou renovar" das outras flags fica com uma a menos.
@@ -153,17 +153,17 @@ N/A: sem thread/async/cancelamento. A spec só apaga código síncrono do narrad
 ## 5. Critérios de aceite
 
 - [x] Marcador de medição da §3.3 trocado pelo resultado; variável ausente do projeto do staging antes do pouso (Histórico, 09/12)
-- [ ] Vermelho registrado na Etapa 1 (R10, R11) e verde depois
-- [ ] Goldens de `tests/fixtures/narration_size_off/` sem diff (I2); `test_narrator_prompt_matches_golden` e `test_narrator_prompt_ignores_retired_size_env` verdes
-- [ ] `services/narration_size.py`, `scripts/dev/narration_pairs.py` e `tests/test_narration_pairs_script.py` apagados; `Grep` de R3 vazio
-- [ ] `RPG_NARRATION_SIZE` fora de `config/flags.yaml`, de `vercel_env.py` e do texto do preset; `scripts/flag_registry.py check` sem erro
-- [ ] Catálogo de eventos regerado sem `narration.size_class`; `tests/test_log_event_registry.py` verde
-- [ ] `agents/storyteller.py` ≤ 3008 linhas; `pt.sh --gates` verde; baseline do ruff só apertada
-- [ ] Revisão Sonnet (risco `médio`) aprovada
-- [ ] `uv run pytest` verde (suíte completa offline, coordenador)
-- [ ] Guard de FallbackLLM: nenhum `with_structured_output` novo; I4 verde
-- [ ] Saves antigos continuam carregando (nenhum campo tocado, I6)
-- [ ] Smoke §6 no staging registrado
+- [x] Vermelho registrado na Etapa 1 (R10, R11) e verde depois
+- [x] Goldens de `tests/fixtures/narration_size_off/` sem diff (I2); `test_narrator_prompt_matches_golden` e `test_narrator_prompt_ignores_retired_size_env` verdes
+- [x] `services/narration_size.py`, `scripts/dev/narration_pairs.py` e `tests/test_narration_pairs_script.py` apagados; `Grep` de R3 vazio
+- [x] `RPG_NARRATION_SIZE` fora de `config/flags.yaml`, de `vercel_env.py` e do texto do preset; `scripts/flag_registry.py check` sem erro
+- [x] Catálogo de eventos regerado sem `narration.size_class`; `tests/test_log_event_registry.py` verde
+- [x] `agents/storyteller.py` ≤ 3008 linhas; `pt.sh --gates` verde; baseline do ruff só apertada
+- [x] Revisão Sonnet (risco `médio`) aprovada
+- [x] `uv run pytest` verde (suíte completa offline, coordenador)
+- [x] Guard de FallbackLLM: nenhum `with_structured_output` novo; I4 verde
+- [x] Saves antigos continuam carregando (nenhum campo tocado, I6)
+- [x] Smoke §6 no staging registrado
 
 ## 6. Smoke test com LLM real
 
@@ -200,3 +200,5 @@ Todas aprovadas pelo coordenador por delegação do dono; **cada uma vetável pe
 - **09/12, autor (spec-author):** spec escrita a partir do achado do inventário (`docs/auditorias/followups-leva-435-451-2026-12-09.md:69-73`). Caso real: a feature não tem evidência de promoção; tem evidência de reprovação (NO_GO de 06/12). Por isso a aposentadoria é pelo `off`. Nenhuma linha de `docs/guias/DECISOES_FIXAS.md` é contrariada: D-30 trata das flags do D1 da SPEC-384, não desta; o espírito dele (aposentar só com o caminho que fica provado em staging real) vale porque o staging roda o prompt `off` desde 22/11 (em `shadow` até 06/12 e ausente depois). D-12 (evidências em `docs/spec*`) é seguido: `docs/spec428/` fica.
 - 2026-12-09 — approved (coordenador, por delegação): D1 aposentar pelo lado `off` (a SPEC-428 fechou `NO_GO` e não há spec sucessora), D2 variável já ausente da Vercel do staging (conferido em 09/12, pouso numa fase só), D3 apagar o script de pares, D4 renomear só o arquivo de teste; o achado de que o narrador fecha com opções em menos da metade dos turnos reais vira item 48 do inventário.
 - 2026-12-10 — revisão independente (Sonnet, papel sol): `APPROVED`, sem achados; 121 testes do escopo verdes em processo único.
+- 2026-12-10 — done (coordenador): pousada em `50a915af` (PR #116) com o CI verde na cabeça.
+- 2026-12-10 — smoke §6 (coordenador): staging em `50a915af`; o smoke de rotina `e2e_session` narrou 5 turnos sem erro (a §6 aceita o smoke de rotina); `vercel logs --since 40m`: 102 linhas, 0 `narration.size_class`, 0 `structured_invalid`. Critérios marcados com base na revisão Sonnet, nos gates do `land_check` e no CI do PR #116.
