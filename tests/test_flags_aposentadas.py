@@ -176,3 +176,11 @@ def test_flag_narration_size_fora_do_registro():
 
     _assert_fora_do_registro("RPG_NARRATION_SIZE")
     assert importlib.util.find_spec("services.narration_size") is None
+
+
+# SPEC-462: fila de uma acao (SPEC-427/436) virou o unico caminho.
+def test_flag_action_queue_fora_do_registro():
+    from services import latency_flags
+
+    _assert_fora_do_registro("RPG_ACTION_QUEUE")
+    assert not hasattr(latency_flags, "action_queue_on")
