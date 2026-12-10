@@ -1,113 +1,140 @@
 # SPEC-459 — e2e-flakes-perf-effects-f17-a11y
 
 > **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D7 da §8 seguem a recomendação do autor; D8: o coordenador sobe o risco para `médio` com revisor Sonnet, porque a spec muda a forma de medir de um gate de perf; os marcadores `<MEDIR:` são passos de execução das Etapas 0, 2, 3 e 5 e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
-> **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
+> **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10 (emenda com o diagnóstico de CI; ver Histórico)
 > **Origem:** itens 34 (FLAKE-4) e 35 (FLAKE-5) de `docs/auditorias/followups-leva-435-451-2026-12-09.md:44-45`.
-> FLAKE-4 vem de `specs/SPEC-443-tooling-pouso-achados-dezembro.md:235,492,516` (registrado, não consertado);
+> FLAKE-4 apareceu primeiro no CI da SPEC-438 (08/12, `specs/SPEC-438-combate-cartas-desfecho-coerente-e-derrotados.md:224`)
+> e foi registrado sem conserto na SPEC-443 (`specs/SPEC-443-tooling-pouso-achados-dezembro.md:235,492,516`);
 > FLAKE-5 vem do `ESTADO_ATUAL.md` de 08/12 (`git show 401fbfe3:ESTADO_ATUAL.md`, linha 18: "e2e "F17 workspace_modes"
-> e `a11y-label-in-name` (axe estoura 30 s sob carga)").
+> e `a11y-label-in-name` (axe estoura 30 s sob carga)"; o parêntese vale só para o `a11y-label-in-name`, ver §1).
+> Dados de CI: `docs/spec459/diagnostico.md` §1 e `docs/spec459/ci-perf.jsonl` (commit `5b39dad8`).
 > **Depende de:** SPEC-208 (gate de perf R8), SPEC-291 (poll do divisor no F17), SPEC-396 (`a11y-label-in-name`),
-> SPEC-443 (registrou o FLAKE-4). Todas `done`.
+> SPEC-443 (registrou o FLAKE-4 e consertou o `deck-combat-342`). Todas `done`.
 > **Desbloqueia:** `frontend-selective` do `eval-gates` verde sem repetição manual; pouso sem "job vermelho conhecido"
-> (SPEC-450 pousou com ele vermelho 3 vezes, `specs/SPEC-450-turno-claim-corrida-projecao-post-response.md:3`).
+> (a SPEC-450 pousou com o job vermelho nas 3 tentativas da cabeça `08d8590d`: a 1ª no perf `:569` e a 2ª e a 3ª no
+> F17, `docs/spec459/diagnostico.md` §1; o texto de `specs/SPEC-450-turno-claim-corrida-projecao-post-response.md:3`
+> atribui as três ao perf).
 > **Risco:** `médio` por decisão do coordenador na aprovação (revisor Sonnet: a spec muda a forma de medir de um gate de perf); o autor propôs `baixo` (só e2e, um módulo de apoio de teste e `web/playwright.config.ts`; app intacto) → testes + lint
 > bastam (AGENTS.md § Qualidade). Sobe para `médio` (revisor Sonnet) só se a Etapa 0 achar regressão de produto e o
 > coordenador decidir consertá-la aqui (decisão 4 da §8; a recomendação é spec própria).
-> **Requer:** coordenador: CI (Etapa 0.1 lê runs e artefatos do `eval-gates` com `gh`; Etapa 5 dispara runs com
-> `gh workflow run`). Sem web, sem dono no caminho principal; o lote do dono (§3, "Lote do dono") só existe como plano B.
+> **Requer:** coordenador: CI (Etapa 0.1 e 0.2 feitas em 10/12; Etapa 3.3 baixa 3 artefatos de falha do F17; Etapa 5
+> dispara runs com `gh workflow run`). Sem web, sem dono no caminho principal; o lote do dono (§3) só existe como plano B.
 > **Domínios de revisão:** nenhum (e2e e agendamento do Playwright; sem estado, API, SQL ou LLM).
 > **Evidência:** (a) FLAKE-4: oráculo de equivalência da regra de orçamento (`web/tests/perf-budget.test.mjs`: com
-> amostras repetidas a decisão nova é igual à de hoje, em tabela de casos) + taxa de falha do `frontend-selective` antes
-> (dados da Etapa 0.1) e depois (K runs da Etapa 5); (b) `a11y-label-in-name`: sonda descartável com CPU 6x que estoura
-> 30 s antes e passa com o orçamento novo; (c) F17: mensagem de falha capturada (CI ou sonda) e o mesmo caso verde
-> depois, ou registro "não reproduzido" com N e critério de parada.
+> amostras repetidas a decisão nova é igual à de hoje, em tabela de casos) + sonda local de runner lento (CPU 6x com
+> carga paralela) antes e depois + runs de CI estratificados por runner (Etapa 5); (b) `a11y-label-in-name`: sonda
+> descartável com CPU 6x que estoura 30 s antes e passa com o orçamento novo; (c) F17: trace das 3 falhas de CI
+> (assinatura já conhecida: o arrasto não moveu o divisor) e o mesmo caso verde depois, ou registro com critério de parada.
 
 ---
 
 ## 1. Contexto & Objetivo
 
-Três testes e2e falham de forma intermitente e um deles barra o job `frontend-selective` do `eval-gates`
+Três testes e2e falham de forma intermitente e dois deles barram o job `frontend-selective` do `eval-gates`
 (`.github/workflows/eval-gates.yml:133-159`). O pedido do dono (09/12) é fechar os problemas abertos antes de ele
 voltar; esta spec precisa poder ser executada e fechada sem ele, provando a causa de cada flake (ou mostrando por que
 ela não se reproduz) e consertando sem afrouxar o que cada teste protege.
+
+**O que o CI mostra** (`docs/spec459/diagnostico.md` §1: 100 runs de 08/12 18:15 a 10/12 00:37 UTC; o
+`frontend-selective` rodou em 26 execuções, 19 verdes e 7 vermelhas; `W = 2` workers em todas):
+
+| Teste | Falhas | Assinatura | Onde |
+|---|---|---|---|
+| `effects.spec.ts:569` | 3 de 26 (11,5 %) | sempre `chat: frame p90 (dev)`, esperado `<= 35.28`, recebido 49,9, 50 e 50; `off` do chat em 16,8 nas três | só em runner lento: 3 de 9 execuções de job ≥ 1.112 s; 0 de 17 de job ≤ 950 s |
+| F17 (`critical-journeys.spec.ts:344`) | 3 de 26 | `expect(received).toBeLessThanOrEqual(expected)`, esperado `<= 39`, recebido `50` (o poll de `:396`) | as três no sha `08d8590d` (3 das 5 execuções dele, duas em runner rápido); 0 de 21 nos outros shas |
+| `a11y-label-in-name.spec.ts` | 0 de 26 | nenhuma; maior duração 6,9 s | o estouro de 30 s só foi visto em máquina local carregada |
+| `deck-combat-342.spec.ts:293` (fora do inventário) | 3 de 26 | `requestfailed … /game/combat/preview (net::ERR_ABORTED)` | todas na `spec-438`, antes do conserto da SPEC-443 R20; ver "Fora de escopo" |
 
 **FLAKE-4.** O teste `perf: 4x CPU — chat (...) e combate (...)` (`web/e2e/effects.spec.ts:569`) mede quadros com
 `requestAnimationFrame` sob `Emulation.setCPUThrottlingRate` 4x (`:491-518`). Contra o servidor dev (o caso do CI, que
 não define `RPG_E2E_SERVER`) a regra é um alarme de regressão grosseira: long task com efeitos ≤ `max(250, off + 100)`
 e p90 de quadro com efeitos ≤ `max(33,4, off × 2,1)` (`:521-532`). Cada fluxo é medido uma vez desligado e uma vez
-ligado, sempre nessa ordem, depois de um aquecimento (`:586-587`, `:604-605`). O teste falhou na SPEC-438 (08/12,
-`specs/SPEC-438-combate-cartas-desfecho-coerente-e-derrotados.md:224`) e 3 vezes seguidas na cabeça `08d8590d` da
-SPEC-450, enquanto o mesmo código de produto passara 16 min antes (`specs/SPEC-450-...md:3`). A SPEC-443 decidiu não
-mexer no limite, porque isso afrouxaria uma métrica de desempenho (`specs/SPEC-443-...md:492-493`), e a SPEC-345 já
-proibia mudar o limiar (`specs/SPEC-345-bugs-front-navegador.md:102`). Esta spec mantém as duas decisões: nenhum
-número da regra muda.
+ligado, sempre nessa ordem, depois de um aquecimento (`:586-587`, `:604-605`). A SPEC-443 decidiu não mexer no limite,
+porque isso afrouxaria uma métrica de desempenho (`specs/SPEC-443-...md:492-493`), e a SPEC-345 já proibia mudar o
+limiar (`specs/SPEC-345-bugs-front-navegador.md:102`). Esta spec mantém as duas decisões: nenhum número da regra muda.
 
-Duas causas aparecem na leitura e são verificáveis:
+O p90 do chat com efeitos só assume três valores no CI: 16,8 ms (9 execuções), 33,3 a 33,5 ms (14) e 50 ms (3). São
+1, 2 e 3 quadros de 60 Hz. Com `off` em 16,8 ms o limite é 35,28 ms, isto é, "no máximo 2 quadros no p90"; a falha é
+o p90 subir para 3 quadros, ou seja, ≥ 10 % dos quadros do chat levarem ≥ 50 ms. Isso só aconteceu em runner lento.
+Leitura das hipóteses diante dos dados:
 
-- **Contenção (H1).** `web/playwright.config.ts:31-40` não fixa `workers`, e `fullyParallel: false` só serializa os
-  testes de um mesmo arquivo. Os testes de perf rodam no projeto `chromium-motion` (`:69`) ao mesmo tempo que os
-  outros arquivos em outro worker, e o Vite dev transforma módulos sob demanda no mesmo processo de máquina. Com uma
-  amostra desligada e uma ligada, um pico de CPU alheio numa das duas decide o resultado.
-- **Viés de ordem (H2).** O fluxo `chat` envia 3 ações por medição (`effects.spec.ts:574-584`), então a história cresce
-  a cada rodada: aquecimento, depois `off`, depois `on`. A medição `on` sempre roda com pelo menos 3 entradas a mais
-  no DOM do que a `off`, e todo desvio monotônico (heap, GC, cache) pesa só contra `on`.
-
-Uma terceira hipótese precisa ser descartada antes de mexer no teste: **regressão real (H3)**, isto é, algum commit
-recente encareceu os efeitos ligados. Se for isso, o teste está certo e o conserto é no produto.
+- **Runner lento + contenção (H1), causa principal.** `W = 2` em todas as execuções: os testes de perf rodam no
+  projeto `chromium-motion` (`web/playwright.config.ts:69`) ao mesmo tempo que outro arquivo no 2º worker, e o Vite dev
+  transforma módulos na mesma máquina. Num runner rápido essa concorrência cabe na folga (0 de 17); num runner lento
+  (o `:569` leva 24,1 a 26,4 s contra 20,5 a 22,4 s) ela empurra o chat de 2 para 3 quadros (3 de 9). Tirar o 2º worker
+  durante a medição é o conserto que esta spec controla; a velocidade do runner ela não controla.
+- **Viés de ordem (H2), secundária e não separável pelos dados.** O fluxo `chat` envia 3 ações por medição
+  (`effects.spec.ts:574-584`), então a medição `on` sempre roda com pelo menos 3 entradas a mais no DOM do que a `off`.
+  Os dados do CI não separam esse efeito do custo dos próprios efeitos. A ordem ABBA continua no plano para cancelar
+  essa deriva e, principalmente, para dar o dobro de quadros à estimativa do p90 (R5, agregação revista).
+- **Regressão real (H3), descartada** (R2): a única mudança em `web/src` antes do primeiro vermelho é `783d7045`
+  (SPEC-438), que mexe só em arquivos de combate (`git diff d43e1b0d 598b3788 --stat -- web/src`: `combatOutcome.ts`,
+  `CombatOutcomePanel.tsx`, `fleeBanner.ts`, `types.ts`, `CombateTab.tsx`); a `CombateTab` só monta com a aba Combate
+  ativa (`web/src/workspace/ContextSurface.tsx:123`), e o fluxo de combate, onde esse código roda, nunca falhou. A
+  outra mudança, `c427baba` (dependências), é posterior aos dois primeiros vermelhos.
 
 **FLAKE-5.** `a11y-label-in-name.spec.ts` roda a regra axe `label-content-name-mismatch` várias vezes por teste
 (`web/e2e/a11y-label-in-name.spec.ts:13-17`, chamada em `:22`, `:33-37`, `:47-52`, `:61-71`, `:80-83`, `:104-107`)
 dentro do orçamento padrão de 30 s (`web/playwright.config.ts:36`). No pouso da SPEC-436 o teste `:78` (celular, menu)
 levou 37 s com a máquina carregada e 2,9 s sozinho (`specs/SPEC-436-fila-de-uma-acao-ligada-por-padrao.md:125`): a
-causa é o orçamento de tempo, não a regra. O F17 (`web/e2e/critical-journeys.spec.ts:344`) não tem mensagem de falha
-registrada em nenhum lugar do repositório (busca em `specs/`, `handoffs/`, `CHANGELOG.md` e no histórico do
-`ESTADO_ATUAL.md`). A leitura aponta um candidato concreto (H5, §3) no mesmo trecho que a SPEC-291 já corrigiu uma vez
-(`CHANGELOG.md:502`), mas a spec só o conserta se a falha capturada bater com ele.
+causa é o orçamento de tempo sob carga local, não a regra; no CI o teste nunca passou de 6,9 s.
+
+O F17 falha de outro jeito: o poll de `critical-journeys.spec.ts:396` espera o divisor ficar ≤ 39 depois do arrasto e
+recebe 50 durante os 8 s do poll, ou seja, **o arrasto não moveu o divisor**. A hipótese do rascunho (H5, valor
+intermediário lido cedo) fica refutada, porque nela o valor recebido estaria entre 31 e 39. O app liga os ouvintes de
+`pointermove`/`pointerup` de forma síncrona no `pointerdown` (`web/src/workspace/Workspace.tsx:238-256`), então não há
+corrida de `useEffect` entre o `down` e os `move`. Sobram duas explicações: o `mouse.down` de `:392` não caiu no
+divisor (H6: outra camada no ponto `handle.y + 150`, ou o divisor fora do lugar medido em `:389`) ou caiu e o app o
+ignorou (H7, defeito). As três falhas estão num sha que só mexe em backend, e o e2e não fala com o backend real
+(`DeterministicBackend` em `web/e2e/fixtures.ts`); o agrupamento é de horário de execução (09/12 18:43 a 19:43), não de
+código. Os artefatos de CI dessas falhas guardam trace, vídeo e captura (`web/playwright.config.ts:47-49`, upload de
+`web/test-results/` com `if: always()` em `eval-gates.yml`), e a Etapa 3 decide entre H6 e H7 por eles.
 
 ## 2. Requisitos
 
-- **R1. Diagnóstico do CI antes de qualquer edição.** A Etapa 0 grava `docs/spec459/diagnostico.md` com, para cada run
-  do `eval-gates` em que o `frontend-selective` rodou na janela estudada: run id, tentativa, sha, data, conclusão do
-  job, número de workers do Playwright, testes que falharam (título e primeira linha do erro) e, quando o artefato
-  existir, os números de `effects-perf.json` (por fluxo: p90 `off`, p90 `on`, limite calculado, long task máx. `off` e
-  `on`). Os dados brutos ficam em `docs/spec459/ci-perf.jsonl`.
-- **R2. Classificação de H3 com regra escrita.** O diagnóstico declara H3 confirmada se existir um commit `X` em
-  `web/src` tal que, no fluxo que falha, a mediana de `on_p90 / off_p90` dos runs depois de `X` supera a dos runs antes
-  de `X` em ≥ 0,3 **e** nenhuma falha de `effects.spec.ts:569` aconteceu antes de `X` (com pelo menos 5 runs de cada
-  lado). H3 confirmada: a execução para nas Etapas 1 e 2 (o teste está certo), registra o achado e segue só com o
-  FLAKE-5 (decisão 4 da §8).
-- **R3. Perf isolado (H1).** Se o diagnóstico mostrar `workers ≥ 2` no CI, os dois testes `perf:` passam a rodar
-  num projeto próprio do Playwright (`chromium-motion-perf`), que depende de todos os outros projetos e por isso só
-  começa quando nenhum outro teste está rodando. O projeto `chromium-motion` deixa de rodar os `perf:` (via
-  `grepInvert`), e os demais testes de `effects.spec.ts` seguem nele como hoje. Com `workers = 1` no CI, o R3 não é
-  feito e o diagnóstico registra o motivo.
+- **R1. Diagnóstico do CI antes de qualquer edição.** Feito pelo coordenador em 10/12: `docs/spec459/diagnostico.md`
+  §1 e `docs/spec459/ci-perf.jsonl` (26 execuções do job, com workers, falhas, durações e `EFFECTS_PERF`). O executor
+  completa a §2 do diagnóstico com o R2 e as sondas locais.
+- **R2. H3 classificada.** A regra do rascunho (mediana de `on/off` antes e depois de um commit `X`, com ≥ 5 execuções de
+  cada lado) não se aplica à janela: antes de `783d7045` só há 1 execução em runner lento, e nela o `off` do chat estava
+  em 33,3 (limite 69,9), então ela não informa. H3 fica **descartada** pelos três fatos do §1 (só arquivos de combate
+  mudaram, o fluxo de combate nunca falhou, as falhas acompanham o runner lento e não o sha). O executor copia essa
+  classificação para a §2 do diagnóstico. **Gatilho de reabertura:** um vermelho do `:569` em runner rápido (job da
+  população rápida, critério da Etapa 5) depois do conserto, ou o p90 `on` do chat em 50 numa execução rápida. Nesse
+  caso, o executor faz o A/B local `d43e1b0d` contra a ponta com a sonda da Etapa 0.4, e H3 confirmada segue a decisão 4.
+- **R3. Perf isolado (H1).** Vale (`W = 2` em 26 de 26). Os dois testes `perf:` passam a rodar num projeto próprio do
+  Playwright (`chromium-motion-perf`), que depende de todos os outros projetos e por isso só começa quando nenhum outro
+  teste está rodando. O projeto `chromium-motion` deixa de rodar os `perf:` (via `grepInvert`), e os demais testes de
+  `effects.spec.ts` seguem nele como hoje.
 - **R4. Ordem balanceada (H2).** Cada fluxo passa a ser medido em ordem ABBA depois do aquecimento:
   `on` (aquecimento, descartado), `off`, `on`, `on`, `off`. A decisão usa a função pura do R5.
 - **R5. Regra de orçamento como função pura, mesmos números.** `web/e2e/perf-budget.ts` exporta as constantes de hoje
   (`DEV_LONG_TASK_FLOOR_MS = 250`, `DEV_LONG_TASK_SLACK_MS = 100`, `DEV_P90_FLOOR_MS = 33.4`, `DEV_P90_FACTOR = 2.1`,
-  `STRICT_LONG_TASK_MS = 50`, `STRICT_P95_MS = 16.7`, `CPU_THROTTLE = 4`) e uma função `perfVerdict` que recebe as
-  amostras `off` e `on` de um fluxo e devolve as violações. Agregação no modo dev: máximo das amostras `on` contra o
-  máximo das amostras `off`, para p90 e para long task (decisão 2 da §8). Modo `preview` (estrito): **toda** amostra
-  `on` cumpre os limites absolutos (mais estrito que hoje, que olha uma amostra). `effects.spec.ts` passa a chamar
-  `perfVerdict` em vez da lógica inline de `:521-532`.
+  `STRICT_LONG_TASK_MS = 50`, `STRICT_P95_MS = 16.7`, `CPU_THROTTLE = 4`), a função de percentil de hoje (`q`,
+  `effects.spec.ts:489`) e `perfVerdict`, que recebe as amostras `off` e `on` de um fluxo e devolve as violações.
+  Agregação no modo dev (decisão 2, revista nesta emenda): **p90 sobre os quadros somados** das amostras `on` contra o
+  p90 sobre os quadros somados das `off` (cada amostra já sem os 2 primeiros quadros, como em `:514`); long task: maior
+  long task das amostras `on` contra a maior das `off`. Modo `preview` (estrito): **toda** amostra `on` cumpre os
+  limites absolutos (mais estrito que hoje, que olha uma amostra). `effects.spec.ts` passa a chamar `perfVerdict` em vez
+  da lógica inline de `:521-532`.
 - **R6. Oráculo de equivalência.** `web/tests/perf-budget.test.mjs` prova que, com uma amostra `off` e uma `on`
   repetidas (`[off, off]`, `[on, on]`), `perfVerdict` devolve exatamente a mesma decisão (passa/falha, e qual limite)
   que a regra de hoje, numa tabela de pelo menos 12 casos que inclui: os dois pisos (33,4 e 250) ativos, os dois
-  multiplicadores ativos, valor igual ao limite (passa), limite + 0,1 (falha), e o modo estrito com p95 16,7 e 16,8 e
-  long task 50 e 51. A regra antiga entra no teste como função local copiada de `effects.spec.ts:521-532`, com o
-  comentário de origem.
+  multiplicadores ativos, valor igual ao limite (passa), limite + 0,1 (falha), o modo estrito com p95 16,7 e 16,8 e
+  long task 50 e 51, e listas de quadros de tamanhos 10, 15 e 101 (a soma de duas cópias tem o mesmo p90 que uma cópia:
+  o índice `floor(2n·0,9)` da lista dobrada cai no elemento `floor(n·0,9)` da original). A regra antiga entra no teste
+  como função local copiada de `effects.spec.ts:489,514,521-532`, com o comentário de origem.
 - **R7. Orçamento de tempo do `a11y-label-in-name`.** O arquivo ganha orçamento de 60 s por teste (decisão 3 da §8),
-  declarado uma vez no topo do arquivo, com comentário que cita a medição da SPEC-436. Nenhum `expect`, regra axe,
-  viewport ou passo muda.
-- **R8. F17 com causa capturada.** A Etapa 3 obtém a mensagem de falha do F17 (do CI na janela do R1 ou da sonda local
-  da Etapa 3) e a classifica em um dos casos de §3 ("F17: árvore de decisão"). O conserto aplicado é o do caso; caso
-  "não reproduzido" fecha sem editar o teste.
-- **R9. Prova no CI.** Depois das Etapas 1 a 3, `K` runs do `eval-gates` na branch `spec-459` (K definido no R1 a partir
-  da taxa medida, fórmula na Etapa 5) terminam com `frontend-selective` verde, e em cada um o `results.json` mostra os
-  dois testes `perf:` com status `passed` (não `skipped`).
+  declarado uma vez no topo do arquivo, com comentário que cita a medição da SPEC-436 e o máximo de 6,9 s no CI.
+  Nenhum `expect`, regra axe, viewport ou passo muda.
+- **R8. F17 com causa capturada.** A Etapa 3 lê o trace das 3 falhas de CI (assinatura já conhecida) e as classifica em
+  um dos casos de §3 ("F17: árvore de decisão"). O conserto aplicado é o do caso.
+- **R9. Prova no CI.** Depois das Etapas 1 a 3, runs do `eval-gates` na branch `spec-459` com o critério estratificado
+  da Etapa 5 terminam com `frontend-selective` verde, e em cada um o `results.json` mostra os dois testes `perf:` com
+  status `passed` (não `skipped`).
 - **R10. Runbook atualizado.** `docs/spec208/README.md:57` passa a citar o projeto novo
   (`--project=chromium-motion-perf`, com `--no-deps` se a versão instalada aceitar) para reproduzir a medição; o
-  comentário de `effects.spec.ts:480-485` explica a ordem ABBA e o projeto isolado.
+  comentário de `effects.spec.ts:480-485` explica a ordem ABBA, a soma dos quadros e o projeto isolado.
 
 ### Fora de escopo
 
@@ -124,6 +151,12 @@ registrada em nenhum lugar do repositório (busca em `specs/`, `handoffs/`, `CHA
 - Conserto de produto se H3 ou o caso (c) do F17 se confirmarem: vira spec própria (decisão 4).
 - Os flakes de Python (FLAKE-1 a 3): SPEC-458.
 - Outros arquivos e2e e o orçamento global de 30 s.
+- **`deck-combat-342.spec.ts:293` (decisão 10).** O teste que falhou é "shortcuts inert when combat tab hidden"
+  (linha 293 em `2b8cb40d`; hoje começa em `:299`). A SPEC-443 R20 já o consertou em `0e80567c` (09/12 13:03 UTC:
+  `backend.previewDelayMs = 200` torna a corrida determinística e o teste espera a prévia, `deck-combat-342.spec.ts:301`).
+  As 3 falhas são de shas sem esse commit (`2b8cb40d`, `a5dfc01f`); as 11 execuções da janela com o commit (de
+  `730d17ca` em diante) passaram. Esta spec só observa o teste nos runs da Etapa 5 (critério de aceite); um vermelho
+  nele vira follow-up com a mensagem, não conserto aqui.
 
 ### Invariantes
 
@@ -134,9 +167,9 @@ registrada em nenhum lugar do repositório (busca em `specs/`, `handoffs/`, `CHA
   que leia o config só para isso).
 - **I4.** Nenhum `expect`, regra axe, valor esperado ou passo de navegação some ou muda de valor em
   `a11y-label-in-name.spec.ts` e no F17. Prova: contagem de `expect(` por teste antes e depois, na Etapa 4, e o diff
-  revisado linha a linha (só linhas de tempo, espera ou leitura estável).
-- **I5.** Os testes `perf:` continuam rodando no CI (R9: status `passed` nos K runs) e o `effects-perf.json` continua
-  sendo gravado (`effects.spec.ts:534-538`), agora com as quatro amostras por fluxo.
+  revisado linha a linha (só linhas de tempo, espera, mira do ponteiro ou leitura estável).
+- **I5.** Os testes `perf:` continuam rodando no CI (R9: status `passed` nos runs da Etapa 5) e o `effects-perf.json`
+  continua sendo gravado (`effects.spec.ts:534-538`), agora com as quatro amostras por fluxo e o p90 somado.
 - **I6.** `tests/test_eval_frontend.py` segue verde sem edição (manifesto e títulos F intactos;
   `'"mobile-320"' in config`, `tests/test_eval_frontend.py:58-59`).
 - **I7.** Nenhum caminho protegido no diff: `scripts/ci_eval_scope.py` aplicado ao diff da branch dá `protected: false`.
@@ -145,27 +178,28 @@ registrada em nenhum lugar do repositório (busca em `specs/`, `handoffs/`, `CHA
 
 ### Arquivos novos
 
-- `web/e2e/perf-budget.ts`: constantes do R5, tipo `FlowSample` (mesmos campos de `FlowResult`,
-  `effects.spec.ts:487-488`) e `perfVerdict(off: FlowSample[], on: FlowSample[], strict: boolean): string[]`
-  (lista vazia = passa; cada item é a mesma mensagem que o `expect` de hoje imprime, por exemplo
-  `"chat: frame p90 (dev) 41.7 > 35.1"`). Sem import de `@playwright/test`, para o `esbuild` da suíte Node carregar.
-  Função ≤ 60 linhas.
+- `web/e2e/perf-budget.ts`: constantes e `q` do R5, tipo `FlowSample` (campos de `FlowResult`,
+  `effects.spec.ts:487-488`, mais `frameMs: number[]`, os quadros ordenados sem os 2 primeiros) e
+  `perfVerdict(off: FlowSample[], on: FlowSample[], strict: boolean): string[]` (lista vazia = passa; cada item é a
+  mesma mensagem que o `expect` de hoje imprime, por exemplo `"chat: frame p90 (dev) 50 > 35.28"`). Sem import de
+  `@playwright/test`, para o `esbuild` da suíte Node carregar. Função ≤ 60 linhas.
 - `web/tests/perf-budget.test.mjs`: testes do R6 e do I1, carregando o módulo como `web/tests/design.test.mjs:11-14`
   faz (esbuild em memória).
-- `docs/spec459/diagnostico.md` e `docs/spec459/ci-perf.jsonl`: R1 (Etapa 0).
 
 ### Arquivos alterados
 
 - `web/e2e/effects.spec.ts`:
   - `isMotion` (`:10`) passa a aceitar os dois projetos com movimento: `info.project.name.startsWith("chromium-motion")`.
-  - `checkPerf` (`:521-532`) passa a chamar `perfVerdict` e faz um único
-    `expect(violations, ...).toEqual([])`, com as amostras no texto da falha.
-  - Os dois testes `perf:` (`:540-610`): depois do aquecimento, quatro medições em ABBA (`off`, `on`, `on`, `off`);
-    `perfResults` e o `console.log("EFFECTS_PERF ...")` passam a levar as quatro. `test.setTimeout` sobe na proporção
-    das medições a mais (criação 120 s → `<MEDIR: duração do teste de criação no results.json dos runs verdes da
-    Etapa 0.1; anotar o máximo>` × 5/3 × 1,5, arredondado para cima em múltiplos de 30 s; chat+combate 180 s → mesma
-    conta com o teste `:569`). É orçamento de tempo, não critério.
-- `web/playwright.config.ts` (só se o R3 valer):
+  - `measureFlow` (`:491-519`) devolve também `frameMs` e usa `CPU_THROTTLE` no lugar do literal 4 de `:509`.
+  - `checkPerf` (`:521-532`) passa a chamar `perfVerdict` e faz um único `expect(violations, ...).toEqual([])`, com as
+    amostras no texto da falha.
+  - Os dois testes `perf:` (`:540-610`): depois do aquecimento, quatro medições em ABBA (`off`, `on`, `on`, `off`).
+    `perfResults` e o `console.log("EFFECTS_PERF ...")` levam as quatro amostras (sem `frameMs`, para não inchar o log)
+    e o p90 somado de cada lado.
+  - `test.setTimeout` **não muda**: pela conta do rascunho (maior duração no CI × 5/3 × 1,5, múltiplo de 30 s), criação
+    dá 11,8 × 5/3 × 1,5 = 29,5 → 30 s e o `:569` dá 26,4 × 5/3 × 1,5 = 66 → 90 s, ambos abaixo dos 120 s e 180 s de
+    hoje (diagnóstico §1, "Durações").
+- `web/playwright.config.ts`:
   - `chromium-motion` ganha `grepInvert: /perf: 4x CPU/`.
   - Projeto novo `{ name: "chromium-motion-perf", testMatch: /effects\.spec\.ts/, grep: /perf: 4x CPU/,
     dependencies: ["chromium", "mobile-320", "mobile-390", "chromium-motion"], use: <o mesmo de chromium-motion> }`.
@@ -176,25 +210,23 @@ registrada em nenhum lugar do repositório (busca em `specs/`, `handoffs/`, `CHA
     dependente quando uma dependência falha. Hoje o esperado é "o dependente não roda"; o job já está vermelho nesse
     caso, então não há perda de sinal.
 - `web/e2e/a11y-label-in-name.spec.ts`: no topo, `test.describe.configure({ timeout: 60_000 })` (ou a forma
-  equivalente da versão instalada), com comentário: "axe sob carga: 37 s no pouso da SPEC-436, 2,9 s sozinho".
-- `web/e2e/critical-journeys.spec.ts`: só no caso (a) ou (b) da árvore do F17, e só no trecho apontado.
+  equivalente da versão instalada), com comentário: "axe sob carga local: 37 s no pouso da SPEC-436 (2,9 s sozinho);
+  CI: até 6,9 s (docs/spec459)".
+- `web/e2e/critical-journeys.spec.ts`: só no caso (b) ou (d) da árvore do F17, e só no trecho `:388-395`.
 - `docs/spec208/README.md:57`: comando do R10.
 
 ### F17: árvore de decisão
 
-Candidato pela leitura (H5): depois do arrasto, o teste espera o divisor ficar ≤ 39 e lê o valor **uma vez**
-(`critical-journeys.spec.ts:396-397`). Com a CPU carregada, o React pode já ter pintado um valor intermediário do
-arrasto (≤ 39) e ainda não o final; o teste guarda o intermediário em `dragged` e depois exige esse valor exato em
-`:401`, `:413`, `:418` e `:434`. A falha esperada nesse caso é `toHaveAttribute("aria-valuenow", "<n>")` recebendo outro
-número entre 31 e 39. A SPEC-291 trocou a leitura única por `expect.poll` com limite (`7982ee8c`), mas um limite não
-espera o valor parar.
+Assinatura conhecida (CI, 3 de 3 falhas): `expect.poll(...).toBeLessThanOrEqual(39)` em `:396` recebe 50; o teste
+falhou entre 10,6 e 11,9 s, longe do orçamento de 90 s. H5 refutada; candidatos H6 e H7 (§1).
 
-| Caso | Assinatura da falha | Conserto | Edita o teste? |
+| Caso | O que o trace mostra no `mouse.down` de `:392` | Conserto | Edita o teste? |
 |---|---|---|---|
-| (a) orçamento | `Test timeout of 90000ms exceeded` | orçamento novo = 1,5 × a maior duração medida sob carga na Etapa 3, arredondado para cima em múltiplos de 30 s, teto 180 s | sim, só `test.setTimeout` (`:346`) |
-| (b) H5 ou outra leitura sem espera | valor esperado ≠ recebido numa leitura feita logo depois de um evento (arrasto, clique, reload), sem defeito no app | ler até estabilizar: `expect.poll` exige duas leituras seguidas iguais com intervalo de 100 ms, e só então `dragged` recebe o valor; as asserções de intervalo (31 a 39) e de igualdade continuam iguais | sim, só o trecho da leitura |
-| (c) defeito do app | o app termina num estado errado (modo, proporção ou aba não restaurados; foco fora do diálogo), visto também com espera longa | nenhum aqui: parar, registrar a reprodução e propor spec própria de produto (`médio`) | não |
-| (d) não reproduzido | 0 falhas no CI da janela do R1 e 0 em 20 repetições locais com e sem a sonda de CPU | nenhum; registrar N, comandos e a regra de reabertura (primeira falha com mensagem vira caso a, b ou c) | não |
+| (b) H6, mira do ponteiro | outro elemento no ponto (aviso, banner, dica, resto de diálogo que o app mostra de propósito) ou o divisor fora da caixa medida em `:389` | mirar pelo localizador antes do `down`: `await sep.hover({ position: { x: handle.width / 2, y: 150 } })` (o Playwright espera o divisor estável e confere que ele recebe o evento naquele ponto), recalcular `handle` depois do `hover` e seguir com `down`/`move`/`up` como hoje; asserções de `:396-401` intactas | sim, só `:388-395` |
+| (c) defeito do app (H7 ou camada indevida) | o `pointerdown` chegou ao divisor e o `aria-valuenow` não mudou, ou a camada por cima é algo que não deveria estar lá (por exemplo, o diálogo de nível reaberto depois do `Escape` de `:362`) | nenhum aqui: parar, registrar com o trace e propor spec própria de produto (`médio`, decisão 4) | não |
+| (d) inconclusivo | artefatos vencidos ou trace sem o quadro do `down`, e 0 falhas em 20 repetições locais com e sem a sonda de CPU | aplicar a mesma mira do caso (b) (decisão 9): não afrouxa nada e transforma o erro silencioso "recebido 50" numa falha que nomeia o elemento que intercepta o ponteiro; registrar N e comandos | sim, só `:388-395` |
+
+O caso (a) do rascunho (orçamento de 90 s) sai da árvore: as falhas pararam em ~11 s.
 
 ### Lote do dono (plano B, fora do caminho principal)
 
@@ -216,9 +248,9 @@ teste:
 
 | Evento | Estado no momento | Resultado esperado | Prova |
 |---|---|---|---|
-| suíte e2e completa no CI com `workers ≥ 2` | testes de outros projetos ainda rodando | os `perf:` só começam depois do último teste dos outros projetos terminar | `results.json` da Etapa 5: `startTime` de cada `perf:` ≥ maior `startTime + duration` dos outros projetos |
-| uma dependência falha | algum teste de `chromium` vermelho | `chromium-motion-perf` não roda; o job já está vermelho | leitura do `test.d.ts` instalado (Etapa 1) |
-| rodada local só do perf | `--project=chromium-motion-perf --no-deps` | roda os dois `perf:` sem a suíte inteira | Etapa 1, passo 4 |
+| suíte e2e completa no CI com `W = 2` | testes de outros projetos ainda rodando | os `perf:` só começam depois do último teste dos outros projetos terminar | `results.json` da Etapa 5: `startTime` de cada `perf:` ≥ maior `startTime + duration` dos outros projetos |
+| uma dependência falha | algum teste de `chromium` vermelho | `chromium-motion-perf` não roda; o job já está vermelho | leitura do `test.d.ts` instalado (Etapa 2) |
+| rodada local só do perf | `--project=chromium-motion-perf --no-deps` | roda os dois `perf:` sem a suíte inteira | Etapa 2, passo 4 |
 
 ## 4. Plano passo a passo
 
@@ -226,82 +258,92 @@ Executor: Python só por `bash scripts/dev/py.sh`; Node em `web/`. RAM medida (`
 cada rodada de Playwright; abaixo de 3 GB livres, não roda e espera. Playwright local sempre com `--workers` ≤ 2.
 Sondas (cópias de teste com CPU emulada) nunca são commitadas e são apagadas no fim da etapa.
 
-### Etapa 0. Diagnóstico (sem commit de código)
+### Etapa 0. Diagnóstico
 
-1. **CI, pelo coordenador** (o executor não tem `gh` liberado para isso; se tiver, segue a mesma receita):
-   `gh run list --workflow eval-gates.yml --limit 100 --json databaseId,headSha,createdAt,conclusion,event,attempt`;
-   para cada run, o job `frontend-selective` (`gh run view <id> --json jobs`), e para os que rodaram:
-   - workers: `<MEDIR: gh run view <id> --log --job <job_id> | grep -m1 -E "Running [0-9]+ tests using [0-9]+ worker"; anotar W de cada run>`;
-   - falhas: `gh run view <id> --log-failed --job <job_id>`, guardando título do teste e 1ª linha do erro;
-   - números: `gh run download <id> -n frontend-evals-<id>-<attempt> -D <scratch>/<id>` e ler
-     `web/test-results/effects-perf.json` e `web/test-results/results.json` (duração de cada `perf:`, de cada teste de
-     `a11y-label-in-name` e do F17).
-   Gravar `docs/spec459/ci-perf.jsonl` (uma linha por run) e a tabela de `docs/spec459/diagnostico.md`.
-2. Preencher no diagnóstico:
-   - taxa de falha: `<MEDIR: runs com frontend-selective vermelho por effects.spec.ts:569 / runs em que o job rodou, na janela de 100 runs; anotar p e a data do primeiro vermelho>`;
-   - fluxo e limite que falham: `<MEDIR: mensagem do expect em cada vermelho; anotar fluxo (chat ou combate), métrica (p90 ou long task), valor e limite>`;
-   - workers: `<MEDIR: valor de W (1.); se variar entre runs, anotar a distribuição>`;
-   - F17 e `a11y-label-in-name` no CI: `<MEDIR: ocorrências na janela, com 1ª linha do erro e duração; anotar 0 se não houver>`;
-   - durações: `<MEDIR: maior duração no results.json dos runs verdes para o perf de criação, o perf :569, cada teste de a11y-label-in-name e o F17>`;
-   - duração do job: `<MEDIR: completedAt - startedAt do frontend-selective nos runs verdes; anotar máximo e folga até o timeout de 25 min>`.
-3. Aplicar a regra do R2 (H3). Confirmada: parar as Etapas 1 e 2, registrar o commit suspeito com os números e seguir
-   para a Etapa 3.
-4. **Reprodução local do FLAKE-4** (executor): sozinho,
-   `cd web && npx playwright test e2e/effects.spec.ts -g "perf: 4x CPU — chat" --project=chromium-motion --repeat-each=5 --workers=1 --reporter=list`;
-   depois o mesmo comando em paralelo com outra carga no mesmo checkout
-   (`npx playwright test e2e/critical-journeys.spec.ts --project=chromium --workers=1 --repeat-each=2 --reporter=list`,
-   com `RPG_PW_OUTPUT_DIR` próprio). Anotar: `<MEDIR: falhas/5 sozinho e falhas/5 com carga; p90 off e on de cada rodada (linhas EFFECTS_PERF)>`.
-   Se as duas taxas forem 0, a prova "antes" fica só com os dados do CI (1. e 2.).
+1. **CI (coordenador, feito em 10/12):** `docs/spec459/diagnostico.md` §1. Receita e armadilha (`gh run view --log`
+   devolve a última tentativa; o log por tentativa vem da API de jobs) registradas lá.
+2. **Números (feito em 10/12, diagnóstico §1):** taxa do `:569` p = 3/26 = 11,5 % (primeiro vermelho 08/12 19:21 UTC,
+   `2b8cb40d`); só `chat: frame p90 (dev)`, recebido 49,9 a 50 contra 35,28; `W = 2` em 26 de 26; F17 3 de 26
+   (recebido 50 contra ≤ 39); `a11y-label-in-name` 0 de 26 (máx. 6,9 s); durações máximas: criação 11,8 s, `:569`
+   26,4 s, F17 11,9 s; job: máximo 1.174 s, folga mínima de 326 s até 1.500 s.
+3. **R2:** H3 descartada (texto do R2); o executor copia a classificação para a §2 do diagnóstico.
+4. **Sonda de runner lento, antes do conserto** (executor; é a prova "antes" do FLAKE-4): cópia descartável
+   `web/e2e/probe-slow.effects.spec.ts` só com o teste `:569` e o literal de `:509` trocado de 4 para 6 (o nome casa com
+   `testMatch` de `chromium-motion`). Rodar
+   `cd web && npx playwright test e2e/probe-slow.effects.spec.ts --project=chromium-motion --repeat-each=10 --workers=1 --reporter=list`
+   em paralelo com a carga do 2º worker no mesmo checkout
+   (`npx playwright test e2e/critical-journeys.spec.ts --project=chromium --workers=1 --repeat-each=3 --reporter=list`,
+   com `RPG_PW_OUTPUT_DIR` próprio). Anotar `<MEDIR: falhas/10 da sonda e os p90 off/on do chat de cada rodada (linhas EFFECTS_PERF)>`.
+   Calibração: se 0 de 10 falharem com taxa 6, repetir uma vez com 8; registrar qual taxa reproduz. A sonda fica fora do
+   commit e a taxa escolhida vale para a Etapa 2.5.
 
-**Commit:** `docs(spec459): CI and local diagnosis of the e2e flakes` (só `docs/spec459/`).
+**Commit:** `docs(spec459): local slow-runner probe and H3 classification` (só `docs/spec459/diagnostico.md` §2).
 
 ### Etapa 1. Testes primeiro: regra de orçamento (R5, R6, I1, I2)
 
 1. **Testes** (`web/tests/perf-budget.test.mjs`): `constantes_iguais_as_de_hoje` (I1); `equivalencia_tabela` (I2, os
-   ≥ 12 casos do R6, comparando `perfVerdict([off, off], [on, on], strict)` com a regra antiga copiada); `abba_usa_maximo`
-   (dev: `off = [16.7, 16.7]`, `on = [16.7, 40]` falha no p90 com limite 35,1); `estrito_toda_amostra_on` (preview:
-   uma das duas amostras `on` com p95 16,8 falha). Rodam vermelhos (módulo ausente).
+   ≥ 12 casos do R6, comparando `perfVerdict([off, off], [on, on], strict)` com a regra antiga copiada);
+   `abba_soma_quadros` (dev: `off` com 100 quadros de 16,7 nas duas amostras; `on` com uma amostra de 100 quadros, 15
+   deles de 50 ms, e outra de 100 quadros de 16,7: o p90 somado é 16,7 e passa; com 15 quadros de 50 ms nas duas, o p90
+   somado é 50 e falha contra 35,07); `estrito_toda_amostra_on` (preview: uma das duas amostras `on` com p95 16,8
+   falha). Rodam vermelhos (módulo ausente).
 2. **Implementação:** `web/e2e/perf-budget.ts`. `npm test` verde.
 3. **Verificação:** `cd web && npm test && npm run typecheck:e2e && npm run lint`.
 
 ### Etapa 2. ABBA e isolamento (R3, R4, R10)
 
-Pula inteira se H3 foi confirmada.
-
-1. `effects.spec.ts`: ABBA nos dois testes, `checkPerf` via `perfVerdict`, `isMotion` com `startsWith`, orçamentos de
-   tempo da §3, comentário de `:480-485`.
-2. Se W ≥ 2: `playwright.config.ts` com o projeto `chromium-motion-perf` e o `grepInvert` (confirmar antes as opções no
+1. `effects.spec.ts`: ABBA nos dois testes, `frameMs` no `measureFlow`, `checkPerf` via `perfVerdict`, `isMotion` com
+   `startsWith`, comentário de `:480-485`.
+2. `playwright.config.ts` com o projeto `chromium-motion-perf` e o `grepInvert` (confirmar antes as opções no
    `test.d.ts` instalado, §3).
 3. `docs/spec208/README.md:57` (R10).
-4. **Verificação local:** `npx playwright test e2e/effects.spec.ts --workers=2` (os 28 testes de efeitos mais os perf;
+4. **Verificação local:** `npx playwright test e2e/effects.spec.ts --workers=2` (os testes de efeitos mais os perf;
    com `dependencies`, o `chromium` filtrado pelo arquivo roda antes), depois
    `npx playwright test --project=chromium-motion-perf --no-deps --repeat-each=3 --workers=1`. Anotar
    `<MEDIR: passed/failed de cada comando e as quatro amostras por fluxo da última rodada>`. Conferir em
    `test-results/results.json` que nenhum `perf:` aparece no projeto `chromium-motion`.
+5. **Sonda de runner lento, depois:** a mesma montagem da Etapa 0.4 (taxa calibrada, mesma carga paralela), agora com a
+   cópia do teste novo rodando no projeto `chromium-motion-perf --no-deps`. A carga paralela continua de propósito: ela
+   mede o efeito do ABBA com soma de quadros; o efeito do isolamento só aparece no CI. Anotar
+   `<MEDIR: falhas/10 depois e o p90 somado on/off do chat de cada rodada>`. Esperado: menos falhas que na Etapa 0.4;
+   se o número não cair, registrar e seguir (o isolamento ainda é provado na Etapa 5).
+6. **Tempo do job:** o perf deixa de correr em paralelo e ganha duas medições por fluxo. Estimativa: +45 s (os 38 s do
+   perf passam de meio worker a serial, e o ABBA soma 5/3); teto da estimativa +64 s. Com o máximo de 1.174 s, o job vai
+   a ~1.220 a 1.238 s. Limite desta spec: **1.350 s (90 % dos 25 min)**, conferido na Etapa 5; acima disso, parar e
+   reportar (o timeout do workflow é protegido).
 
 **Commit:** `test(e2e): balanced ABBA perf sampling in an isolated Playwright project (SPEC-459)`.
 
 ### Etapa 3. FLAKE-5 (R7, R8)
 
 1. **Prova do `a11y-label-in-name` antes:** sonda descartável `web/e2e/_probe-a11y.spec.ts` = cópia do arquivo com
-   `Emulation.setCPUThrottlingRate` 6 num `beforeEach` (sessão CDP como `effects.spec.ts:491,511`). Rodar
+   `Emulation.setCPUThrottlingRate` 6 num `beforeEach` (sessão CDP como `effects.spec.ts:491,509`). Rodar
    `npx playwright test e2e/_probe-a11y.spec.ts --project=chromium --workers=1 --repeat-each=3`. Anotar
    `<MEDIR: falhas por timeout com 30 s, e duração máxima de cada teste>`. Se nenhum teste passar de 20 s, subir a taxa
    para 8 e repetir uma vez; se ainda assim nada estourar, registrar e seguir (a prova "antes" fica com a medição da
    SPEC-436).
 2. **Conserto:** R7 no arquivo real; a mesma sonda com o orçamento novo: `<MEDIR: 0 falhas esperadas; anotar durações>`.
    Apagar a sonda.
-3. **F17:** se o CI da Etapa 0 tiver a mensagem, classificar direto (§3). Senão, sonda descartável
-   `web/e2e/_probe-f17.spec.ts` com o F17 copiado e CPU 4x via CDP, e
+3. **F17, artefatos (coordenador baixa, executor lê):**
+   `gh run download 48377325788 -n frontend-evals-48377325788-2 -D <scratch>/f17-a2`, o mesmo para `-3` e para
+   `gh run download 48389314504 -n frontend-evals-48389314504-1 -D <scratch>/f17-main1` (fora do worktree). Se algum
+   artefato não existir ou não tiver a pasta do F17, anotar e seguir com os que houver.
+4. **F17, leitura do trace (executor):** em cada `trace.zip` da pasta do F17, achar a ação `mouse.down` (o ponto x, y) e
+   o snapshot `before` dela; registrar: o elemento mais alto no ponto (pelo DOM do snapshot: há diálogo, aviso, banner
+   ou dica posicionados sobre o divisor?), a caixa do `.ws-sep` naquele snapshot contra o `handle` calculado, e o
+   `aria-valuenow` logo depois do `up`. Abrir **uma** vez a captura `test-failed-1.png` de cada falha. Anotar
+   `<MEDIR: para cada uma das 3 falhas, elemento no ponto do down, caixa do divisor e classificação (b), (c) ou (d)>`.
+5. **F17, sonda local (só se o trace for inconclusivo):** cópia descartável `web/e2e/_probe-f17.spec.ts` com o F17 e
+   CPU 4x via CDP;
    `npx playwright test e2e/critical-journeys.spec.ts -g "F17 workspace_modes" --project=chromium --repeat-each=10 --workers=2`
-   mais a sonda com `--repeat-each=10 --workers=1`. Anotar `<MEDIR: falhas/10 de cada, 1ª linha de cada erro e duração máxima>`.
-4. Aplicar o caso da árvore. No caso (b), provar o conserto com a mesma sonda: `<MEDIR: falhas/10 depois>`, e escrever no
-   diagnóstico qual linha do erro bate com H5 (ou qual outra leitura foi).
-5. **Critério de parada do F17:** no máximo duas rodadas hipótese → sonda. Se depois disso a causa não estiver
-   provada, vale o caso (d) com os números colhidos; nada de editar o teste por tentativa.
+   e a sonda com `--repeat-each=10 --workers=1`. Anotar `<MEDIR: falhas/10 de cada e 1ª linha de cada erro>`.
+6. Aplicar o caso da árvore. Nos casos (b) e (d), rodar o F17 novo 10 vezes
+   (`--repeat-each=10 --workers=2`): `<MEDIR: falhas/10 depois>`.
+7. **Critério de parada do F17:** no máximo duas rodadas hipótese → sonda. Depois disso vale o que o trace e as sondas
+   mostraram; nada de editar o teste além da mira do ponteiro.
 
 **Commit:** `test(e2e): give the label-in-name axe scans their own time budget (SPEC-459)` e, se houver,
-`test(e2e): read the split divider only after it settles in F17 (SPEC-459)`.
+`test(e2e): aim the F17 divider drag through the locator (SPEC-459)`.
 
 ### Etapa 4. Gates locais
 
@@ -315,28 +357,48 @@ Pula inteira se H3 foi confirmada.
 
 ### Etapa 5. Prova no CI (coordenador)
 
-1. `K = min(10, ceil(ln 0,05 / ln(1 − p)))`, com `p` da Etapa 0.2 (se `p = 0` na janela, K = 5 e a prova vira
-   "sem regressão", registrada assim). `K` calculado: `<MEDIR: K a partir de p>`.
-2. Push da branch `spec-459` e `gh workflow run eval-gates.yml --ref spec-459`, K vezes, uma por vez (o `scope` de
+**K e critério.** A fórmula do rascunho, `K = min(10, ceil(ln 0,05 / ln(1 − p)))`, com p = 3/26 = 0,115 dá
+ceil(24,4) = 25 e cai no teto: **K = 10**. Dez runs com p = 0,115 só dão 70 % de chance (0,885^10 = 0,30) de pegar
+um vermelho se nada mudou, e o risco está concentrado no runner lento (3 de 9; 0 de 17 no rápido): dez runs que caiam
+todos em runner rápido não provam nada. Por isso o critério passa a contar execuções em runner lento:
+
+- **Classificação do runner.** Lento = job ≥ 1.075 s. No diagnóstico as populações estão em 839 a 950 s e 1.112 a
+  1.174 s; o conserto soma ~45 s a todos (Etapa 2.6), e 1.075 s fica no vão com folga dos dois lados. Conferência
+  cruzada: o F17 verde levou ≥ 10,3 s em todas as execuções lentas e ≤ 9,5 s em todas as rápidas; se os dois critérios
+  discordarem numa execução, ela não conta como lenta.
+- **Se a sonda da Etapa 0.4 reproduziu** (≥ 2 de 10 antes) **e a da Etapa 2.5 caiu para 0 de 10:** 10 runs em série,
+  todos verdes, com **≥ 3 em runner lento**; se os 10 tiverem menos de 3 lentos, seguir até 3 lentos ou 15 runs.
+  A prova causal fica na sonda; o CI confirma no ambiente real. (3 lentos verdes sozinhos dão 0,667^3 = 0,30.)
+- **Senão** (a sonda não reproduziu, ou não caiu): o CI é a única prova, e ela precisa de **8 execuções lentas verdes**
+  (0,667^8 = 0,039 < 0,05), com teto de 25 runs; sem 8 lentas em 25, registrar "prova parcial" com os números.
+- Em todos os casos: 0 vermelhos no `:569` e no F17; qualquer vermelho para a série e vai para o critério de parada
+  (§3, "Lote do dono", para o `:569`; árvore do F17 para o F17).
+
+Passos:
+
+1. Push da branch `spec-459` e `gh workflow run eval-gates.yml --ref spec-459`, um run por vez (o `scope` de
    `workflow_dispatch` olha o commit da ponta, `scripts/ci_eval_scope.py:68-72`, e a ponta mexe em `web/`, então o
-   `frontend-selective` roda).
-3. Para cada run: conclusão do `frontend-selective`, status dos dois `perf:` no `results.json`, e o cheque de agendamento
-   da tabela de concorrência. Anotar `<MEDIR: K runs, verdes/K, e para cada run os p90 off/on do chat e do combate>`.
-4. Algum vermelho em `:569`: aplicar o critério de parada da §3 ("Lote do dono"); não mexer em número nenhum.
+   `frontend-selective` roda). Custo: cada run leva ~15 a 20 min; 10 runs, ~3 h; 25, ~8 h.
+2. Para cada run: conclusão do `frontend-selective`, duração do job e população, status dos dois `perf:` e do
+   `deck-combat-342` "shortcuts inert" no `results.json`, o cheque de agendamento da tabela de concorrência e o p90
+   somado on/off do chat e do combate. Anotar `<MEDIR: N runs, verdes/N, lentos/N, maior duração de job e, por run, população e p90 somado on/off do chat>`.
+3. Maior duração de job ≤ 1.350 s (Etapa 2.6).
 
 ## 5. Critérios de aceite
 
-- [ ] `docs/spec459/diagnostico.md` e `ci-perf.jsonl` com R1 e a classificação do R2 (H3 sim ou não, com os números).
+- [x] `docs/spec459/diagnostico.md` §1 e `ci-perf.jsonl` com o R1 (coordenador, `5b39dad8`).
+- [ ] Diagnóstico §2 com a classificação do R2 (H3 descartada, com os três fatos) e as sondas das Etapas 0.4 e 2.5.
 - [ ] `web/tests/perf-budget.test.mjs` verde, com I1, I2 e os ≥ 12 casos do R6; vermelho antes do módulo existir.
-- [ ] `effects.spec.ts` usa `perfVerdict` e ABBA; `git diff` mostra os literais 250, 100, 33.4, 2.1, 50, 16.7 só em
-      `perf-budget.ts` (movidos, não alterados).
-- [ ] Com W ≥ 2: projeto `chromium-motion-perf` com `dependencies`; nenhum `perf:` no projeto `chromium-motion`.
+- [ ] `effects.spec.ts` usa `perfVerdict`, ABBA e p90 sobre os quadros somados; `git diff` mostra os literais 250, 100,
+      33.4, 2.1, 50, 16.7 só em `perf-budget.ts` (movidos, não alterados).
+- [ ] Projeto `chromium-motion-perf` com `dependencies`; nenhum `perf:` no projeto `chromium-motion`.
 - [ ] `retries: 0` intacto (`grep -n "retries: 0" web/playwright.config.ts`).
 - [ ] `a11y-label-in-name.spec.ts` com orçamento de 60 s e a prova da sonda (antes e depois) no diagnóstico.
-- [ ] F17 classificado em (a), (b), (c) ou (d) com a evidência; diff do F17 só no trecho do caso.
+- [ ] F17 classificado em (b), (c) ou (d) com o trace das falhas de CI; diff do F17 só em `:388-395`.
 - [ ] I4: contagem de `expect(` igual antes e depois; I6 e I7 conferidos.
-- [ ] K runs do `eval-gates` com `frontend-selective` verde e os dois `perf:` `passed` (ou o plano B registrado, com os
-      dados, como "não atingido").
+- [ ] Runs da Etapa 5 pelo critério estratificado, com `frontend-selective` verde, os dois `perf:` `passed` e job
+      ≤ 1.350 s (ou o plano B registrado, com os dados, como "não atingido").
+- [ ] `deck-combat-342` "shortcuts inert" verde nos runs da Etapa 5 (vermelho vira follow-up, não conserto aqui).
 - [ ] `npm test`, `typecheck`, `typecheck:e2e`, `lint` e e2e do escopo verdes; `uv run pytest` verde (coordenador, 1×,
       no pouso; a spec não muda Python, então a suíte só confirma que nada quebrou).
 - [ ] Guard de FallbackLLM: não se aplica (sem `with_structured_output`).
@@ -349,58 +411,83 @@ GitHub, o ambiente onde o flake aparece).
 
 ## Não rodou e por quê
 
-- Autoria: nada foi executado (sem Playwright, vitest ou pytest; máquina com RAM perto de 3 GB). Toda medição está
-  marcada `<MEDIR: ...>` para a Etapa 0, 2, 3 e 5.
-- Mensagem de falha do F17: não existe no repositório; depende da Etapa 0.1 ou da sonda da Etapa 3.
-- O executor preenche aqui o que não rodar (por exemplo, sonda que não estourou nem com CPU 8x).
+- Autoria e emenda: nada foi executado (sem Playwright, vitest ou pytest; máquina com RAM perto de 3 GB). Os números
+  de CI vêm do coordenador (`docs/spec459/diagnostico.md` §1); o resto está marcado `<MEDIR: ...>` nas Etapas 0.4, 2, 3,
+  4 e 5.
+- Janela de CI curta (08/12 18:15 a 10/12 00:37): não diz se o `:569` falhava antes de 08/12, e por isso o R2 se apoia
+  na leitura do diff e no fluxo que falha, não numa série longa.
+- O executor preenche aqui o que não rodar (por exemplo, sonda que não reproduziu nem com CPU 8x).
 
 ## 7. Riscos & compatibilidade
 
-- **Afrouxar o alarme de perf.** Os números não mudam (I1). A agregação por máximo em ABBA é equivalente com amostras
-  repetidas (I2); com amostras diferentes, o limite pode subir se o segundo `off` for pior que o primeiro, o que é o
-  efeito desejado de cancelar a deriva. O modo estrito fica mais exigente (toda amostra `on`).
+- **Afrouxar o alarme de perf.** Os números não mudam (I1). Com amostras repetidas a decisão é idêntica (I2). Com
+  amostras diferentes, o p90 somado é uma estimativa com o dobro de quadros: um custo real dos efeitos, presente nas duas
+  amostras `on`, continua passando do limite; um pico isolado numa das duas pesa a metade. O modo estrito fica mais
+  exigente (toda amostra `on`). O que ficaria mais frouxo seria trocar para "máximo das `off`" (ver decisão 2): um único
+  `off` em 33,3 subiria o limite para 69,9.
 - **Perf deixar de rodar.** Com `dependencies`, falha em outro projeto pula o perf; o job já está vermelho, e o I5 exige
-  `passed` nos K runs. Quem roda só o perf localmente usa `--no-deps` (R10).
-- **Tempo do job.** ABBA soma duas medições por fluxo e o isolamento tira o perf do paralelo. A Etapa 0.2 mede a folga
-  até os 25 min; se a soma estimada passar de 80 % do teto, o executor para e reporta antes da Etapa 2 (sem mexer no
-  timeout do workflow, que é protegido).
+  `passed` nos runs da Etapa 5. Quem roda só o perf localmente usa `--no-deps` (R10).
+- **Tempo do job.** +45 s estimados (teto +64 s) sobre o máximo de 1.174 s; limite de 1.350 s (Etapa 2.6).
 - **Orçamento de 60 s no `a11y-label-in-name`.** Um travamento real demora 60 s para aparecer em vez de 30; nada do que
   a regra axe verifica muda. Mesmo padrão do F17/F18/F19 (`critical-journeys.spec.ts:345-346`, "orçamento de tempo
-  próprio, mesmos asserts") e do gate beta (`scripts/beta_gameplay_gate.py:386`, 60 s).
+  próprio, mesmos asserts") e do gate beta (`scripts/beta_gameplay_gate.py:386`, 60 s). No CI o teste leva até 6,9 s.
 - **F17 é jornada dura do eval de frontend** (`web/e2e/critical-journeys.yaml:19`). O arquivo não é protegido e a
-  SPEC-291 já o editou do mesmo jeito; esta spec não otimiza produto, então não há conflito com a regra de integridade
-  de eval. No caso (c), produto e jornada não mudam na mesma tarefa.
+  SPEC-291 já o editou do mesmo jeito; a mira pelo localizador só acrescenta uma pré-condição (o divisor recebe o
+  evento naquele ponto) e não muda nenhum valor esperado. No caso (c), produto e jornada não mudam na mesma tarefa.
+- **Custo de CI da Etapa 5:** de ~3 h (10 runs) a ~8 h (25 runs), em série.
 - Saves, MockLLM, FallbackLLM, quota e latência de produção: não se aplicam.
 
 ## 8. Decisões
 
-Cada decisão tem uma recomendação; a aprovação por delegação segue a recomendação.
+Cada decisão tem uma recomendação; a aprovação por delegação segue a recomendação. As decisões 2, 7, 9 e 10 foram
+revistas ou criadas na emenda de 10/12 e pedem novo ok do coordenador.
 
 1. **Como isolar o perf (R3).** Opções: (a) projeto `chromium-motion-perf` com `dependencies` no
    `playwright.config.ts`; (b) passo separado no workflow com `--workers=1` (protegido, lote do dono); (c) `workers: 1`
    em todo o CI (deixa a suíte inteira mais lenta). **Recomendo (a)**: resolve sem tocar caminho protegido e sem
-   mudar o tempo dos outros testes; (b) fica como plano B (L1).
-2. **Agregação no ABBA (R5).** Opções: máximo das amostras `on` contra máximo das `off`, ou média. **Recomendo o
-   máximo**: um efeito que só às vezes trava continua sendo pego; a média esconderia metade de um pico real. Se a
-   Etapa 5 ainda falhar por contenção, a resposta é o L1, não trocar para média.
+   mudar o tempo dos outros testes; (b) fica como plano B (L1). Os dados confirmam `W = 2` em todas as execuções.
+2. **Agregação no ABBA (R5). Revista em 10/12.** O rascunho recomendou "máximo das `on` contra máximo das `off`", e a
+   aprovação seguiu. Fato novo (diagnóstico §1, "Quantização do p90"): o p90 só assume 16,8, 33,3 ou 50 ms. Com o
+   máximo, o ABBA daria ao `on` duas chances de cair em 50 (em runner lento, de 3/7 para cerca de 1 − (4/7)² ≈ 0,67
+   das execuções com `off` em 16,8) e, ao mesmo tempo, um único `off` em 33,3 levaria o limite a 69,9: mais falso
+   vermelho e mais frouxo no mesmo passo. **Recomendo o p90 sobre os quadros somados** das duas amostras de cada lado:
+   é idêntico à regra de hoje com amostras repetidas (R6), usa o dobro de quadros e não dá duas chances a nenhum dos
+   lados. Long task segue máximo contra máximo (nunca falhou no CI). Se a Etapa 5 ainda falhar por contenção, a
+   resposta é o L1, não mexer na agregação de novo.
 3. **Orçamento do `a11y-label-in-name` (R7).** Opções: 60 s explícito ou `test.slow()` (90 s). **Recomendo 60 s**:
-   cobre a pior medição conhecida (37 s) com folga e é o mesmo valor do gate beta; se a sonda da Etapa 3 mostrar
-   duração acima de 40 s sob CPU 6x, o executor usa 90 s e registra.
+   cobre a pior medição conhecida (37 s, local) com folga, é o mesmo valor do gate beta e fica 8 vezes acima do máximo
+   do CI; se a sonda da Etapa 3 mostrar duração acima de 40 s sob CPU 6x, o executor usa 90 s e registra.
 4. **Se H3 (regressão real) ou o caso (c) do F17 se confirmarem.** Opções: consertar o produto aqui ou abrir spec
    própria. **Recomendo spec própria** (risco `médio`, revisor Sonnet): o teste estaria fazendo o trabalho dele, e
    misturar conserto de produto com ajuste de teste na mesma tarefa fere a regra de integridade de eval do AGENTS.md.
-   Esta spec fecha com o diagnóstico e o FLAKE-5.
-5. **F17 não reproduzido (caso d).** Opções: fechar com o registro ou manter aberto até aparecer. **Recomendo fechar**
-   com N, comandos e a regra de reabertura no diagnóstico: editar uma jornada dura sem causa seria mexer às cegas.
+5. **F17 não reproduzido.** Superada pela emenda: há assinatura de CI. O caso (d) agora cobre "trace inconclusivo" e
+   segue a decisão 9.
 6. **CI contra o build (`RPG_E2E_SERVER=preview`).** A SPEC-276 registra que o preview é estável nesta máquina
    (`specs/SPEC-276-migracao-majors-frontend.md:149`), mas mudar o CI exige o workflow protegido e troca o alarme dev
    pelo critério absoluto (p95 ≤ 16,7 ms) num runner sem GPU, o que tende a falhar mais. **Recomendo não fazer.**
-7. **Prova no CI (Etapa 5).** **Recomendo K pela fórmula** (95 % de confiança de que a taxa caiu abaixo da medida,
-   teto 10) e runs disparados um por vez.
-8. **Risco.** **Recomendo `baixo`**, com testes + lint e o oráculo de equivalência como revisão; sobe para `médio` só
-   pela decisão 4.
+7. **Prova no CI (Etapa 5). Revista em 10/12.** A fórmula dá o teto, K = 10, mas 10 runs mistos só dão 70 % de
+   confiança e podem cair todos em runner rápido, onde o flake nunca apareceu. **Recomendo o critério estratificado da
+   Etapa 5:** com a sonda local reproduzindo e caindo a 0, 10 runs em série com ≥ 3 lentos (até 15); sem isso, 8
+   execuções lentas verdes (até 25 runs). Runs um por vez, para não mudar a carga do runner.
+8. **Risco.** O autor recomendou `baixo`; o coordenador decidiu `médio` com revisor Sonnet na aprovação. Mantido.
+9. **F17 com trace inconclusivo (caso d). Nova.** Opções: fechar sem editar ou aplicar a mira pelo localizador.
+   **Recomendo aplicar a mira**: ela não muda nenhum valor esperado, só exige que o divisor receba o evento no ponto do
+   arrasto, e se a causa for uma camada por cima a próxima falha passa a nomear o elemento em vez de "recebido 50".
+10. **`deck-combat-342.spec.ts:293`. Nova.** Opções: entrar nesta spec, virar spec nova, ou só observar. **Recomendo só
+    observar nos runs da Etapa 5**: o teste já foi consertado pela SPEC-443 R20 (`0e80567c`), as 3 falhas são de shas
+    sem o conserto e as 11 execuções com ele passaram. Abrir requisito ou spec para um conserto já pousado seria
+    trabalho sem causa; um vermelho na Etapa 5 vira follow-up com a mensagem.
 
 ## Histórico
 
 - 2026-12-09: `draft` escrito a partir dos itens 34 e 35 do inventário de follow-ups (autor Opus, sem execução).
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D7 da §8 seguem a recomendação do autor; D8: o coordenador sobe o risco para `médio` com revisor Sonnet, porque a spec muda a forma de medir de um gate de perf; os marcadores `<MEDIR:` são passos de execução das Etapas 0, 2, 3 e 5 e saem preenchidos antes do pouso.
+- 2026-12-10: emenda do autor (Opus) com o diagnóstico de CI do coordenador (`docs/spec459/diagnostico.md` §1,
+  `5b39dad8`). Muda: tabela de dados no §1; H1 vira runner lento + contenção, H2 fica secundária, H3 descartada com
+  gatilho de reabertura (R2); `<MEDIR:` das Etapas 0.1 e 0.2 trocados pelos valores; sonda de runner lento antes e
+  depois (Etapas 0.4 e 2.5); agregação do ABBA de "máximo" para "p90 sobre os quadros somados" (decisão 2); K = 10 pela
+  fórmula, com critério estratificado por runner (Etapa 5, decisão 7); `test.setTimeout` dos perf não muda; limite de
+  tempo do job de 80 % para 1.350 s; árvore do F17 refeita com a assinatura de CI (H5 refutada, H6/H7, leitura do
+  trace, decisão 9); `deck-combat-342.spec.ts:293` registrado como já consertado pela SPEC-443 R20 e só observado
+  (decisão 10); corrigida a leitura "3 de 3 no perf" da cabeça `08d8590d` (foram 1 no perf e 2 no F17) e a ordem das
+  origens (SPEC-438 antes da SPEC-443). Status e risco não mudam.
