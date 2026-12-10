@@ -1,6 +1,6 @@
 # SPEC-458 — Gate local com `env` real, `check_storage` no contrato atual e flakes de relógio
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D9 da §8 seguem a recomendação do autor; pela D4, se o diagnóstico do item 33 apontar para `evals/core`, o executor para e o conserto vira lote `eval-governance` para o dono; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** nada (SPEC-443, 444, 448 e 453, de onde vêm os achados, já são `done`)
 > **Desbloqueia:** suíte completa sem os flakes 31–33 do inventário; smoke `storage` do staging utilizável de novo
@@ -577,3 +577,8 @@ Nenhum dado de jogador é lido.
 - **D9 — FLAKE-1: tirar a comparação de tempo (R11) ou usar mediana de N amostras.** Recomendo **tirar**: a
   docstring promete "zero chamada de ficha", e contagem de chamadas prova isso sem relógio. Mediana só diminuiria a
   frequência da falha.
+
+## Histórico
+
+- 2026-12-09 — draft (autor: spec-author Opus).
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D9 da §8 seguem a recomendação do autor; pela D4, se o diagnóstico do item 33 apontar para `evals/core`, o executor para e o conserto vira lote `eval-governance` para o dono.
