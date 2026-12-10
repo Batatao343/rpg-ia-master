@@ -188,7 +188,7 @@ que espera um lock devolve a versão **commitada** depois da espera; o lock cons
 | veto com transação **aberta** (linha travada) quando o restore chega | restore espera no `for update` | ao commit do veto, o restore lê `vetoed` e recusa; status final `vetoed` | `test_restore_waits_for_veto_and_refuses_local` (2 conexões reais, thread com `join(timeout=10)`, espera por `pg_stat_activity.wait_event_type = 'Lock'` com teto) |
 | restore commitado antes do veto | linha `held` | veto espera e grava `vetoed`; veto vence | `test_veto_after_restore_wins` (dublê) |
 | exclusão de conta apaga a linha entre seleção e restore | linha ausente | `KeyError` capturado; `skipped.missing += 1`; laço continua | `test_reprocess_counts_missing_entry` (dublê) |
-| outro `reprocess` concorrente já restaurou | linha `held` | `PoolStatusConflict`; contado como `status_changed`; nenhuma escrita dupla | `test_reprocess_twice_concurrent_is_idempotent` (dublê, select espião) |
+| outro `reprocess` concorrente já restaurou | linha `held` | `PoolStatusConflict`; contado como `status_changed`; nenhuma escrita dupla | `test_reprocess_rerun_in_selection_window_is_idempotent` (dublê, select espião) |
 | `UPDATE … and status=%s` afeta 0 linhas (defesa R2(b)) | status mudou sem passar pelo `for update` | `PoolStatusConflict` | `test_update_expect_status_conflict_local` (Postgres, sequencial) |
 
 ## 4. Plano passo a passo
@@ -224,7 +224,7 @@ Antes do primeiro teste, ler as seções concorrência, sql-rls e persistência 
    (espião em `store.select` que, depois de devolver as candidatas, veta `pool_npc_ok2` via `admin_veto`;
    afirma `restored == 2`, `skipped == {"status_changed": 1, "missing": 0}`, `pool_npc_ok2` `vetoed` com
    `veto_reason` intacto); `test_reprocess_counts_missing_entry` (espião que apaga a linha do JSON);
-   `test_reprocess_twice_concurrent_is_idempotent`; `test_veto_after_restore_wins`;
+   `test_reprocess_rerun_in_selection_window_is_idempotent`; `test_veto_after_restore_wins`;
    `test_reprocess_logs_one_admin_action_per_entry` (com `--limit 2`, exatamente 2 linhas
    `pool.admin_action`, todas `op == "reprocess"`, parse do JSON da linha);
    `test_reprocess_skipped_log_has_no_content` (nome, persona e `veto_reason` fora do log; `status` é
@@ -355,6 +355,9 @@ pelo `audit-local`; aprovação pelo coordenador por delegação, seguindo a rec
 - `PoolStatusConflict` no caminho R2(b) (rowcount 0) usa o status lido sob o lock, não relido.
 - Teste interleaved: a thread captura só `PoolStatusConflict`/`KeyError`/`ValueError` (BLE001).
 - `test_restore_waits_for_veto_and_refuses_local` e `test_update_expect_status_conflict_local` não rodaram aqui (sem Postgres, D-36): coletam e ficam `skipped`.
+
+- Revisão P3-1: a sonda de `test_restore_waits_for_veto_and_refuses_local` filtra pelo `backend_pid` da conexão do restore (`worker.info.backend_pid`), não só pelo banco; a mensagem de falha mostra o que foi visto.
+- Revisão P3-2: `test_reprocess_rerun_in_selection_window_is_idempotent` virou `test_reprocess_rerun_in_selection_window_is_idempotent` (janela simulada, síncrona); a concorrência real é a do `_local`.
 
 ## Histórico
 

@@ -549,15 +549,18 @@ def test_restore_waits_for_veto_and_refuses_local():
             thread = threading.Thread(target=restore, daemon=True)
             thread.start()
             deadline = time.monotonic() + 10
+            worker_pid = worker.info.backend_pid  # so a conexao do restore conta (nao outra sessao)
+            seen = None
             while time.monotonic() < deadline:  # o restore tem de estar ESPERANDO o lock
-                waiting = probe.execute(
-                    "select 1 from pg_stat_activity where wait_event_type='Lock' "
-                    "and datname=current_database() and pid<>pg_backend_pid()"
+                seen = probe.execute(
+                    "select wait_event_type from pg_stat_activity where pid=%s", (worker_pid,)
                 ).fetchone()
-                if waiting:
+                if seen and seen["wait_event_type"] == "Lock":
                     break
                 time.sleep(0.05)
-            assert waiting, "restore nao ficou esperando o lock da linha"
+            assert seen and seen["wait_event_type"] == "Lock", (
+                f"restore (pid {worker_pid}) nao ficou esperando o lock da linha; visto: {seen}"
+            )
             assert thread.is_alive()
             holder.commit()
             thread.join(timeout=10)

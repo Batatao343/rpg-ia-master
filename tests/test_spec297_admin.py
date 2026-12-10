@@ -274,7 +274,9 @@ def test_reprocess_counts_missing_entry(tmp_path, capsys):
     assert store.get("pool_npc_ok2") is None
 
 
-def test_reprocess_twice_concurrent_is_idempotent(tmp_path, capsys, caplog):
+def test_reprocess_rerun_in_selection_window_is_idempotent(tmp_path, capsys, caplog):
+    """Janela SIMULADA (sincrona, sem thread): um 2o reprocess roda entre a selecao e o restore do
+    1o. A concorrencia real (duas conexoes, lock de linha) e a do teste `_local` do Postgres."""
     store = make_store(tmp_path)
     _seed_reprocess(store)
     _spy_after_select(store, lambda: pool_admin.reprocess(store, apply=True))
