@@ -1,6 +1,6 @@
 # SPEC-471: Telemetria, repassadores de log fora do catálogo de eventos
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 começa depois da 458 e da 469 na `main`, D2 detecção automática, D3 o gerador resolve o evento em variável, D4 e D5 não nesta spec; o `reason` dos `*.fallback` e o `rpg.cron` viram spec própria; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-262 (`done`: catálogo gerado e `tests/test_log_event_registry.py`). Sem dependência dura de outra spec: o detector desta spec mora no gerador e não reusa o da SPEC-469 (ver §3.5). Ordem recomendada: começar depois que a SPEC-458 (`implemented`, mexe em `main()` do mesmo gerador) e a SPEC-469 (`approved`, mexe no mesmo arquivo de teste) estiverem na `main` (§8 D1).
 > **Desbloqueia:** fecha o achado registrado no Fora de escopo da SPEC-469 (`git show spec-469:specs/SPEC-469-telemetria-campo-de-evento-com-chave-redigida.md`, linha de Status e Fora de escopo: "registrar os forwarders `_log` em `WRAPPERS`"); com a 469 pousada, os campos novos passam a ser vigiados pelo gate de chave redigida dela sem código extra.
@@ -251,3 +251,4 @@ Todas vetáveis pelo dono.
 ## Histórico
 
 - 2026-12-10: draft (autor: spec-author Opus), a partir do achado do autor da SPEC-469 (Fora de escopo e aprovação da 469: os repassadores `_log` fora do catálogo viram spec própria).
+- 2026-12-10 — approved (coordenador, por delegação): D1 começa depois da 458 e da 469 na `main`, D2 detecção automática, D3 o gerador resolve o evento em variável, D4 e D5 não nesta spec; o `reason` dos `*.fallback` e o `rpg.cron` viram spec própria.
