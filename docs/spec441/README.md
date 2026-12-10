@@ -43,6 +43,15 @@ A janela abre no `--apply` do reprocesso (09/12, 17:26) e fecha 24 h depois (10/
 | (e) `pool.text_fitted` em ≤ 5 % das submissões NPC | 1 em 5 submissões (amostra pequena) | inconclusivo; medir em 24 h |
 | (f) pgTAP e `tests/test_spec297_shared_pool_local.py` verdes, sem skip | `audit-local` verde na branch e na `main` | atende |
 
+**Releitura de (c) e (e) às 24 h (10/12, 17:33 UTC, coordenador, só contagens).** O plano da Vercel retém log de runtime por cerca de 1 h (`vercel logs --since` 24 h volta "outside the available retention"), então os eventos de app só são lidos na última hora; o resto da janela vem do banco e dos `postgres_logs`.
+
+| Critério | Leitura | Situação |
+|---|---|---|
+| (c) | `postgres_logs` de 09/12 17:40 a 10/12 17:26 (depois da contração): 0 `permission denied`. Log de app retido (10/12 15:52 a 17:33): 0 `pool.promote_failed`, 0 `npc.pool_own_read_failed`, 0 `bestiary.pool_view_failed`, 0 `npc.pool_submit_failed`. Banco, entradas da janela: 0 com tentativa registrada, 0 `held` vencida, 0 `eval_unavailable` no pool inteiro | atende (eventos de app só na hora retida; banco sem rastro de falha) |
+| (e) | Log retido: 0 `pool.text_fitted` em 4 `pool.submitted` NPC. Banco: 31 NPCs submetidos na janela, 1 com campo a menos de 5 % do teto (máximos: `persona` 2.250 de 2.400, `appearance` 1.064 de 1.100, `role` 113 de 120), ou seja, no máximo 1 de 31 (3,2 %) pode ter sido cortado | atende (limite superior indireto, ≤ 5 %) |
+
+Com (b) relido depois da SPEC-464 (76,5 %, seção abaixo), os seis critérios do R15 atendem. Ligar o pool em produção é decisão do dono.
+
 **Leitura.** O conserto de formato fez o que prometia: nenhuma das 101 entradas voltou a ser barrada por tamanho de
 texto ou formato de id, e a contração não quebrou leitura nem escrita. O que segura o critério (b) é outra coisa:
 das 101 reprocessadas, o avaliador rejeitou 51 por `eval_lore` (45 delas de Nova Arcádia). Com isso a taxa de

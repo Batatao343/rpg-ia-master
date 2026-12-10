@@ -17,7 +17,7 @@
 
 ## Próximos passos
 
-1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
+1. **441, R15 completo em 10/12:** (b) 76,5 % depois da 464, (c) e (e) atendem; ligar o pool em produção é decisão do dono.
 2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte.
 3. **Onda de follow-ups (452 a 474; itens em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452 a 454, 457 e 460; em revisão 458; aprovadas 459, 465, 467 e 468; em `draft` as demais. Depois: eval do arquivista (422 R12b) e flags de 25/01.
 4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging.

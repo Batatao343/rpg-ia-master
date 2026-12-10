@@ -1,6 +1,6 @@
 # SPEC-476 — Combate: o consumo de `encounter_eff_danger` sai no retorno do nó, sem mutar o `world` de entrada
 
-> **Status:** `implemented` (10/12: revisão Opus APPROVED (só P3); red_green 3/5 com R4 e R8 verdes de propósito; antes: 10/12; D1 (a), D2 (a), D3 sem achado: ver Desvios)
+> **Status:** `done` (10/12: pousada em `1424f67b`, PR #130; CI verde na cabeça: validate 48603775967, eval-gates 48603778310, audit-local 48603776042) · antes `implemented` (10/12: revisão Opus APPROVED (só P3); red_green 3/5 com R4 e R8 verdes de propósito; antes: 10/12; D1 (a), D2 (a), D3 sem achado: ver Desvios)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Origem:** P3-2 da revisão da SPEC-467 (`handoffs/SPEC-467-sol-review.md:77`, `:121-123`; `specs/SPEC-467-combate-fim-normal-muta-card-usage-e-archive-due-em-simulacao.md:337`).
 > **Depende de:** SPEC-467 (isolação de `player`/`enemies`/`combat`/`party`, `done`, `6a16cd9f`), SPEC-382 (golden do nó, `done`), SPEC-233 (flag one-shot `encounter_eff_danger`, `done`).
@@ -115,7 +115,7 @@ Registrar o vermelho na base com `bash scripts/dev/red_green.sh` (ou à mão, `-
 - [x] Golden da SPEC-382 verde sem regravar
 - [x] `agents/combat.py` ≤ 3.884 linhas; funções novas ≤ 60 linhas
 - [x] `ruff check` limpo; `pt.sh --gates` verde
-- [ ] `uv run pytest` verde (suíte completa offline, rodada pelo coordenador no pouso)
+- [x] `uv run pytest` verde (suíte completa offline, rodada pelo coordenador no pouso)
 - [x] Guard de FallbackLLM: N/A (nenhum structured output novo)
 - [x] Saves antigos continuam carregando (I5)
 
@@ -159,3 +159,5 @@ N/A: o caminho alterado não chama LLM (consumo da flag e montagem do retorno, `
 - `carry_world` recebe também o `contador` de `creature_gen` (SPEC-361 R4), para o bloco ficar dentro do orçamento de `agents/combat.py` (3.880 linhas, saldo -4). `own_world` é genérico (`[S: Mapping]`) para o `type_gate` aceitar `GameState`.
 - `services/combat_input.py` entrou no `include` do basedpyright (`pyproject.toml`) e a baseline de tipos encolheu (`agents/combat.py` -4 `reportArgumentType`, -1 `reportCallIssue`).
 - 2026-12-10 — - 2026-12-10 — Revisão Opus (sol): APPROVED; 271 testes focados verdes, red_green 3/5 (R4 e R8 guardas verdes antes e depois, --allow-green), P3-1 a P3-3 sem bloqueio; handoffs/SPEC-476-sol-review.md.
+- 2026-12-10 — done (coordenador): pousada em `1424f67b` (PR #130) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): revisão Opus APPROVED, CI completo verde na cabeça do PR (suíte, e2e e `audit-local`).
