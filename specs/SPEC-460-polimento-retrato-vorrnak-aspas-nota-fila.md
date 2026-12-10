@@ -1,6 +1,6 @@
 # SPEC-460 — Polimentos: retrato do Vorrnak no chip, aspas da fala de NPC e nota da fila no combate de cartas
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12, executor; falta suíte completa no CI e revisão) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-445 (`done`: retratos do bestiário, smoke com o achado do Vorrnak), SPEC-437 (`done`: marcação de aspas, invariantes I3/I4), SPEC-427 (`done`: fila de uma ação), SPEC-436 (`done`: fila ligada por padrão).
 > **Desbloqueia:** fecha os itens 36, 37, 38 e 39 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:46-49` (445-Vorrnak, 437-L1, 437-L2, 427-R3-P3-2 e R3-P3-1).
@@ -186,16 +186,16 @@ Nada de thread ou async no servidor. No cliente, a ordem dos efeitos no mesmo co
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R4: `object-position: 30% 50%` no chip; e2e do R2 vermelho antes e verde depois nas duas larguras; capturas antes/depois dos 4 chips em `docs/spec460/` conferidas; frase da faixa 13–69 % no guia.
-- [ ] R5–R11: casos novos de `CASOS` com o vermelho esperado antes; limite conhecido fixado com docstring; I1–I3 verdes com 3 sementes.
-- [ ] R12–R15: e2e novo vermelho antes e verde depois nas duas larguras; `devolve l`, `I2 corrida` e os dois "com o Baralho" verdes.
-- [ ] R16: §8 D4 aplicada (nenhum diff em `turnLock.ts`, `useTurn.ts` ou testes da trava).
-- [ ] Tabela de mutação (Etapa 4.1) com m1–m3 vermelhos e diff limpo depois.
-- [ ] R17: gates verdes, `dup_helpers` sem repetição, nenhum `skip`/`xfail`/`test.skip` novo.
+- [x] R1–R4: `object-position: 30% 50%` no chip; e2e do R2 vermelho antes e verde depois nas duas larguras; capturas antes/depois dos 4 chips em `docs/spec460/` conferidas; frase da faixa 13–69 % no guia.
+- [x] R5–R11: casos novos de `CASOS` com o vermelho esperado antes; limite conhecido fixado com docstring; I1–I3 verdes com 3 sementes.
+- [x] R12–R15: e2e novo vermelho antes e verde depois nas duas larguras; `devolve l`, `I2 corrida` e os dois "com o Baralho" verdes.
+- [x] R16: §8 D4 aplicada (nenhum diff em `turnLock.ts`, `useTurn.ts` ou testes da trava).
+- [x] Tabela de mutação (Etapa 4.1) com m1–m3 vermelhos e diff limpo depois.
+- [x] R17: gates verdes, `dup_helpers` sem repetição, nenhum `skip`/`xfail`/`test.skip` novo.
 - [ ] `uv run pytest` verde (suíte completa, coordenador no pouso).
 - [ ] Revisão Sonnet `APPROVED`/`APPROVED_WITH_FOLLOWUPS`.
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
-- [ ] Saves antigos: carregam iguais (nenhum formato muda; a marcação só vale para falas novas e nada é re-marcado no load; `classify_npc_speech` só é chamado em `agents/npc.py:1307`).
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output` novo).
+- [x] Saves antigos: carregam iguais (nenhum formato muda; a marcação só vale para falas novas e nada é re-marcado no load; `classify_npc_speech` só é chamado em `agents/npc.py:1307`).
 
 ## 6. Smoke test com LLM real
 
@@ -229,7 +229,13 @@ Smoke visual (coordenador, local, sem LLM): `npm run build`, subir a API com `RP
 
 ## Desvios
 
-(preenchido pelo executor)
+(preenchido pelo executor, 09/12)
+
+- **Etapa 0 (a), hipótese confirmada.** O efeito de `base.seq` roda na montagem depois do da remontagem e apaga a `liveNote`: após a volta à partida, `.ws-composer > .sr-only[aria-live]` fica `""` (sonda temporária, revertida), enquanto a nota visível ("você saiu da partida") permanece. Não consertado aqui (Fora de escopo): vira follow-up (o leitor de tela não anuncia a devolução da remontagem).
+- **Etapa 0 (b).** Na corrida I2, o `giveBack` de `sent-elsewhere` vê `base.seq` **antigo** (1); o `seq` do turno manual (2) só chega depois. Referência do R14 = `base.seq + 1`; a devolução comum usa `base.seq`. Os e2e `:398` e `:439` seguem verdes sem edição.
+- **R3.** Capturas em `docs/spec460/chip-<sujeito>-{antes,depois}.png` (1440 px, `thumb` real, 72 px; geradas por spec temporário, não versionado). Conferência visual: Urso-de-Espinha, Urso-Titã e General sem Nome seguem com cabeça e corpo; no Vorrnak a arte é escura e o chip é pequeno, então a leitura é limitada: o recorte deslocou a janela para a esquerda (cabeça mais presente), sem prova pixel a pixel. A prova automática é o `object-position` do e2e.
+- **Mutação (Etapa 4.1), todas vermelhas e revertidas:** m1 (tirar a condição d) derruba `17-fala-e-narracao`; m2 (`_insert_close` fixo em `"`) derruba `19-fecha-curva`; m3 (`base.seq > noteSeq.current` → `true`) derruba `devolve l` e `I2 corrida`, nas duas larguras.
+- **R17.** `hypothesis` com `.hypothesis` limpa e sementes 1, 2 e 3: 72 passed em cada uma; o contraexemplo da SPEC-465 não apareceu. `--gates` verde; `dup_helpers` sem repetição.
 
 ## Histórico
 
