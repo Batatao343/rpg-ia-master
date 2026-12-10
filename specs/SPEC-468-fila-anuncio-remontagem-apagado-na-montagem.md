@@ -1,6 +1,6 @@
 # SPEC-468 - Fila de uma ação: o anúncio da remontagem não pode ser apagado na montagem, e anúncio antigo não se repete
 
-> **Status:** `implemented` (10/12: executor; ver Desvios) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor (ref com o último par `seq`/`stage`; R4 incluído; `sent-elsewhere` documentado sem código, com a sonda da Etapa 0 registrada; região viva escondida no celular vai para spec própria, a reservar); os dois marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12: revisão Sonnet APPROVED_WITH_FOLLOWUPS, sem P0-P1; antes: 10/12: executor; ver Desvios) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor (ref com o último par `seq`/`stage`; R4 incluído; `sent-elsewhere` documentado sem código, com a sonda da Etapa 0 registrada; região viva escondida no celular vai para spec própria, a reservar); os dois marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-427 (`done`: fila de uma ação, R11 da remontagem, R14 da região viva), SPEC-436 (`done`: fila ligada por padrão), SPEC-460 (`done` em `870de348`: `noteSeq`, expiração da nota visível, R12 a R14).
 > **Desbloqueia:** fecha o item 44 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:54` e o P3-3 de `handoffs/SPEC-460-sol-review.md:11`.
@@ -145,7 +145,7 @@ Sem thread, async ou cancelamento no servidor. No cliente, a ordem dos efeitos n
 - [ ] `uv run pytest` verde (suíte completa, coordenador no pouso; esta spec não toca Python).
 - [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`).
 - [x] Saves antigos: não se aplica (nenhum formato persistido muda; `chatSessionStore` não é persistido, SPEC-427 R11).
-- [ ] Revisão Sonnet (domínio concorrência) sem P1 nem P2 abertos.
+- [x] Revisão Sonnet (domínio concorrência) sem P1 nem P2 abertos. — APPROVED_WITH_FOLLOWUPS (`handoffs/SPEC-468-sol-review.md`)
 
 ## 6. Smoke test com LLM real
 
@@ -184,3 +184,4 @@ Não se aplica: nada passa por LLM. Smoke opcional do coordenador, local, sem LL
 
 - 2026-12-09 - draft (autor: spec-author Opus), a partir do item 44 de `docs/auditorias/followups-leva-435-451-2026-12-09.md` e do P3-3 de `handoffs/SPEC-460-sol-review.md`, com análise de variantes (R4 novo; D3 e D4).
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor (ref com o último par `seq`/`stage`; R4 incluído; `sent-elsewhere` documentado sem código, com a sonda da Etapa 0 registrada; região viva escondida no celular vai para spec própria, a reservar); os dois marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso.
+- 2026-12-10 — Revisão independente (Sonnet, papel sol): APPROVED_WITH_FOLLOWUPS; 3 e2e novos vermelhos com o hook da main e verdes na branch; dois P2 sem ação exigida em handoffs/SPEC-468-sol-review.md.
