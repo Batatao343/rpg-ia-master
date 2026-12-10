@@ -181,6 +181,7 @@ include = [
     "agents/storyteller.py",
     "agents/world_simulator.py",
     "services/chronicle_compression.py",
+    "services/combat_input.py",
     "services/creature_gen.py",
     "services/daily_spend_cap.py",
     "services/death_flow.py",

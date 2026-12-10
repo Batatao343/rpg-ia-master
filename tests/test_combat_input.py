@@ -198,8 +198,9 @@ class _Dual:
             if not ligado:
                 m.setattr(combat_input, "isolate", lambda s: s)
             out = self.original(entrada)
-        # `entrada` é o objeto que o canal guarda: a escrita in place em chave fora de
-        # `MUTATED_KEYS` (ex.: `world.pop("encounter_eff_danger")`) vale nos dois modos.
+        # `entrada` é a entrada de `_combat_node`: a escrita in place em chave fora de
+        # `MUTATED_KEYS` (ex.: `world.pop("encounter_eff_danger")`) vale nos dois modos; o embrulho
+        # `combat_node` (SPEC-476) a isola do chamador com `own_world` e devolve o `world`.
         if ligado:  # I1: com a isolação, as quatro chaves da entrada não mudam
             assert all(entrada.get(k) == snap.get(k) for k in combat_input.MUTATED_KEYS)
         return _efetivo(entrada, out), out

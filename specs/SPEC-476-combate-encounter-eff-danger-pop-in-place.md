@@ -1,6 +1,6 @@
 # SPEC-476 — Combate: o consumo de `encounter_eff_danger` sai no retorno do nó, sem mutar o `world` de entrada
 
-> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 (a) embrulho com `world` próprio, D2 (a) devolver quando divergir, D3 escrita aninhada vira spec própria)
+> **Status:** `implemented` (10/12; D1 (a), D2 (a), D3 sem achado: ver Desvios)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Origem:** P3-2 da revisão da SPEC-467 (`handoffs/SPEC-467-sol-review.md:77`, `:121-123`; `specs/SPEC-467-combate-fim-normal-muta-card-usage-e-archive-due-em-simulacao.md:337`).
 > **Depende de:** SPEC-467 (isolação de `player`/`enemies`/`combat`/`party`, `done`, `6a16cd9f`), SPEC-382 (golden do nó, `done`), SPEC-233 (flag one-shot `encounter_eff_danger`, `done`).
@@ -43,7 +43,7 @@ O mesmo arquivo já tem o padrão certo: `encounter_surprise` é consumido com `
 
 - Mudar **quando** a flag é consumida (só no spawn, `agents/combat.py:2997-3000`) e o caso "flag presente sem spawn". R8 fixa o comportamento atual, e o storyteller já limpa a flag no turno seguinte (`agents/storyteller.py:1813`, `:1841`, `:1983`).
 - Isolar `world` inteiro em `combat_input.MUTATED_KEYS`, com cópia funda de `world` a cada turno (alternativa c da D1).
-- Escritas **aninhadas** no `world` de entrada (`world["x"]["y"] = …`). A cópia da D1 é rasa. A Etapa 0 mede se elas existem: `<MEDIR: auditoria da Etapa 0.2>`. Se existir alguma, vira achado no registro e spec própria (D3).
+- Escritas **aninhadas** no `world` de entrada (`world["x"]["y"] = …`). A cópia da D1 é rasa. A Etapa 0 mede se elas existem: medido (Etapa 0.2): nenhuma. Se existir alguma, vira achado no registro e spec própria (D3).
 - Os helpers `_apply_encounter_budget` e `_spawn_v4_enemies` chamados direto por teste (`tests/test_encounter_manifest.py:203`, `tests/test_encounter_identity_repro.py:154`) continuam fazendo `pop` no `state` que recebem. O contrato é do nó.
 - O `pop` e a gravação in place de `check_encounter` (`world_utils.py:1275-1328`), que operam na cópia do storyteller.
 - Saída antecipada, isolação das quatro chaves e `archive_due`: ficaram na SPEC-467.
@@ -77,7 +77,7 @@ Desenho recomendado (D1-a, D2-a). Sem LLM e sem campo novo.
 
     O `pop` de `:967` **não muda**: passa a cair na cópia de `state_in`. `_combat_node` e a isolação da SPEC-467 ficam intactos, e o `_Dual` de `tests/test_combat_input.py:185-226`, que embrulha `_combat_node`, continua válido.
   - `tests/test_combat_input.py:200-201` — o comentário passa a dizer que o `pop` cai na entrada de `_combat_node` e que o embrulho `combat_node` o isola. Muda só o comentário.
-- **Orçamento de tamanho:** `agents/combat.py` está no teto (`tests/size_budget.json:9`, 3.884 linhas), e o embrulho tem 19 linhas. O saldo em `agents/combat.py` tem de ficar ≤ 0; por exemplo, as linhas 2226-2230 do `world` de `creature_gen` podem ir para `carry_world`. Depois da Etapa 2: `<MEDIR: wc -l agents/combat.py>`, que tem de dar 3.884 ou menos.
+- **Orçamento de tamanho:** `agents/combat.py` está no teto (`tests/size_budget.json:9`, 3.884 linhas), e o embrulho tem 19 linhas. O saldo em `agents/combat.py` tem de ficar ≤ 0; por exemplo, as linhas 2226-2230 do `world` de `creature_gen` podem ir para `carry_world`. Depois da Etapa 2: 3.880 (medido), que tem de dar 3.884 ou menos.
 - **Ordem no retorno.** `carry_world` só acrescenta `world` quando o retorno não o traz. Quando traz (surpresa `:3171`, `creature_gen` `:2228`, fuga `:3845`), esse `world` já parte da cópia consumida, porque dentro do nó `t.world` e `state.get("world")` são o `world` de `state_in`.
 
 ### Concorrência
@@ -88,8 +88,8 @@ N/A — sem thread/async/cancelamento.
 
 ### Etapa 0 — medições (executor, antes do código)
 
-1. Rodar `bash scripts/dev/pt.sh tests/test_combat_input.py tests/test_spec382_node_golden.py tests/test_encounter_lifecycle_reload.py tests/test_combat_early_close.py` na base, que tem de ficar verde: `<MEDIR: contagem de testes verdes na base>`.
-2. Auditar a escrita no `world` de entrada dentro de `_combat_node` e dos helpers (`_apply_weather_hazard`, `fauna_tramas.stages_for`, `_flee_alert_world`, `_opening_initiator`, `close_no_active`). A sondagem roda fora do repo (scratchpad), sobre os 34 casos de `combat_node` do golden, com `world` envolto num dict que registra `__setitem__`/`pop`/`setdefault`/`update`, inclusive nos aninhados. Resultado esperado: só `:967`. `<MEDIR: lista de escritas no world de entrada, primeiro nível e aninhadas>`. Em `agents/combat.py`, um `Grep` de `world[...] =` e `world.pop|setdefault|update` acha só `:967` e `:2229` (esta numa cópia).
+1. Rodar `bash scripts/dev/pt.sh tests/test_combat_input.py tests/test_spec382_node_golden.py tests/test_encounter_lifecycle_reload.py tests/test_combat_early_close.py` na base, que tem de ficar verde: 224 passed.
+2. Auditar a escrita no `world` de entrada dentro de `_combat_node` e dos helpers (`_apply_weather_hazard`, `fauna_tramas.stages_for`, `_flee_alert_world`, `_opening_initiator`, `close_no_active`). A sondagem roda fora do repo (scratchpad), sobre os 34 casos de `combat_node` do golden, com `world` envolto num dict que registra `__setitem__`/`pop`/`setdefault`/`update`, inclusive nos aninhados. Resultado esperado: só `:967`. medido: só `agents/combat.py:967` (ver Desvios). Em `agents/combat.py`, um `Grep` de `world[...] =` e `world.pop|setdefault|update` acha só `:967` e `:2229` (esta numa cópia).
 
 ### Etapa 1 — testes que falham antes (commit só de teste)
 
@@ -111,13 +111,13 @@ Registrar o vermelho na base com `bash scripts/dev/red_green.sh` (ou à mão, `-
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R8 com teste; os marcados "vermelho hoje" reprovam na base (red/green registrado na spec)
-- [ ] Golden da SPEC-382 verde sem regravar
-- [ ] `agents/combat.py` ≤ 3.884 linhas; funções novas ≤ 60 linhas
-- [ ] `ruff check` limpo; `pt.sh --gates` verde
+- [x] R1–R8 com teste; os marcados "vermelho hoje" reprovam na base (red/green registrado na spec)
+- [x] Golden da SPEC-382 verde sem regravar
+- [x] `agents/combat.py` ≤ 3.884 linhas; funções novas ≤ 60 linhas
+- [x] `ruff check` limpo; `pt.sh --gates` verde
 - [ ] `uv run pytest` verde (suíte completa offline, rodada pelo coordenador no pouso)
-- [ ] Guard de FallbackLLM: N/A (nenhum structured output novo)
-- [ ] Saves antigos continuam carregando (I5)
+- [x] Guard de FallbackLLM: N/A (nenhum structured output novo)
+- [x] Saves antigos continuam carregando (I5)
 
 ## 6. Smoke test com LLM real
 
@@ -151,3 +151,10 @@ N/A: o caminho alterado não chama LLM (consumo da flag e montagem do retorno, `
 
 - 2026-12-10 — criada (`draft`) a partir do P3-2 da revisão da SPEC-467.
 - 2026-12-10 — approved (coordenador, por delegação): D1 (a), D2 (a), D3 spec própria se a Etapa 0.2 achar escrita aninhada.
+- 2026-12-10 — implemented. Evidência: vermelho na base (4 de 9 casos novos reprovam: `entrada_intacta_no_spawn[on|off]`, `com_criatura_nova`, `em_simulacao`), verde depois; 232 passed nos 4 arquivos da Etapa 0 + 88 nos 6 da Etapa 2; golden sem regravar.
+
+## Desvios
+
+- **Etapa 0.1:** base 224 passed (4 arquivos, `-n 0`). **Etapa 0.2:** sonda fora do repo (dict/list instrumentados, por identidade para não contar cópias) sobre os 33 casos de `combat_node` do golden (COMBAT_CASES + CAMPAIGN_CASES; a spec dizia 34): única escrita no `world` de entrada é o `pop` de `:967` (18 ocorrências), nenhuma aninhada. D3 não disparou: nenhuma spec nova.
+- `carry_world` recebe também o `contador` de `creature_gen` (SPEC-361 R4), para o bloco ficar dentro do orçamento de `agents/combat.py` (3.880 linhas, saldo -4). `own_world` é genérico (`[S: Mapping]`) para o `type_gate` aceitar `GameState`.
+- `services/combat_input.py` entrou no `include` do basedpyright (`pyproject.toml`) e a baseline de tipos encolheu (`agents/combat.py` -4 `reportArgumentType`, -1 `reportCallIssue`).

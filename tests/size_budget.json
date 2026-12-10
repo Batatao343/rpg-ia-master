@@ -6,7 +6,7 @@
  },
  "files": {
   "agents/archivist.py": 1196,
-  "agents/combat.py": 3884,
+  "agents/combat.py": 3880,
   "agents/npc.py": 1548,
   "agents/storyteller.py": 3008,
   "api_presenters.py": 1347,

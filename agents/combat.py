@@ -2218,16 +2218,12 @@ def combat_node(state: GameState):
     from services import mechanics_trace as _mt
 
     token = _cg.CONTADOR_ATUALIZADO.set(None)
+    state_in = combat_input.own_world(state)  # SPEC-476: o `pop` da flag não toca a entrada
     try:
         with _mt.scope():
-            result = _combat_node(state)
+            result = _combat_node(state_in)
             _mt.emit_turn_logs()
-        contador = _cg.CONTADOR_ATUALIZADO.get()
-        if contador is not None and isinstance(result, dict):
-            # SPEC-361 R4: o spawn gerou criatura NOVA; o contador do jogo vai para o estado.
-            world = dict(result.get("world") or state.get("world") or {})
-            world["creature_gen"] = {"novas": int(contador[0]), "ultimo_turno": int(contador[1])}
-            result["world"] = world
+        result = combat_input.carry_world(state, state_in, result, _cg.CONTADOR_ATUALIZADO.get())
     finally:
         _cg.CONTADOR_ATUALIZADO.reset(token)
     return result
