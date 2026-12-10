@@ -578,17 +578,58 @@ def test_restore_waits_for_veto_and_refuses_local():
 
 
 # --- SPEC-466: veto e exclusao na janela de `promote_due` (writer guardado) ------------------------
+def _insert_full_sql(db, e):
+    """Como `_insert_sql`, mas com documento, legenda e semente: a entrada passa nos validadores."""
+    from psycopg.types.json import Jsonb
+
+    db.execute(
+        """insert into app.shared_pool (entry_id, namespace, status, region_id, name, name_fold,
+           name_origin, document, legend, seed, seed_signature, origin_owner_id, origin_game_id,
+           created_at, promote_after)
+           values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            e.entry_id,
+            e.namespace.value,
+            e.status.value,
+            e.region_id,
+            e.name,
+            e.name_fold,
+            e.name_origin,
+            Jsonb(e.document),
+            e.legend,
+            Jsonb(e.seed.model_dump()) if e.seed else None,
+            e.seed_signature,
+            e.origin_owner_id,
+            e.origin_game_id,
+            e.created_at,
+            e.promote_after,
+        ),
+    )
+
+
 def test_promote_due_keeps_veto_made_during_eval_local(db, store):
     from services import shared_pool as sp
     from services.shared_pool_models import PoolStatus
-    from tests.spec297_support import FakeJudge
+    from tests.spec297_support import FakeJudge, npc_doc, seed
 
     _as_system(db)
     due = NOW - timedelta(hours=1)
     ids = {}
-    for name in ("Alvo Vetado", "Alvo Apagado"):
-        e = entry(entry_id=f"pool_npc_{name[5:9].lower()}466", owner=uuid4(), name=name)
-        _insert_sql(db, e.model_copy(update={"promote_after": due}))
+    personas = (  # documento completo: `_insert_sql` grava `document` vazio e o validador rejeita antes do juiz
+        "Barqueiro rouco que cobra em moedas mordidas e odeia chuva.",
+        "Escriba de dedos manchados, copia cartas alheias sem ler.",
+    )
+    seeds = ("man_bate_o_dedo", "man_fala_baixo")
+    for name, mann, persona in zip(("Alvo Vetado", "Alvo Apagado"), seeds, personas):
+        e = entry(
+            entry_id=f"pool_npc_{name[5:9].lower()}466",
+            owner=uuid4(),
+            name=name,
+            sd=seed(mannerism_id=mann),
+            doc=npc_doc(name, persona=persona),
+            promote_after=due,
+        )
+        _insert_full_sql(db, e)
         ids[name] = e.entry_id
     judge = FakeJudge()
 
