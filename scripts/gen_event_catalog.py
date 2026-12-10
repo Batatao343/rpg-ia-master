@@ -11,9 +11,10 @@ Varre o codigo (AST) atras de chamadas de log com area/evento literais — diret
 codigo gera; a formatacao do ``.py`` nao conta (SPEC-458 R20).
 
 Repassadores (SPEC-471): funcao de modulo que repassa ``**kw`` a um emissor (``_log(nome, **kw)``)
-e detectada por AST e indexada por (modulo, nome). Fora do alcance: repassador passado como valor,
-metodo de classe, import relativo, ``getattr``, ``**dict`` no chamador, linha legada
-``safe_json({...})`` e os campos que os proprios ``WRAPPERS`` injetam.
+e detectada por AST e indexada por (modulo, nome). SPEC-478: ``log_fallback`` injeta ``reason`` e,
+com excecao, ``error_type``; repassador legado (``**k`` espalhado num dict ``safe_json`` com evento
+literal, ex.: ``_record`` do ``rpg.cron``) tambem entra. Fora do alcance: repassador passado como
+valor, metodo de classe, import relativo, ``getattr`` e ``**dict`` no chamador.
 """
 
 from __future__ import annotations
@@ -281,6 +282,24 @@ def _inner_emitter(call: ast.Call, module: str, aliases: dict, fws: dict):
     return inner.area, _forwarder_event_arg(call, inner), inner
 
 
+def _spec_of(call: ast.Call) -> tuple | None:
+    name = _name(call)
+    return WRAPPERS.get(name) or WRAPPERS.get(name.split(".")[-1])
+
+
+def _injected_fields(spec: tuple | None, call: ast.Call) -> set[str]:
+    """Campos que o proprio ``log_fallback`` loga: ``reason`` e, com excecao, ``error_type`` (SPEC-478)."""
+    if spec is None or spec[0] != "fallback":
+        return set()
+    exc = (
+        call.args[2]
+        if len(call.args) > 2
+        else next((k.value for k in call.keywords if k.arg == "exc"), None)
+    )
+    has_exc = exc is not None and not (isinstance(exc, ast.Constant) and exc.value is None)
+    return {"reason", "error_type"} if has_exc else {"reason"}
+
+
 def _passes_kwargs(call: ast.Call, kw: str) -> bool:
     return any(
         k.arg is None and isinstance(k.value, ast.Name) and k.value.id == kw for k in call.keywords
@@ -306,7 +325,7 @@ def _analyze_function(fn, module: str, aliases: dict, fws: dict):
             continue
         skip = _SKIP_KW | (inner.named if inner else set())
         own = {k.arg for k in call.keywords if k.arg and k.arg not in skip}
-        own |= inner.own if inner else set()
+        own |= inner.own if inner else _injected_fields(_spec_of(call), call)
         index = params.index(param) if param in params else None
         return Forwarder(module, fn.name, area, event, param, index, named, frozenset(own))
     return verdict
@@ -350,7 +369,7 @@ def forwarders(trees=None) -> dict[tuple[str, str], Forwarder]:
 
 def unsupported_forwarders(trees=None) -> list[str]:
     """``arquivo:linha nome`` de repassador que o gerador nao entende (R8)."""
-    return _analyze_all(trees)[1]
+    return sorted({*_analyze_all(trees)[1], *_analyze_legacy(trees)[1]})
 
 
 def _event_names(node: ast.AST | None, func) -> set[str] | None:
@@ -423,6 +442,118 @@ def unresolved_forwarder_calls(trees=None) -> list[str]:
     return [f"{h.rel}:{h.line} {h.name}" for h in forwarder_hits(trees) if not h.keys]
 
 
+_LEGACY_KEYS = {
+    "evt",
+    "outcome",
+    "task",
+    "stage",
+    "flow",
+    "owner_ref",
+    "attempted_gold",
+    "action_ref",
+}
+
+
+def _log_dicts(tree: ast.Module) -> set[int]:
+    """Ids dos dicts que sao linha de log: argumento de ``safe_json(...)`` ou valor de ``extra=``.
+
+    Dicts de eventos de jogo (``events.append({"event": ...})``) nao entram no catalogo.
+    """
+    out: set[int] = set()
+    for call in (c for c in ast.walk(tree) if isinstance(c, ast.Call)):
+        if _name(call).split(".")[-1] == "safe_json":
+            out |= {id(a) for a in call.args if isinstance(a, ast.Dict)}
+        out |= {
+            id(kw.value)
+            for kw in call.keywords
+            if kw.arg == "extra" and isinstance(kw.value, ast.Dict)
+        }
+    return out
+
+
+def _legacy_event(node: ast.Dict) -> str | None:
+    """Nome do evento se o dict e linha legada (``{"event": "turn", "outcome": ...}``)."""
+    keys = [_const(k) for k in node.keys]
+    if "event" not in keys or not (name := _const(node.values[keys.index("event")])):
+        return None
+    return name if _LEGACY_KEYS & set(keys) else None
+
+
+class LegacyForwarder(NamedTuple):
+    module: str
+    name: str
+    event: str  # nome legado, ex.: "rpg.cron"
+    named: frozenset[str]
+
+
+def _splats(node: ast.Dict, kw: str) -> bool:
+    return any(
+        k is None and isinstance(v, ast.Name) and v.id == kw for k, v in zip(node.keys, node.values)
+    )
+
+
+def _analyze_legacy(trees=None):
+    """``(repassadores legados, "rel:linha nome" nao entendidos)`` (SPEC-478 R5/R9)."""
+    trees = trees or _production_trees()
+    lfws: dict[tuple[str, str], LegacyForwarder] = {}
+    bad: list[str] = []
+    for module, (rel, tree) in trees.items():
+        logs = _log_dicts(tree)
+        for fn in tree.body:
+            if not isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            if fn.args.kwarg is None or fn.name in WRAPPERS:
+                continue
+            kw = fn.args.kwarg.arg
+            named = frozenset(_params(fn) + [a.arg for a in fn.args.kwonlyargs])
+            for d in (n for n in ast.walk(fn) if isinstance(n, ast.Dict) and id(n) in logs):
+                if not _splats(d, kw):
+                    continue
+                if (event := _legacy_event(d)) is None:
+                    bad.append(f"{rel.as_posix()}:{fn.lineno} {fn.name}")
+                else:
+                    lfws[(module, fn.name)] = LegacyForwarder(module, fn.name, event, named)
+    return lfws, sorted(set(bad))
+
+
+def legacy_forwarders(trees=None) -> dict[tuple[str, str], LegacyForwarder]:
+    """Repassadores de linha legada detectados, por ``(modulo, nome)`` (SPEC-478 R5)."""
+    return _analyze_legacy(trees)[0]
+
+
+def legacy_hits(trees=None, lfws=None) -> list[tuple[str, set[str]]]:
+    """``(evento legado, campos)`` por chamada a repassador legado (SPEC-478 R7)."""
+    trees = trees or _production_trees()
+    lfws = legacy_forwarders(trees) if lfws is None else lfws
+    hits: list[tuple[str, set[str]]] = []
+    for module, (_rel, tree) in trees.items():
+        aliases = _aliases(tree)
+        for call in (c for c in ast.walk(tree) if isinstance(c, ast.Call)):
+            if _spec_of(call) is not None:
+                continue
+            lf = _lookup(call, module, aliases, lfws)
+            if lf is not None:
+                skip = lf.named | _SKIP_KW
+                hits.append(
+                    (lf.event, {k.arg for k in call.keywords if k.arg and k.arg not in skip})
+                )
+    return hits
+
+
+def _call_key(spec: tuple, node: ast.Call) -> str | None:
+    """Chave ``area.evento`` de uma chamada a ``WRAPPERS`` com nome literal."""
+    if spec[0] == "both" and len(node.args) > max(spec[1], spec[2]):
+        area, evt = _const(node.args[spec[1]]), _const(node.args[spec[2]])
+        return f"{area}.{evt}" if area and evt else None
+    if spec[0] == "fixed" and len(node.args) > spec[2]:
+        evt = _const(node.args[spec[2]])
+        return f"{spec[1]}.{evt}" if evt else None
+    if spec[0] == "fallback" and node.args:
+        area = _const(node.args[0])
+        return f"{area}.fallback" if area else None
+    return spec[1] if spec[0] == "event" else None
+
+
 def scan() -> dict[str, set[str]]:
     """``{"area.evento": {campos...}}`` achados no codigo de producao."""
     found: dict[str, set[str]] = {}
@@ -430,70 +561,27 @@ def scan() -> dict[str, set[str]]:
     for hit in forwarder_hits(trees):
         for key in hit.keys:
             found.setdefault(key, set()).update(hit.fields)
+    for event, fields in legacy_hits(trees):
+        found.setdefault(event, set()).update(fields)
     for _rel, tree in trees.values():
-        # So dicts passados a safe_json(...) sao linhas de log; dicts de eventos de jogo
-        # (ex.: ``events.append({"event": ...})``) nao entram no catalogo (revisao Sol).
-        log_dicts = {
-            id(arg)
-            for call in ast.walk(tree)
-            if isinstance(call, ast.Call) and _name(call).split(".")[-1] == "safe_json"
-            for arg in call.args
-            if isinstance(arg, ast.Dict)
-        }
-        log_dicts |= {
-            id(kw.value)
-            for call in ast.walk(tree)
-            if isinstance(call, ast.Call)
-            for kw in call.keywords
-            if kw.arg == "extra" and isinstance(kw.value, ast.Dict)
-        }
+        logs = _log_dicts(tree)
         for node in ast.walk(tree):
-            if isinstance(node, ast.Dict) and id(node) not in log_dicts:
-                continue
-            if isinstance(node, ast.Dict):  # linhas legadas: safe_json({"event": "turn", ...})
-                keys = [_const(k) for k in node.keys]
-                if (
-                    "event" in keys
-                    and _const(node.values[keys.index("event")])
-                    and (
-                        "evt" in keys
-                        or "outcome" in keys
-                        or "task" in keys
-                        or "stage" in keys
-                        or "flow" in keys
-                        or "owner_ref" in keys
-                        or "attempted_gold" in keys
-                        or "action_ref" in keys
-                    )
-                ):
-                    legacy = _const(node.values[keys.index("event")])
+            if isinstance(node, ast.Dict):
+                if id(node) in logs and (legacy := _legacy_event(node)):
                     found.setdefault(legacy, set()).update(
-                        k for k in keys if k and k not in {"event", "evt"}
+                        k for k in (_const(x) for x in node.keys) if k and k not in {"event", "evt"}
                     )
                 continue
-            if not isinstance(node, ast.Call):
-                continue
-            name = _name(node)
-            spec = WRAPPERS.get(name) or WRAPPERS.get(name.split(".")[-1])
+            spec = _spec_of(node) if isinstance(node, ast.Call) else None
             if spec is None or (
-                name.endswith("conflict") and name not in {"_db_conflict", "db_log.conflict"}
+                _name(node).endswith("conflict")
+                and _name(node) not in {"_db_conflict", "db_log.conflict"}
             ):
                 continue
-            key = None
-            if spec[0] == "both" and len(node.args) > max(spec[1], spec[2]):
-                area, evt = _const(node.args[spec[1]]), _const(node.args[spec[2]])
-                key = f"{area}.{evt}" if area and evt else None
-            elif spec[0] == "fixed" and len(node.args) > spec[2]:
-                evt = _const(node.args[spec[2]])
-                key = f"{spec[1]}.{evt}" if evt else None
-            elif spec[0] == "fallback" and node.args:
-                area = _const(node.args[0])
-                key = f"{area}.fallback" if area else None
-            elif spec[0] == "event":
-                key = spec[1]
-            if key:
+            if key := _call_key(spec, node):
                 found.setdefault(key, set()).update(
-                    kw.arg for kw in node.keywords if kw.arg and kw.arg not in _SKIP_KW
+                    {kw.arg for kw in node.keywords if kw.arg and kw.arg not in _SKIP_KW}
+                    | _injected_fields(spec, node)
                 )
     return found
 

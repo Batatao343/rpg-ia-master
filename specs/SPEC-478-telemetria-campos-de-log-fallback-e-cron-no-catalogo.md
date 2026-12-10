@@ -1,6 +1,6 @@
 # SPEC-478: Telemetria, campos de `log_fallback` e do `rpg.cron` no catálogo de eventos
 
-> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 conforme a recomendação)
+> **Status:** `implemented` (branch spec-478; antes: `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 conforme a recomendação)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-471 (`done`, `a0f4d567`: detector de repassadores no gerador), SPEC-458 (`done`: `--check`), SPEC-469 (`done`: gate de chave redigida em campo de evento).
 > **Desbloqueia:** fecha os itens "Campos que um `WRAPPERS` injeta sozinho" e "Repassador para linha legada" do Fora de escopo da SPEC-471 (`specs/SPEC-471-telemetria-repassadores-log-fora-do-catalogo-de-eventos.md:93-94`) e decide o terceiro (`:95`, `_opening_log` passado como valor).
@@ -114,7 +114,7 @@ def legacy_hits(trees=None, lfws=None) -> list[tuple[str, set[str]]]: ...       
 "world_engine.fallback": ("error_type", "hook", "reason"),
 ```
 
-Contagem de eventos `*.fallback` que ganham `error_type`: `<MEDIR: git diff main -- observability/events.py | grep -E '^\+.*\.fallback".*error_type' | wc -l, executor após a Etapa 3>`.
+Contagem de eventos `*.fallback` que ganham `error_type`: `37 (medido na Etapa 3).
 
 ### Concorrência
 
@@ -193,3 +193,11 @@ Todas vetáveis pelo dono.
 
 - 2026-12-10: draft (autor: spec-author Opus), a partir do Fora de escopo da SPEC-471 (`:93-95`) e da aprovação dela ("o `reason` dos `*.fallback` e o `rpg.cron` viram spec própria").
 - 2026-12-10 — approved (coordenador, por delegação): D1 regra por chamada; D2 contadores dinâmicos fora; D3 `_opening_log` como valor fora, com gatilho; D4 gate `unsupported_forwarders()` sem exceções.
+
+## Desvios
+
+- Etapa 0: base 439 eventos, 39 `*.fallback`; `log_fallback("archivist"` só em `agents/archivist.py:109` (sem exceção), R10 mantido.
+- Etapa 1: o `pt.sh` roda com `-x`, então só o primeiro vermelho apareceu na base (`na.fallback == set()` em vez de `{"reason"}`).
+- `_inner_emitter` não mudou: `_analyze_function` obtém o spec por `_spec_of(call)` (helper novo, evita mexer na tupla de retorno). Extras: `_call_key` (extraído de `scan()` para ele encolher) e `_splats`, `_analyze_legacy`.
+- Mutações m1 (`error_type` sempre), m2 (sem `reason`) e m3 (sem exigir o splat) derrubam `test_injected_and_legacy_fields_on_synthetic_tree`; revertidas.
+- 37 eventos `*.fallback` ganharam `error_type`; 439 eventos antes e depois; `unsupported_forwarders()` vazio no repo; único repassador legado real: `services.cron_internal._record`.

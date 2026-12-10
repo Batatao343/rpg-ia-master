@@ -11,7 +11,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `abuse.blocked` | `cls`, `ip_ref`, `limit`, `owner_ref`, `retry_after_s`, `scope` |
 | `abuse.limiter_unavailable` | `error_type`, `site` |
 | `account.delete.finish_failed` | `error_type`, `owner_ref`, `request_id` |
-| `ambient.fallback` | — |
+| `ambient.fallback` | `error_type`, `reason` |
 | `api.audit_trace_not_written` | `error` |
 | `api.character_create` | — |
 | `api.checkpoint_deferred` | — |
@@ -19,7 +19,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `api.turn_failed` | `error`, `stack` |
 | `archivist.both_paths_failed` | — |
 | `archivist.facts_extracted` | `count` |
-| `archivist.fallback` | — |
+| `archivist.fallback` | `reason` |
 | `archivist.fallback_text_failed` | `error` |
 | `archivist.lean_shadow` | `would_skip` |
 | `archivist.node_failed` | `error` |
@@ -60,16 +60,16 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `bestiary.pool_submit_failed` | `error` |
 | `bestiary.pool_view_failed` | `error` |
 | `bestiary.read_failed` | `error` |
-| `blob_purge.fallback` | — |
+| `blob_purge.fallback` | `error_type`, `reason` |
 | `campaign.beats_english_after_retry` | — |
-| `campaign.fallback` | — |
+| `campaign.fallback` | `error_type`, `reason` |
 | `campaign.generating_plot` | — |
 | `campaign.planner_failed` | `error` |
 | `campaign.replan` | `deferred`, `outcome`, `reason` |
 | `campaign.world_replan_trigger` | `cause` |
-| `campaign_manager.fallback` | — |
-| `card_draft.fallback` | — |
-| `card_shop.fallback` | — |
+| `campaign_manager.fallback` | `error_type`, `reason` |
+| `card_draft.fallback` | `error_type`, `reason` |
+| `card_shop.fallback` | `error_type`, `reason` |
 | `cards.card_exhausted` | `card_id` |
 | `cards.card_offered` | `card_id`, `picked`, `source` |
 | `cards.card_picked` | `card_id`, `source` |
@@ -98,7 +98,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `combat.companion_order_ignored` | — |
 | `combat.companion_order_refused` | `verb` |
 | `combat.companion_orders_shadow` | `verb` |
-| `combat.death_prose.fallback` | `detail` |
+| `combat.death_prose.fallback` | `detail`, `reason` |
 | `combat.enemy_extra_action_skipped` | — |
 | `combat.enemy_knowledge_failed` | — |
 | `combat.entrance_count_reconciled` | `species` |
@@ -148,19 +148,19 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `combat.spawn_scanner_discarded` | — |
 | `combat.started` | `enemies` |
 | `combat.summary` | `death_stage_reached`, `enemy_damage_dealt`, `player_damage_taken`, `reactions`, `rounds`, `target_redirects` |
-| `combat_agent.fallback` | — |
-| `combat_view.fallback` | — |
+| `combat_agent.fallback` | `error_type`, `reason` |
+| `combat_view.fallback` | `error_type`, `reason` |
 | `companion.abandon_fate_applied` | `fate` |
 | `companion.abandon_fate_none` | — |
 | `companion.abandon_rescued` | — |
 | `companion.personal_quest_completed` | — |
 | `companion.personal_quest_revealed` | — |
-| `companion_soul.fallback` | — |
+| `companion_soul.fallback` | `error_type`, `reason` |
 | `context.prefetch_failed` | `error` |
 | `context.prefetch_hit` | — |
 | `context.prefetch_miss` | `reason` |
-| `context_builder.fallback` | — |
-| `creature_portrait.fallback` | — |
+| `context_builder.fallback` | `error_type`, `reason` |
+| `creature_portrait.fallback` | `error_type`, `reason` |
 | `creature_portrait.offer_omitted` | `cause`, `error_class` |
 | `creature_portrait.offer_view` | — |
 | `cron.auth_rejected` | `reason` |
@@ -168,7 +168,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `cron.item_failed` | `error_type`, `item_kind`, `item_ref`, `task` |
 | `cron.started` | `task` |
 | `cron.state_unavailable` | `error_type`, `task` |
-| `cron_jobs.fallback` | — |
+| `cron_jobs.fallback` | `error_type`, `reason` |
 | `db.connect_failed` | `attempt`, `error_type`, `pool`, `wait_ms` |
 | `db.idempotency_conflict` | `game_ref`, `op_kind`, `op_ref`, `reason` |
 | `db.lease_conflict` | `game_ref`, `op_kind`, `op_ref`, `reason` |
@@ -178,22 +178,22 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `db.slow_query` | `duration_ms`, `query_name` |
 | `db.stale_version` | `game_ref`, `op_kind`, `op_ref`, `reason` |
 | `db.statement_timeout` | `error_type`, `query_name` |
-| `death_flow.fallback` | — |
-| `economy.fallback` | — |
+| `death_flow.fallback` | `error_type`, `reason` |
+| `economy.fallback` | `error_type`, `reason` |
 | `economy.negative_gold_prevented` | `attempted_gold`, `player` |
 | `economy.trade` | `gold_delta`, `item_id`, `mode`, `outcome`, `reason_code` |
 | `economy.unique_claim_conflict` | `item_id`, `source` |
 | `embedding.query_degraded` | `breaker_s`, `budget_ms`, `reason`, `waited_ms` |
-| `enrich.fallback` | — |
+| `enrich.fallback` | `error_type`, `reason` |
 | `enrich.npc_sheet_completed` | — |
 | `enrich.npc_sheet_failed` | — |
 | `event.applied` | `event_id`, `type` |
 | `event.proposal_rejected` | `reason_code`, `source`, `target_ref`, `type` |
-| `faction_gate.fallback` | — |
+| `faction_gate.fallback` | `error_type`, `reason` |
 | `fauna.caca` | `creature`, `sinais` |
 | `fauna.conversao` | `creature`, `tipo` |
 | `fauna.encontro` | `caca`, `creature`, `precedido`, `sinais` |
-| `fauna.fallback` | — |
+| `fauna.fallback` | `error_type`, `reason` |
 | `fauna.presenca_expira` | `creature`, `sinais` |
 | `fauna.presenca_nasce` | `creature`, `origem`, `region` |
 | `fauna.shadow_pick` | `fauna`, `legado`, `razoes` |
@@ -220,8 +220,8 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `http.validation_failed` | `error_count`, `locs`, `method` |
 | `image.generation_failed` | `error_type`, `http_status`, `job_id`, `outcome` |
 | `image.processing_failed` | `error_type` |
-| `image_job.fallback` | — |
-| `import_bestiary_art.pool.fallback` | — |
+| `image_job.fallback` | `error_type`, `reason` |
+| `import_bestiary_art.pool.fallback` | `error_type`, `reason` |
 | `jev.primary` | Decisao do Jev no router (modo primary). |
 | `jev.shadow` | Observacao do Jev no router (modo shadow). |
 | `job.completed` | `attempt`, `duration_ms`, `kind` |
@@ -254,21 +254,21 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `llm.routes_invalid` | `error_type` |
 | `logging.config_invalid_level` | `fallback` |
 | `loot.corpse_already_looted` | — |
-| `loot.fallback` | — |
+| `loot.fallback` | `error_type`, `reason` |
 | `loot.narrate_failed` | `error` |
 | `loot.price_reasons_failed` | `error` |
 | `loot.resolve_item_ref_failed` | `error` |
 | `loot.trade_intent_skipped_classify` | `mode` |
 | `loot.trade_parse_failed` | `error` |
 | `loot.trade_prose_rejected` | `reason` |
-| `lore_query.fallback` | — |
+| `lore_query.fallback` | `error_type`, `reason` |
 | `lore_quest.cap_reached` | `kind` |
 | `lore_quest.downgraded` | `count`, `kind`, `menu_size`, `reason` |
 | `lore_quest.ignored` | `kind`, `menu_size`, `reason` |
 | `lore_quest.offered` | `channel`, `kind` |
-| `lore_quests.fallback` | — |
+| `lore_quests.fallback` | `error_type`, `reason` |
 | `narrative.rejected` | `count`, `kind`, `reason_code` |
-| `new_game.fallback` | — |
+| `new_game.fallback` | `error_type`, `reason` |
 | `new_game.timing` | `attempts`, `claim_ms`, `total_ms`, `transport`, `with_scenario` |
 | `npc.actor_failed` | `error` |
 | `npc.cache_hit` | — |
@@ -277,7 +277,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `npc.db_read_failed` | `error` |
 | `npc.faction_block` | — |
 | `npc.faction_id_not_visible` | — |
-| `npc.fallback` | — |
+| `npc.fallback` | `error_type`, `reason` |
 | `npc.generation_failed` | `error` |
 | `npc.knowledge_failed` | `error` |
 | `npc.pool_own_read_failed` | `error` |
@@ -285,7 +285,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `npc.reintroduction_blocked` | `reason` |
 | `npc.self_block` | `chars`, `sections`, `truncated` |
 | `npc.social_failed` | `error` |
-| `npc_world.fallback` | — |
+| `npc_world.fallback` | `error_type`, `reason` |
 | `npc_world.tick` | `day`, `defections`, `mode`, `moved`, `perils_open`, `perils_resolved`, `roster`, `travelling` |
 | `operation.rejected` | `op_kind`, `op_ref`, `reason` |
 | `operation.release_failed` | `cause_type`, `error_type`, `op_ref` |
@@ -296,7 +296,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `payments.google_verify` | `duration_ms`, `order_ref`, `outcome`, `product_id`, `upstream_status` |
 | `payments.immediate_reconcile_failed` | `error_type` |
 | `payments.stripe_webhook` | `apply_result`, `duration_ms`, `error_code`, `event_ref`, `event_type`, `outcome` |
-| `perceived_world.fallback` | — |
+| `perceived_world.fallback` | `error_type`, `reason` |
 | `persistence.atomic_failed` | `attempts`, `error_type` |
 | `persistence.atomic_retry` | `attempt`, `attempts`, `error_type` |
 | `persistence.checkpoint_ahead_discarded` | `checkpoint_turn`, `turn` |
@@ -305,7 +305,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `persistence.checkpoint_write_failed` | `duration_ms`, `error_type`, `game_ref` |
 | `persistence.checkpoint_written` | `duration_ms`, `game_ref`, `turn` |
 | `persistence.combat_normalize_failed` | `error` |
-| `persistence.fallback` | — |
+| `persistence.fallback` | `error_type`, `reason` |
 | `persistence.load_failed` | `duration_ms`, `error_type`, `game_ref` |
 | `persistence.migrated` | `from_version`, `game_ref`, `steps`, `to_version` |
 | `persistence.save_failed` | `duration_ms`, `error_type`, `game_ref` |
@@ -314,10 +314,10 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `persistence.store_checkpoint_load_failed` | `duration_ms`, `error_type`, `game_ref` |
 | `persistence.store_load_failed` | `duration_ms`, `error_type`, `game_ref` |
 | `persistence.store_save_failed` | `duration_ms`, `error_type`, `game_ref` |
-| `planner_context.fallback` | — |
-| `playtest.fallback` | — |
+| `planner_context.fallback` | `error_type`, `reason` |
+| `playtest.fallback` | `error_type`, `reason` |
 | `plot.catalog_invalid` | `error` |
-| `plot.fallback` | — |
+| `plot.fallback` | `error_type`, `reason` |
 | `pool.admin_action` | `entry_id`, `old_code`, `op` |
 | `pool.awaiting_curator` | `entry_id` |
 | `pool.cast_offered` | `count` |
@@ -348,7 +348,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `projection.post_response_db_failed` | `error` |
 | `projection.pre_turn_failed` | `error` |
 | `prologue.failed` | `error` |
-| `prologue.fallback` | — |
+| `prologue.fallback` | `error_type`, `reason` |
 | `prologue.pool_submit` | `status` |
 | `prologue.pool_submit_failed` | `error` |
 | `prologue.stream_shadow` | `reason`, `ttft_shadow_ms`, `would_replace` |
@@ -387,7 +387,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `router.hostility_signal_failed` | `error` |
 | `router.orphan_combat_expired` | — |
 | `router.travel_in_combat_flee` | — |
-| `rpg.cron` | `consecutive_failures`, `duration_s`, `outcome`, `task` |
+| `rpg.cron` | `consecutive_failures`, `duration_s`, `error_type`, `outcome`, `task` |
 | `rule.derived` | `event_id`, `type` |
 | `rule.read_failed` | `error` |
 | `rule.rule_ignored` | `error`, `rule_id` |
@@ -412,7 +412,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `sse.client_disconnected` | `elapsed_ms`, `phase` |
 | `sse.early_narrative_shadow` | `gain_ms`, `identical` |
 | `sse.error` | `code`, `error_type`, `stack`, `status` |
-| `sse.fallback` | — |
+| `sse.fallback` | `error_type`, `reason` |
 | `sse.mediated_stream` | `final_len`, `first_delta_ms`, `held_rule`, `leak`, `mode`, `reason`, `replace_reason`, `shown_len`, `would_replace` |
 | `sse.started` | `transport` |
 | `sse.stream_risk_hold` | `chars_shown`, `rule`, `sentence_index` |
@@ -421,7 +421,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `sse.worker_finished_after_disconnect` | `outcome` |
 | `store.listing_row_skipped` | `error` |
 | `storyteller.failed` | `error` |
-| `storyteller.fallback` | — |
+| `storyteller.fallback` | `error_type`, `reason` |
 | `storyteller.unique_item_claimed_ignored` | `item_id` |
 | `storyteller.unknown_item_ignored` | — |
 | `stt.circuit_opened` | `failures`, `model`, `open_seconds`, `provider` |
@@ -429,7 +429,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `stt.switch_check_failed` | `error_type`, `model`, `provider` |
 | `turn` | `error`, `events_applied`, `events_rejected`, `fallbacks`, `game_id_ref`, `latency_ms`, `narrative_rejected`, `route`, `route_fallback_reason`, `route_source`, `turn` |
 | `turn_delivery` | `ack_server_ms`, `action_ref`, `early_gain_ms`, `early_narrative`, `first_token_server_ms`, `outcome`, `pseudo_streaming`, `state_server_ms`, `token_replace`, `transport`, `ttfmc_server_ms`, `ttlt_server_ms` |
-| `turn_finalizer.fallback` | — |
+| `turn_finalizer.fallback` | `error_type`, `reason` |
 | `vector.profile_fallback` | `error_type`, `profile` |
 | `vector.semantic_degraded` | `error_type` |
 | `wallet.recovery_item_failed` | `error_type`, `op_ref`, `stage` |
@@ -438,12 +438,12 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `world.calendar` | `changed`, `day`, `day_of_month`, `festas_cancelled`, `festas_started`, `migrated`, `mode`, `month_id`, `neutral`, `passes_closed`, `season`, `weekday_id`, `year` |
 | `world.tick` | `events`, `mode`, `perceived` |
 | `world.tick_capped` | `skipped` |
-| `world_engine.fallback` | `hook` |
+| `world_engine.fallback` | `error_type`, `hook`, `reason` |
 | `world_quest.cap_reached` | `kind` |
 | `world_quest.expired` | `days_left_bucket`, `kind` |
 | `world_quest.failed` | `days_left_bucket`, `kind` |
 | `world_quest.offered` | `channel`, `days_left_bucket`, `kind` |
 | `world_quest.relief` | `kind` |
-| `world_quests.fallback` | — |
-| `world_simulator.fallback` | — |
+| `world_quests.fallback` | `error_type`, `reason` |
+| `world_simulator.fallback` | `error_type`, `reason` |
 | `xp.level_up` | `new_level` |

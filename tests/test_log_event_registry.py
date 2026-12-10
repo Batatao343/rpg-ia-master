@@ -252,7 +252,8 @@ def test_redacted_kwarg_detector_on_synthetic_source():
 
 # --- SPEC-471: repassadores de log (`_log(nome, **fields)`) entram no catalogo -------------------
 # Limite (R9): repassador passado como valor, metodo de classe, import relativo, `getattr`,
-# `**dict` no chamador e linha legada `safe_json({...})` ficam fora do AST.
+# `**dict` no chamador ficam fora do AST. SPEC-478: repassador legado (`**k` num dict `safe_json`
+# com evento literal) entra e `log_fallback` injeta `reason`/`error_type`.
 
 _FWD_SVC = (
     "from observability.telemetry import log_event\n"
@@ -372,3 +373,78 @@ def test_forwarder_events_are_cataloged():
     assert want <= set(EVENTS), sorted(want - set(EVENTS))
     assert "menu_size" in EVENTS["lore_quest.downgraded"]
     assert "upstream_status" in EVENTS["auth.captcha_rejected"]
+
+
+# --- SPEC-478: campos que `log_fallback` injeta e repassador de linha legada ---------------------
+
+
+def _write_pkg(tmp_path, files: dict[str, str]) -> None:
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    for name, src in files.items():
+        (pkg / f"{name}.py").write_text(src, encoding="utf-8")
+
+
+_INJ_MAIN = (
+    "from observability.telemetry import log_fallback, safe_json\n"
+    "from pkg import legacy as lg\n\n"
+    "def _warn(r, exc, **k):\n"
+    '    log_fallback("nd", r, exc, **k)\n\n'
+    "def use(e):\n"
+    '    log_fallback("na", "r1")\n'
+    '    log_fallback("nb", "r2", e)\n'
+    '    log_fallback("nb", "r3", exc=e, hook=1)\n'
+    '    log_fallback("nc", "r4", None)\n'
+    '    _warn("x", e, w=1)\n'
+    '    lg._rec("t", False, extra_n=1)\n'
+    '    lg._rec("t", True, **{"a": 1})\n'
+    '    lg._rec2("t", z=1)\n'
+)
+_INJ_LEGACY = (
+    "from observability.telemetry import safe_json\n\n"
+    "def _rec(task, ok, **fields):\n"
+    '    _log.info(safe_json({"event": "rpg.x", "task": task, "outcome": "ok", **fields}))\n\n'
+    "def _rec2(task, **k):\n"
+    '    safe_json({"event": "rpg.y", "task": task})\n'
+    "    other(**k)\n\n"
+    "def _noise(**k):\n"
+    '    events.append({"event": "rpg.z", "outcome": 1, **k})\n\n'
+    "def local(e):\n"
+    '    _rec("t", True, error_type="E")\n'
+)
+
+
+def test_injected_and_legacy_fields_on_synthetic_tree(tmp_path, monkeypatch):
+    """SPEC-478 R8: reason/error_type de log_fallback e repassador legado `**k` no catalogo."""
+    gen = _generator()
+    _write_pkg(tmp_path, {"main": _INJ_MAIN, "legacy": _INJ_LEGACY})
+    monkeypatch.setattr(gen, "ROOT", tmp_path)
+    found = gen.scan()
+    assert found["na.fallback"] == {"reason"}  # 1
+    assert found["nb.fallback"] == {"reason", "error_type", "hook"}  # 2
+    assert found["nc.fallback"] == {"reason"}  # 3: literal None nao conta
+    assert found["nd.fallback"] == {"reason", "error_type", "w"}  # 4: repassador de log_fallback
+    assert found["rpg.x"] == {"task", "outcome", "error_type", "extra_n"}  # 5, 6
+    assert "ok" not in found["rpg.x"] and "a" not in found["rpg.x"]  # 5, 7
+    assert found["rpg.y"] == {"task"}  # 8: sem splat no dict legado
+    assert "rpg.z" not in found  # 9: dict que nao vai a safe_json
+
+
+def test_legacy_forwarder_gate_on_synthetic_tree(tmp_path, monkeypatch):
+    """SPEC-478 R9: repassador legado com evento dinamico reprova em unsupported_forwarders()."""
+    gen = _generator()
+    src = 'def _bad2(ev, **k):\n    safe_json({"event": ev, "task": 1, **k})\n'
+    _write_pkg(tmp_path, {"bad": src})
+    monkeypatch.setattr(gen, "ROOT", tmp_path)
+    bad = gen.unsupported_forwarders()
+    assert len(bad) == 1 and "_bad2" in bad[0]
+
+
+def test_injected_fields_are_cataloged():
+    """SPEC-478 R10: o catalogo real traz reason/error_type de log_fallback e do rpg.cron."""
+    assert {"reason", "error_type"} <= set(EVENTS["storyteller.fallback"])
+    assert EVENTS["world_engine.fallback"] == ("error_type", "hook", "reason")
+    assert "error_type" not in EVENTS["archivist.fallback"]
+    assert "reason" in EVENTS["archivist.fallback"]
+    assert "error_type" in EVENTS["rpg.cron"]
