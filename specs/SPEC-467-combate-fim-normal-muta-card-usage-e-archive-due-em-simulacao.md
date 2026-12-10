@@ -182,7 +182,7 @@ Antes do primeiro teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`
 
 ### Etapa 0 — Conferir fatos (sem commit)
 
-1. **Quem depende da mutação hoje.** Num rascunho **não commitado**, aplicar só a troca de `:2311` (com o módulo novo) e rodar, com `-n 2`, os arquivos da Etapa 6 menos o golden. Registrar na spec os testes que falham: um teste que lia o estado de entrada depois do nó dependia da mutação. Esperado pela leitura: nenhum. Se aparecer algum, seguir a D4. **Medido (10/12): nenhum.** Rascunho só com a isolação, 56 arquivos (os da Etapa 6 sem o golden mais todo arquivo de `tests/` que chama o nó), 812 testes verdes sem edição de teste.. Desfazer o rascunho.
+1. **Quem depende da mutação hoje.** Num rascunho **não commitado**, aplicar só a troca de `:2311` (com o módulo novo) e rodar, com `-n 2`, os arquivos da Etapa 6 menos o golden. Registrar na spec os testes que falham: um teste que lia o estado de entrada depois do nó dependia da mutação. Esperado pela leitura: nenhum. Se aparecer algum, seguir a D4. **Medido (10/12): nenhum.** Rascunho só com a isolação, 56 arquivos (os da Etapa 6 sem o golden mais todo arquivo de `tests/` que chama o nó), 812 testes verdes sem edição de teste. Desfazer o rascunho.
 2. **Custo da cópia.** **Medido (10/12): 142,7 µs por chamada** de `isolate` (média de 200, estado de `_open(mp, "on")`); `len(json.dumps(state["combat"], default=str))` = 3.498 bytes (player+enemies+party: 2.545 bytes).. Só registro; não há teto (o turno já faz `deepcopy` do estado inteiro).
 3. **Golden com o gravador corrigido e o produto intacto.** Num rascunho só com a troca de `tests/spec382_node_golden.py:187` para `copy.deepcopy(result)`, rodar `tests/test_spec382_node_golden.py` (`-n 2`, sem `SPEC382_REGEN`) e anotar cada caso e parte que divergem. **Medido (10/12): exatamente os 9 casos da sondagem m, só a parte `result`** (`combat_basic_off`, `combat_death_off`, `combat_flee_dest_off`, `combat_flee_off`, `combat_flee_on`, `combat_flee_rooted_off`, `combat_party_off`, `combat_start_spawn_off`, `combat_status_cards_on`); nenhum outro caso nem parte (67 verdes, 9 vermelhos).. Esperado pela sondagem m: só `result`, nos 9 casos da §1 (8 de combate e `combat_status_cards_on`); nenhum de storyteller, stream, campanha nem dos demais de rodada. Se aparecer parte diferente de `result`, ou caso fora dessas famílias, parar e seguir a D4.
 4. Linhas antes: `agents/combat.py` 3.884, `_combat_node` 125 (medido na autoria, `wc -l` e `tests/size_budget.json:9`, `:49`).
@@ -255,19 +255,19 @@ Antes do primeiro teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`
 
 ## 5. Critérios de aceite
 
-- [ ] Ordem: commit A (só `tests/`, produto intacto) antes do commit B (produto); o commit B não toca o fixture nem o harness do golden (`git diff A..B` vazio nesses três arquivos).
-- [ ] R10: `test_recorder_guarda_a_saida_do_retorno` visto vermelho antes e verde depois; o diff do fixture no commit A tem só chaves `result` dos casos da Etapa 0.3; golden verde no commit A; MR reprova.
-- [ ] R5: no commit B, golden verde em todas as partes sem `SPEC382_REGEN`.
-- [ ] R1–R3: os três testes da Etapa 2 verdes nos dois modos e vistos falhar antes da implementação (saída no registro).
-- [ ] R6–R7: os dois primeiros testes da Etapa 3 verdes nos dois modos e vistos falhar antes.
-- [ ] R9/R11: os dois testes da Etapa 4 verdes em todo o corpus; cada mutação M1–M12 reprova o teste indicado (ou o executor acrescentou ao corpus o caso que a faz reprovar, registrado).
-- [ ] Os demais arquivos da Etapa 6 verdes sem edição.
-- [ ] R8: `agents/combat.py` ≤ 3.884 linhas, `_combat_node` ≤ 125; `tests/test_size_budget.py` verde sem `--update`; `services/combat_input.py` ≤ 40 linhas.
-- [ ] Etapa 0: as três medidas registradas (os três marcadores de medida da Etapa 0 trocados pelo valor).
-- [ ] Nenhum `get_llm`, `with_structured_output` nem `RPG_*` novo.
-- [ ] Saves antigos continuam carregando (nenhum campo novo; `archive_due` já persistido).
+- [x] Ordem: commit A (só `tests/`, produto intacto) antes do commit B (produto); o commit B não toca o fixture nem o harness do golden (`git diff A..B` vazio nesses três arquivos).
+- [x] R10: `test_recorder_guarda_a_saida_do_retorno` visto vermelho antes e verde depois; o diff do fixture no commit A tem só chaves `result` dos casos da Etapa 0.3; golden verde no commit A; MR reprova.
+- [x] R5: no commit B, golden verde em todas as partes sem `SPEC382_REGEN`.
+- [x] R1–R3: os três testes da Etapa 2 verdes nos dois modos e vistos falhar antes da implementação (saída no registro).
+- [x] R6–R7: os dois primeiros testes da Etapa 3 verdes nos dois modos e vistos falhar antes.
+- [x] R9/R11: os dois testes da Etapa 4 verdes em todo o corpus; cada mutação M1–M12 reprova o teste indicado (ou o executor acrescentou ao corpus o caso que a faz reprovar, registrado).
+- [x] Os demais arquivos da Etapa 6 verdes sem edição.
+- [x] R8: `agents/combat.py` ≤ 3.884 linhas, `_combat_node` ≤ 125; `tests/test_size_budget.py` verde sem `--update`; `services/combat_input.py` ≤ 40 linhas.
+- [x] Etapa 0: as três medidas registradas (os três marcadores de medida da Etapa 0 trocados pelo valor).
+- [x] Nenhum `get_llm`, `with_structured_output` nem `RPG_*` novo.
+- [x] Saves antigos continuam carregando (nenhum campo novo; `archive_due` já persistido).
 - [ ] `uv run pytest` verde (suíte completa offline, CI do PR).
-- [ ] `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
+- [x] `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
 
 ## 6. Smoke test com LLM real
 
@@ -333,6 +333,8 @@ Decididas em 2026-12-09/10 pelo coordenador, por delegação do dono.
 | M12 `_board_opening_result` sem `party` | **nenhum, no começo**: é só a normalização de `ferimentos`, que o R11 tolera (equivalente pelo oráculo). Achado; corpus não ajuda. Acrescentado `test_abertura_do_tabuleiro_devolve_as_quatro_chaves`, que fixa a presença das quatro chaves e reprova M12 |
 
 **Gates de pouso (10/12).** `--gates` 34 verdes; `type_gate --check` sem erro novo; `weak_tests` 0 marcas novas; `test_clock_asserts` 8 verdes. `red_green.sh 467`: 12/14 OK; os 2 "FAIL: nao prova a mudanca" são esperados: `test_close_no_active_nao_muta_player` é a guarda da cópia de `:110` (D2, verde hoje por desenho, reprova na M5) e `test_recorder_guarda_a_saida_do_retorno` testa o harness em `tests/`, que o script mantém na versão nova (visto vermelho antes do commit A e na MR).
+
+**Follow-ups da revisão Opus (APPROVED_WITH_FOLLOWUPS).** P3-1 aplicado (o `_Dual` afirma, no lado ligado, que as quatro chaves da entrada não mudam, em todo o corpus); P3-3 aplicado (`early` → `atalho` nos dois testes); P3-4 aplicado (§5 marcada, exceto a suíte completa, que é do CI do PR). **P3-2 (consumo de `world["encounter_eff_danger"]` por mutação da entrada, `agents/combat.py:967`): follow-up com destino spec própria**, do coordenador.
 
 **Desvios.**
 1. **Oráculo, lado ligado.** A spec comparava o efetivo ligado como `{**entrada_original, **saída}`; o executor usa `{**entrada_depois, **saída}` nos dois lados. Motivo: `agents/combat.py:967` faz `world.pop("encounter_eff_danger")` **in place** no `world` de entrada (fora de `MUTATED_KEYS`, que a isolação não toca por D-escopo), e com o snapshot o oráculo reprovava em 2 casos de campanha por algo que a isolação não altera. `world` segue compartilhado e comparado. Achado fora do escopo: o nó consome essa flag por mutação da entrada, que só chega ao grafo porque `world` não é copiado.

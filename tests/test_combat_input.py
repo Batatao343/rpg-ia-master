@@ -199,6 +199,8 @@ class _Dual:
             out = self.original(entrada)
         # `entrada` é o objeto que o canal guarda: a escrita in place em chave fora de
         # `MUTATED_KEYS` (ex.: `world.pop("encounter_eff_danger")`) vale nos dois modos.
+        if ligado:  # I1: com a isolação, as quatro chaves da entrada não mudam
+            assert all(entrada.get(k) == snap.get(k) for k in combat_input.MUTATED_KEYS)
         return _efetivo(entrada, out), out
 
     def comparar(self, snap: dict) -> tuple[dict, dict, dict]:

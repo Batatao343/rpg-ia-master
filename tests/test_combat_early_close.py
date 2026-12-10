@@ -309,9 +309,9 @@ def test_oraculo_fim_normal_igual_saida_antecipada(monkeypatch, deck, case):
     random.seed(9)
     out_n = combat.combat_node(normal)
     # ramo E: o inimigo já entra nesse estado (sem `xp_awarded`).
-    early = _mark(copy.deepcopy(base), spec["how"])
+    atalho = _mark(copy.deepcopy(base), spec["how"])
     monkeypatch.setattr(orch, "run_round", lambda *a, **k: pytest.fail("rodada rodou no atalho"))
-    out_e = combat.combat_node(early)
+    out_e = combat.combat_node(atalho)
     proj = _project(base, out_n)
     assert proj == _project(base, out_e)
     # não vacuidade: a projeção carrega o desfecho esperado do caso, nos dois ramos.
@@ -422,9 +422,9 @@ def test_oraculo_simulacao_fim_normal_igual_saida_antecipada(monkeypatch, deck, 
     monkeypatch.setattr(orch, "run_round", _final_round(deck, spec["how"]))
     random.seed(9)
     out_n = combat.combat_node(normal)
-    early = _mark(copy.deepcopy(base), spec["how"])
+    atalho = _mark(copy.deepcopy(base), spec["how"])
     monkeypatch.setattr(orch, "run_round", lambda *a, **k: pytest.fail("rodada rodou no atalho"))
-    out_e = combat.combat_node(early)
+    out_e = combat.combat_node(atalho)
     proj_n = {**_project(base, out_n), "archive_due": out_n.get("archive_due")}
     proj_e = {**_project(base, out_e), "archive_due": out_e.get("archive_due")}
     assert proj_n == proj_e
