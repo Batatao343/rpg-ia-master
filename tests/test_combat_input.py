@@ -32,6 +32,7 @@ from tests.test_encounter_lifecycle_reload import (
     _merge,
     _reload,
     _scripted,
+    _start,
 )
 
 _USAGE = {"bas_dev_golpe": {"used_this_scene": 2, "used_this_turn": 1}}
@@ -411,3 +412,97 @@ def test_abertura_do_tabuleiro_devolve_as_quatro_chaves(monkeypatch):
     assert out["combat"]["round"] == 0 and out["combat"]["pilhas"]["mao"]
     assert {"player", "enemies", "combat", "party"} <= set(out)
     assert state == entry
+
+
+# --------------------------------------------------------------------------------------------
+# SPEC-476 — o consumo de `encounter_eff_danger` sai no retorno; o `world` de entrada não muda
+# --------------------------------------------------------------------------------------------
+_FLAG = "encounter_eff_danger"
+
+
+def _com_flag(monkeypatch, deck, *, simulacao=False):
+    """Estado de spawn (`_start`) com a flag one-shot e `danger_level` 1: o orçamento deve ver 3."""
+    monkeypatch.setenv("RPG_CARD_DECK", deck)
+    state = _start(monkeypatch, ["hit"])
+    state["world"][_FLAG] = 3
+    if simulacao:
+        state["combat_simulation"] = {"enabled": True}
+    return state
+
+
+def _espia_orcamento(monkeypatch) -> list[int]:
+    import encounter_budget as eb
+
+    vistos: list[int] = []
+    real = eb.encounter_budget
+
+    def espia(level, danger, n_allies, *a, **k):
+        vistos.append(int(danger))
+        return real(level, danger, n_allies, *a, **k)
+
+    monkeypatch.setattr(eb, "encounter_budget", espia)
+    return vistos
+
+
+def test_eff_danger_entrada_intacta_no_spawn(monkeypatch, deck):
+    """R1+R2+R3: o nó chamado sem cópia não muta o `world` de entrada e devolve o consumo."""
+    state = _com_flag(monkeypatch, deck)
+    vistos = _espia_orcamento(monkeypatch)
+    entrada = copy.deepcopy(state)
+    out = combat.combat_node(state)  # sem cópia
+    assert vistos == [3]
+    assert state == entrada
+    assert _FLAG not in out["world"]
+    sem_flag = {k: v for k, v in entrada["world"].items() if k != _FLAG}
+    assert {k: v for k, v in out["world"].items() if k != "creature_gen"} == sem_flag
+
+
+def test_eff_danger_estado_efetivo_igual(monkeypatch, deck):
+    """R4: o `world` efetivo (entrada depois + saída) é o mesmo de uma chamada sobre cópia."""
+    state = _com_flag(monkeypatch, deck)
+    rs = random.getstate()
+    copia = copy.deepcopy(state)
+    out_a = combat.combat_node(copia)
+    ef_a = _efetivo(copia, out_a)["world"]
+    random.setstate(rs)
+    out_b = combat.combat_node(state)  # sem cópia
+    ef_b = _efetivo(state, out_b)["world"]
+    assert _FLAG not in ef_a
+    assert ef_a == ef_b
+
+
+def test_eff_danger_com_criatura_nova(monkeypatch):
+    """R5: com criatura nova a saída tem `creature_gen` e NÃO traz a flag de volta."""
+    from services import creature_gen as _cg
+
+    def duble(state):
+        state["world"].pop(_FLAG, None)
+        _cg.CONTADOR_ATUALIZADO.set((2, 5))
+        return {"messages": []}
+
+    monkeypatch.setattr(combat, "_combat_node", duble)
+    state = {"world": {_FLAG: 3, "danger_level": 1}, "messages": []}
+    entrada = copy.deepcopy(state)
+    out = combat.combat_node(state)
+    assert state == entrada
+    assert out["world"]["creature_gen"] == {"novas": 2, "ultimo_turno": 5}
+    assert _FLAG not in out["world"]
+
+
+def test_eff_danger_em_simulacao(monkeypatch):
+    """R7: em simulação a flag é consumida e a entrada não muda."""
+    state = _com_flag(monkeypatch, "off", simulacao=True)
+    entrada = copy.deepcopy(state)
+    out = combat.combat_node(state)
+    assert state == entrada
+    assert _FLAG not in _efetivo(state, out)["world"]
+
+
+def test_eff_danger_sem_spawn_nao_consome(monkeypatch, deck):
+    """R8: com a luta já aberta a flag não é consumida (só o spawn faz o `pop`)."""
+    state = _aberta(monkeypatch, deck)
+    state["world"][_FLAG] = 3
+    entrada = copy.deepcopy(state)
+    out = combat.combat_node(state)
+    assert state == entrada
+    assert out.get("world", state["world"]).get(_FLAG) == 3
