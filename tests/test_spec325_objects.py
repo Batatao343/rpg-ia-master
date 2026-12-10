@@ -293,3 +293,37 @@ def test_canonical_action_object_kind_only_with_flag(monkeypatch):
         _m, out2 = step(state, out, monkeypatch, "x", declaration=decl)
         kinds[mode] = out2["combat"]["last_player_action"]["kind"]
     assert kinds == {"off": "pass", "on": "object"}
+
+
+def _shadow_lines(caplog) -> list[dict]:
+    """Linhas JSON de `combat.objects_shadow` + as mensagens cruas (SPEC-469 R3)."""
+    msgs = [r.getMessage() for r in caplog.records if "combat.objects_shadow" in r.getMessage()]
+    assert msgs, "nenhuma linha combat.objects_shadow"
+    assert not any("[REDACTED]" in m for m in msgs), msgs
+    return [json.loads(m) for m in msgs]
+
+
+def test_shadow_object_chip_logs_op_declare(monkeypatch, caplog):
+    """SPEC-469 R3: o chip de objeto em `shadow` loga `op="declare"`, sem `[REDACTED]`."""
+    monkeypatch.setenv("RPG_COMBAT_OBJECTS", "shadow")
+    state, out = _scene_round(monkeypatch)
+    with caplog.at_level("INFO", logger="rpg.combat"):
+        step(state, out, monkeypatch, "Derrubar Pilar Rachado.")
+    lines = _shadow_lines(caplog)
+    assert lines[0]["op"] == "declare"
+    assert all("action" not in line for line in lines)
+
+
+def test_shadow_procurar_logs_op_discover(monkeypatch, caplog):
+    """SPEC-469 R3: `procurar` em `shadow` loga `op="discover"`, sem `[REDACTED]`."""
+    monkeypatch.setenv("RPG_COMBAT_OBJECTS", "shadow")
+    decl = {
+        "actor_id": "player",
+        "acao": {"kind": "maneuver", "maneuver": "procurar", "target_id": "e1"},
+    }
+    state, out = _scene_round(monkeypatch, [_pilar(), _hidden_obj()])
+    with caplog.at_level("INFO", logger="rpg.combat"):
+        step(state, out, monkeypatch, "procuro", declaration=decl)
+    lines = _shadow_lines(caplog)
+    assert lines[0]["op"] == "discover"
+    assert all("action" not in line for line in lines)

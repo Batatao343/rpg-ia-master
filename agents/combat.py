@@ -265,7 +265,7 @@ def _object_declaration(scene: dict, intent: str) -> TurnDeclaration | None:
     if hit is None:
         return None
     if mode == "shadow":
-        _log_event("combat", "objects_shadow", action="declare")
+        _log_event("combat", "objects_shadow", op="declare")
         return None
     return TurnDeclaration(
         actor_id=_PLAYER_ID,

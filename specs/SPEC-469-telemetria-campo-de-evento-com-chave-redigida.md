@@ -1,6 +1,6 @@
 # SPEC-469: Telemetria, campo de evento com chave redigida (`combat.objects_shadow` e gate na suíte)
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 campo `op`, D2 só começa com a SPEC-454 na `main`, D3 gate com R4 e R5, D4 um evento só; o achado dos quatro repassadores `_log` fora do catálogo vira item 47 do inventário e spec própria; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 campo `op`, D2 só começa com a SPEC-454 na `main`, D3 gate com R4 e R5, D4 um evento só; o achado dos quatro repassadores `_log` fora do catálogo vira item 47 do inventário e spec própria; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-454 (`implemented` na branch `spec-454`, PR #114, ainda fora da `main`): ela renomeia `action` para `op` nos 4 pontos de `pool.admin_action`. Esta spec só começa com a 454 na `main` (§8 D2). SPEC-262 (`done`: catálogo de eventos e `tests/test_log_event_registry.py`).
 > **Desbloqueia:** fecha o item 45 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:55`; impede que a causa dos itens 16 e 45 volte.
@@ -194,3 +194,4 @@ Todas vetáveis pelo dono.
 
 - 2026-12-09: draft (autor: spec-author Opus), a partir do item 45 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:55` e do Fora de escopo da SPEC-454.
 - 2026-12-09 — approved (coordenador, por delegação): D1 campo `op`, D2 só começa com a SPEC-454 na `main`, D3 gate com R4 e R5, D4 um evento só; o achado dos quatro repassadores `_log` fora do catálogo vira item 47 do inventário e spec própria.
+- 2026-12-10 — implemented (executor). **Desvios:** nenhum de comportamento. Vermelho da Etapa 1 na base: R4 listou `combat.objects_shadow: action`; R5 listou `agents/combat.py:268 _log_event action` e `services/conflict_turn.py:215 log_event action`; R7 verde. Vermelho da Etapa 2: os dois testes do R3 falharam com a linha `"action": "[REDACTED]"`. Mutação (todas revertidas): m1 (`action=` em `conflict_turn.py:215`) derrubou R4, R5 e `test_shadow_procurar_logs_op_discover`; m2 (laço do ponto fixo de forwarders desligado, `while False`) derrubou o caso forwarder do R7; m3 (`_SENSITIVE_KEYS = set()`) derrubou o R7. Escopo: 49 testes verdes em 4 arquivos.

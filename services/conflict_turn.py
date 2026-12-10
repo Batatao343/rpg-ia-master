@@ -212,7 +212,7 @@ def _search_discovers_object(scene: dict, actor_id: str, out: dict) -> None:
     if mode == "shadow":
         from observability.telemetry import log_event
 
-        log_event("combat", "objects_shadow", action="discover")
+        log_event("combat", "objects_shadow", op="discover")
         return
     found = cs.discover_object(scene, str(secret.get("id")))
     out["logs"].append(found.get("log") or found.get("error", ""))

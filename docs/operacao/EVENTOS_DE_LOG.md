@@ -113,7 +113,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `combat.object_invalid_fallback` | — |
 | `combat.object_refused` | — |
 | `combat.object_used` | — |
-| `combat.objects_shadow` | `action` |
+| `combat.objects_shadow` | `op` |
 | `combat.outcome_attribution_rejected` | `codes` |
 | `combat.outcome_narration_budget_exceeded` | `elapsed_ms` |
 | `combat.outcome_narration_failed` | `error`, `outcome` |
