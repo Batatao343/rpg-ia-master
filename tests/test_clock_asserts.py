@@ -131,4 +131,6 @@ def test_repo_respeita_baseline():
             " clock_asserts.py --tighten; exceção = --update do coordenador.",
         ]
     )
-    assert "tests/test_spec361_gate.py::test_prazo_real_por_thread" in ca.load_baseline()
+    # Canario: prova que a baseline carregada e a do repo. A SPEC-458 tirou o relogio de
+    # `test_prazo_real_por_thread`; se esta entrada tambem sair, aponte para outra que exista.
+    assert "tests/test_audit_fixes.py::test_rate_hits_poda_ips_vencidos" in ca.load_baseline()
