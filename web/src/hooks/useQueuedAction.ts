@@ -61,18 +61,23 @@ export function useQueuedAction({ base, owner, onAction, reactionCardId, setInpu
     live.current.setInput(current => mergeDraft(stored, current));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- conversão única no mount
     setNote(text); setLiveNote(text);
-    noteSeq.current = base.seq; // R13: montar não limpa (o efeito de `base.seq` roda na montagem com o mesmo valor)
+    noteSeq.current = base.seq; // R13: montar não limpa (o efeito de expiração ignora a montagem: par igual)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Novo turno: o anúncio de devolução do turno anterior sai da região viva (SPEC-320 R1/R14). Declarado ANTES da
-  // decisão: uma devolução do mesmo commit grava depois e vence.
-  // SPEC-460 R12: a nota visível também expira quando começa um turno depois do da devolução (rodada de cartas por `onAction`).
+  // Novo turno ou novo estágio: o anúncio do turno anterior sai da região viva (SPEC-427 R14; SPEC-468 R5). Ignora a
+  // montagem e a 2ª passada do StrictMode (par `seq`/`stage` igual ao último visto). Declarado ANTES da decisão:
+  // uma devolução do mesmo commit grava depois e vence.
+  // SPEC-460 R12: a nota visível expira só por `base.seq` (rodada de cartas por `onAction`).
+  const seen = useRef({ seq: base.seq, stage: base.stage });
   useEffect(() => {
+    const prev = seen.current;
+    seen.current = { seq: base.seq, stage: base.stage };
+    if (prev.seq === base.seq && prev.stage === base.stage) return;
     if (queuedRef.current) return;
     setLiveNote(null);
-    if (noteSeq.current !== null && base.seq > noteSeq.current) { setNote(null); noteSeq.current = null; }
-  }, [base.seq]);
+    if (base.seq !== prev.seq && noteSeq.current !== null && base.seq > noteSeq.current) { setNote(null); noteSeq.current = null; }
+  }, [base.seq, base.stage]);
 
   // R8: decide no render em que o turno fecha. Limpa a fila ANTES de chamar `onAction` (2ª execução não acha nada).
   useEffect(() => {

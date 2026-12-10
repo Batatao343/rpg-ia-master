@@ -409,6 +409,60 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       expect(await sentQueued(page, backend)).toBe(0);
     });
 
+    // SPEC-468 R1/R2: a região viva anuncia a remontagem (não é apagada na montagem) e não a repete no turno seguinte.
+    test("devolve l: a região viva anuncia a devolução depois da volta e não a repete no turno seguinte", async ({ page, backend }) => {
+      backend.allowFailure(/.*/); backend.allowConsole(/.*/);
+      backend.actionQueue = true;
+      await installControlledSse(page);
+      await openGame(page);
+      await toQueued(page);
+      await relogin(page, backend);
+      await expect(live(page)).toContainText("A ação na fila não foi enviada: você saiu da partida");
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+      expect(await live(page).textContent()).toContain("você saiu da partida");
+      expect(await sentQueued(page, backend)).toBe(0);
+      await closeTurn(page); // o turno herdado ainda está em `narrated`: sem fechá-lo o Enter só enfileiraria
+      await expect(pendingBtn(page)).toHaveText("Agir");
+      await composer(page).press("Enter");
+      await waitSseReqs(page, 2);
+      await expect(live(page)).not.toContainText("você saiu da partida");
+      await push(page, NARRATION);
+      await expect(live(page)).toContainText("registrando…");
+      await expect(live(page)).not.toContainText("você saiu da partida");
+    });
+
+    // SPEC-468 R3: troca de partida pelo mesmo caminho (Ayla -> Breno -> Ayla).
+    test("devolve l por troca de partida: a fila de Ayla volta ao campo de Ayla e é anunciada", async ({ page, backend }) => {
+      backend.allowFailure(/.*/); backend.allowConsole(/.*/);
+      backend.actionQueue = true;
+      await installControlledSse(page);
+      await openGame(page);
+      await toQueued(page);
+      await relogin(page, backend, "Breno");
+      await expect(hint(page)).toHaveCount(0);
+      await expect(live(page)).not.toContainText("não foi enviada");
+      await relogin(page, backend, "Ayla");
+      await expect(composer(page)).toHaveValue(QUEUED);
+      await expect(hint(page)).toContainText("você saiu da partida");
+      await expect(live(page)).toContainText("você saiu da partida");
+      expect(await sentQueued(page, backend)).toBe(0);
+    });
+
+    // SPEC-468 R4: "Tirar da fila" não se repete quando o turno fecha.
+    test("tirar da fila: o anúncio sai quando o turno fecha (não se repete)", async ({ page, backend }) => {
+      backend.actionQueue = true;
+      await installControlledSse(page);
+      await openGame(page);
+      await toQueued(page);
+      await page.getByRole("button", { name: "Tirar da fila" }).click();
+      await expect(live(page)).toContainText("Ação tirada da fila; o texto voltou ao campo.");
+      await closeTurn(page);
+      await expect(pendingBtn(page)).toHaveText("Agir");
+      await expect(live(page)).not.toContainText("Ação tirada da fila");
+      expect(await sseReqs(page)).toHaveLength(1);
+      expect(await sentQueued(page, backend)).toBe(0);
+    });
+
     test("I7: troca de dono depois da sessão expirada não envia nem guarda o texto", async ({ page, backend }) => {
       backend.allowFailure(/.*/); backend.allowConsole(/.*/);
       backend.actionQueue = true;

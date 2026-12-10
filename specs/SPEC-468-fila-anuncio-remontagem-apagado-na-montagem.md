@@ -1,6 +1,6 @@
 # SPEC-468 - Fila de uma ação: o anúncio da remontagem não pode ser apagado na montagem, e anúncio antigo não se repete
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor (ref com o último par `seq`/`stage`; R4 incluído; `sent-elsewhere` documentado sem código, com a sonda da Etapa 0 registrada; região viva escondida no celular vai para spec própria, a reservar); os dois marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12: executor; ver Desvios) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor (ref com o último par `seq`/`stage`; R4 incluído; `sent-elsewhere` documentado sem código, com a sonda da Etapa 0 registrada; região viva escondida no celular vai para spec própria, a reservar); os dois marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-427 (`done`: fila de uma ação, R11 da remontagem, R14 da região viva), SPEC-436 (`done`: fila ligada por padrão), SPEC-460 (`done` em `870de348`: `noteSeq`, expiração da nota visível, R12 a R14).
 > **Desbloqueia:** fecha o item 44 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:54` e o P3-3 de `handoffs/SPEC-460-sol-review.md:11`.
@@ -83,7 +83,7 @@ Não existe teste de hook React no `web/`: `npm test` é `node --test` com SSR (
 | Tirar da fila | `:117-124` | anuncia; **repete** quando o turno fecha (por leitura, §3.1 item 4) | anuncia; sai no fechamento (R4) |
 | Re-enfileirar (substituir) | `:105-115` | anuncia "Ação na fila substituída." (e2e `:184`); a fila segue cheia, então nada expira | igual |
 | Devolução no fechamento (`a` a `k`) | `:99-102` | anuncia (e2e `expectReturned`); sai no próximo `seq` | igual; sai também se o estágio mudar sem `seq` novo (ex.: "Tentar de novo" de `devolve f` com o mesmo `seq`), o que evita a releitura durante o retry |
-| `sent-elsewhere` (corrida I2) | `:88-91` | provavelmente **some**: o `giveBack` roda no flush de efeitos forçado pelo envio manual, e o mesmo render já traz `seq + 1`. A região é remontada (`TurnStatus key={turn.seq}`, `ChatSurface.tsx:218`) com o texto e limpa logo depois. Hipótese de leitura: `<MEDIR: Etapa 0 item 3, sonda MutationObserver no I2; anotar se "outro envio saiu antes" aparece em algum texto da região viva e por quantos commits>` | sem mudança (§8 D3) |
+| `sent-elsewhere` (corrida I2) | `:88-91` | provavelmente **some**: o `giveBack` roda no flush de efeitos forçado pelo envio manual, e o mesmo render já traz `seq + 1`. A região é remontada (`TurnStatus key={turn.seq}`, `ChatSurface.tsx:218`) com o texto e limpa logo depois. Hipótese de leitura: `medido: o log da sonda foi `[""]` (um único valor vazio, nenhum "outro envio saiu antes"; ver Desvios)` | sem mudança (§8 D3) |
 | Envio manual depois de uma devolução | `ChatSurface.tsx:208` (`clearNote`) | limpa antes de `onAction` | igual |
 | Edição do campo | `ChatSurface.tsx:266` | limpa (SPEC-427 R10: a nota some na próxima edição) | igual |
 | Celular fora do chat | `workspace.css:190` | região `display: none`: nada é anunciado | igual (Fora de escopo, achado) |
@@ -106,7 +106,7 @@ Sem thread, async ou cancelamento no servidor. No cliente, a ordem dos efeitos n
 
 ### Etapa 0 - base e medições (sem commit de código)
 
-1. `git log -1` no worktree (base `4ed3e3c9` ou posterior; se a `main` andou e tocou `useQueuedAction.ts`, rebasear e reler §3.1). `cd web && npm test` verde. `npx playwright test e2e/action-queue.spec.ts --workers=2` verde: `<MEDIR: cd web && npx playwright test e2e/action-queue.spec.ts --workers=2; anotar "N passed" (por leitura são 80: 40 casos × 2 larguras)>`.
+1. `git log -1` no worktree (base `4ed3e3c9` ou posterior; se a `main` andou e tocou `useQueuedAction.ts`, rebasear e reler §3.1). `cd web && npm test` verde. `npx playwright test e2e/action-queue.spec.ts --workers=2` verde: `medido: 80 passed (base, 40 casos x 2 larguras); depois dos 3 e2e novos, 86`.
 2. Confirmar a causa do R1 com o e2e novo da Etapa 1 (é a mesma sonda da SPEC-460, agora versionada).
 3. Sonda temporária (não versionada, revertida; `git diff` limpo depois) no `I2 corrida`: antes do `submitAtStateCommit`, instalar com `page.evaluate` um `MutationObserver` em `document.body` (`subtree`, `childList`, `characterData`) que acrescenta a `window.__liveLog` o `textContent` de `.ws-composer > .sr-only[aria-live]` sempre que ele muda. Depois de `waitSseReqs(page, 2)`, ler o log. Anotar em "Desvios" se algum valor contém "outro envio saiu antes" e em qual posição do log (§3.3, §8 D3).
 
@@ -134,17 +134,17 @@ Sem thread, async ou cancelamento no servidor. No cliente, a ordem dos efeitos n
 
 ## 5. Critérios de aceite
 
-- [ ] R1 e R2: e2e 1 vermelho antes e verde depois nas duas larguras.
-- [ ] R3: e2e 2 verde depois (vermelho antes, ou desvio registrado).
-- [ ] R4: e2e 3 vermelho antes e verde depois nas duas larguras.
-- [ ] R5: `note` expira só por `base.seq` (diff do ramo confere com §3.2 passo 5); I3 verde.
-- [ ] R6: `git diff main -- web/e2e/action-queue.spec.ts` só com linhas `+` (0 remoções); `devolve l`, `I2 corrida`, `:568` e todos os `expectReturned` verdes.
-- [ ] R7: resultado da sonda da Etapa 0 item 3 registrado em "Desvios"; nenhum `<MEDIR:` sobrando.
-- [ ] R8: `npm test`, `npm run lint` e `--gates` verdes; `useQueuedAction.ts` ≤ 139 linhas; `web/src/types.ts`, `web/e2e/contracts/`, `TurnStatus.tsx`, `ChatSurface.tsx` sem diff.
-- [ ] Tabela de mutação m1 a m3 registrada, diff limpo depois.
+- [x] R1 e R2: e2e 1 vermelho antes e verde depois nas duas larguras.
+- [x] R3: e2e 2 verde depois (vermelho antes, ou desvio registrado).
+- [x] R4: e2e 3 vermelho antes e verde depois nas duas larguras.
+- [x] R5: `note` expira só por `base.seq` (diff do ramo confere com §3.2 passo 5); I3 verde.
+- [x] R6: `git diff main -- web/e2e/action-queue.spec.ts` só com linhas `+` (0 remoções); `devolve l`, `I2 corrida`, `:568` e todos os `expectReturned` verdes.
+- [x] R7: resultado da sonda da Etapa 0 item 3 registrado em "Desvios"; nenhum `<MEDIR:` sobrando.
+- [x] R8: `npm test`, `npm run lint` e `--gates` verdes; `useQueuedAction.ts` ≤ 139 linhas; `web/src/types.ts`, `web/e2e/contracts/`, `TurnStatus.tsx`, `ChatSurface.tsx` sem diff.
+- [x] Tabela de mutação m1 a m3 registrada, diff limpo depois.
 - [ ] `uv run pytest` verde (suíte completa, coordenador no pouso; esta spec não toca Python).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`).
-- [ ] Saves antigos: não se aplica (nenhum formato persistido muda; `chatSessionStore` não é persistido, SPEC-427 R11).
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`).
+- [x] Saves antigos: não se aplica (nenhum formato persistido muda; `chatSessionStore` não é persistido, SPEC-427 R11).
 - [ ] Revisão Sonnet (domínio concorrência) sem P1 nem P2 abertos.
 
 ## 6. Smoke test com LLM real
@@ -175,7 +175,10 @@ Não se aplica: nada passa por LLM. Smoke opcional do coordenador, local, sem LL
 
 ## Desvios
 
-(preenchido pelo executor)
+- Etapa 0: base 80 passed. Sonda MutationObserver no `I2 corrida` (observador no elemento da região viva): log `[""]` nas duas larguras; "outro envio saiu antes" não apareceu na região (a nota visível o mostra). Coerente com a hipótese; sem código (D3).
+- Etapa 1: os 3 e2e novos ficaram vermelhos na base (6/6 nas duas larguras), inclusive R3. O e2e 1 precisou de `closeTurn` antes do Enter final: o turno herdado após o relogin segue em `narrated` e o Enter só enfileiraria (previsto na spec). Isso limpa a região pelo estágio, e a asserção "não repete" vale a partir daí.
+- Mutações: m1 (sem o retorno de par igual) derruba e2e 1 e 2 (4 falhas nas 2 larguras); m2 (deps só `[base.seq]`) derruba só o e2e 3 (2 falhas); m3 não rodada (a spec a declara informativa). Diff limpo depois.
+- Final: `action-queue.spec.ts` 86 passed (--workers=1), `npm test` 362 pass, lint sem erro.
 
 ## Histórico
 
