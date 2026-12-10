@@ -7,6 +7,7 @@
 
 ## 2026-12-10 — Onda de fechamento: specs da leva 455–474 pousando uma por vez
 
+- SPEC-478: o catálogo soma `reason`/`error_type` de `log_fallback` nos `*.fallback` e o `error_type` do `rpg.cron` por repassador de linha legada.
 - SPEC-476: `combat_node` não muta mais o `world` de entrada; o consumo de `encounter_eff_danger` sai no retorno (P3-2 da SPEC-467).
 - SPEC-464: o juiz de lore recebe região e cânone e reprova por contradição; reprocess no staging: 34 de 42 promovidas; R15(b) da SPEC-441 em 76,5 % (item 19).
 - SPEC-462: flag `RPG_ACTION_QUEUE` aposentada; a fila de ações é o único caminho do cliente; smoke no staging `e092c5ff` verde (`docs/spec462/smoke.json`).

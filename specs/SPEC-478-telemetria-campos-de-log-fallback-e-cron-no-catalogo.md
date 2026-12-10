@@ -1,6 +1,6 @@
 # SPEC-478: Telemetria, campos de `log_fallback` e do `rpg.cron` no catálogo de eventos
 
-> **Status:** `implemented` (branch spec-478; antes: `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 conforme a recomendação)
+> **Status:** `done` (10/12: pousada em `3c6c2fff`, PR #131; CI verde na cabeça: validate 48606460781, eval-gates 48606461089, audit-local 48606460091) · antes `implemented` (branch spec-478; antes: `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 conforme a recomendação)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-471 (`done`, `a0f4d567`: detector de repassadores no gerador), SPEC-458 (`done`: `--check`), SPEC-469 (`done`: gate de chave redigida em campo de evento).
 > **Desbloqueia:** fecha os itens "Campos que um `WRAPPERS` injeta sozinho" e "Repassador para linha legada" do Fora de escopo da SPEC-471 (`specs/SPEC-471-telemetria-repassadores-log-fora-do-catalogo-de-eventos.md:93-94`) e decide o terceiro (`:95`, `_opening_log` passado como valor).
@@ -149,19 +149,19 @@ N/A — sem thread/async/cancelamento (script de geração e testes síncronos).
 
 ## 5. Critérios de aceite
 
-- [ ] R1-R4: `*.fallback` com `reason`; `error_type` só onde alguma chamada passa exceção.
-- [ ] R5-R7: `rpg.cron` com `error_type`; nenhum outro evento legado muda.
-- [ ] R8: 9 casos; 1-6 vermelhos antes da Etapa 2 e verdes depois; 7-9 verdes sempre.
-- [ ] R9: caso 10 vermelho antes, verde depois; `unsupported_forwarders()` vazio no repo.
-- [ ] R10: vermelho na base, verde depois.
-- [ ] R11: catálogo e doc regenerados e formatados; `--check` sai 0.
-- [ ] R12: docstring e comentário com o limite novo.
-- [ ] I1-I5 com a saída dos comandos no hand-back; `<MEDIR:` do §3.3 trocado.
-- [ ] Mutações m1-m3 vermelhas e diff limpo depois.
-- [ ] R13: `--gates` verde, `ruff check` limpo, `dup_helpers` sem repetição, funções novas ≤ 60 linhas, `scan()` sem crescer.
-- [ ] `uv run pytest` verde (suíte completa, coordenador no pouso).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`).
-- [ ] Saves antigos: não se aplica (nada persistido muda).
+- [x] R1-R4: `*.fallback` com `reason`; `error_type` só onde alguma chamada passa exceção.
+- [x] R5-R7: `rpg.cron` com `error_type`; nenhum outro evento legado muda.
+- [x] R8: 9 casos; 1-6 vermelhos antes da Etapa 2 e verdes depois; 7-9 verdes sempre.
+- [x] R9: caso 10 vermelho antes, verde depois; `unsupported_forwarders()` vazio no repo.
+- [x] R10: vermelho na base, verde depois.
+- [x] R11: catálogo e doc regenerados e formatados; `--check` sai 0.
+- [x] R12: docstring e comentário com o limite novo.
+- [x] I1-I5 com a saída dos comandos no hand-back; `<MEDIR:` do §3.3 trocado.
+- [x] Mutações m1-m3 vermelhas e diff limpo depois.
+- [x] R13: `--gates` verde, `ruff check` limpo, `dup_helpers` sem repetição, funções novas ≤ 60 linhas, `scan()` sem crescer.
+- [x] `uv run pytest` verde (suíte completa, coordenador no pouso).
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`).
+- [x] Saves antigos: não se aplica (nada persistido muda).
 
 ## 6. Smoke test com LLM real
 
@@ -201,3 +201,5 @@ Todas vetáveis pelo dono.
 - `_inner_emitter` não mudou: `_analyze_function` obtém o spec por `_spec_of(call)` (helper novo, evita mexer na tupla de retorno). Extras: `_call_key` (extraído de `scan()` para ele encolher) e `_splats`, `_analyze_legacy`.
 - Mutações m1 (`error_type` sempre), m2 (sem `reason`) e m3 (sem exigir o splat) derrubam `test_injected_and_legacy_fields_on_synthetic_tree`; revertidas.
 - 37 eventos `*.fallback` ganharam `error_type`; 439 eventos antes e depois; `unsupported_forwarders()` vazio no repo; único repassador legado real: `services.cron_internal._record`.
+- 2026-12-10 — done (coordenador): pousada em `3c6c2fff` (PR #131) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): risco baixo (sem revisor obrigatório); testes, mutações e gates no hand-back; CI completo verde na cabeça do PR.
