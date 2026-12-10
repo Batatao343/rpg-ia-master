@@ -602,7 +602,10 @@ def test_promote_due_keeps_veto_made_during_eval_local(db, store):
 
     judge.on_invoke = barrier
     out = sp.promote_due(store, now=NOW, llm=judge, embedder=None, embedding_profile="x")
-    assert out["status_changed"] == 1 and out["missing"] == 1 and out["failed"] == 0
+    assert (out.get("status_changed"), out.get("missing"), out["failed"]) == (1, 1, 0), (
+        out,
+        judge.prompts and len(judge.prompts),
+    )
     rows = {i: store.get(i) for i in ids.values()}
     assert sorted(r is None for r in rows.values()) == [False, True]
     kept = next(r for r in rows.values() if r is not None)
