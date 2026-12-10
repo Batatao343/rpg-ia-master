@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -446,10 +447,47 @@ def test_pytest_env_has_no_server_only_flags():
     assert {k: out[k] for k in _BASE} == _BASE
 
 
-def test_main_uses_the_env_builders_and_keeps_flags_out_of_pytest():
-    source = (ROOT / "scripts" / "audit_local_gate.py").read_text(encoding="utf-8")
-    assert "server_envs(" in source and "pytest_env(" in source
-    assert "env=pytest_env(" in source
+# red-green: guarda - main() ja passa o env certo; o teste fecha o contrato por comportamento
+def test_main_passa_env_sem_flags_da_variante_ao_pytest(monkeypatch, tmp_path):
+    """SPEC-458 R1: executa `main()` com as fronteiras falsas e olha o `env` que chegou a cada API
+    e ao pytest (o teste por substring antigo passava com `env=pytest_env(envs["variante"])`)."""
+    started: list[tuple[int, dict[str, str]]] = []
+    procs: list[_FakeProc] = []
+    runs: list[dict] = []
+
+    def fake_start(port, env):
+        started.append((port, dict(env)))
+        procs.append(_FakeProc())
+        return procs[-1]
+
+    def fake_run(cmd, **kwargs):
+        runs.append(kwargs)
+        return type("Done", (), {"returncode": 0})()
+
+    monkeypatch.setattr(gate, "_base_env", lambda url: {"PATH": "/bin", "RPG_FORCE_MOCK": "1"})
+    monkeypatch.setattr(gate, "_start_server", fake_start)
+    monkeypatch.setattr(gate, "_wait_ready", lambda *a, **k: None)
+    monkeypatch.setattr(gate, "_check_skips", lambda *_a, **_k: 0)
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+
+    assert gate.main() == 0
+
+    by_port = dict(started)
+    assert set(by_port) == {gate.SHARED_PORT, gate.VARIANT_PORT}
+    shared_env, variant_env = by_port[gate.SHARED_PORT], by_port[gate.VARIANT_PORT]
+    assert not set(gate.VARIANT_FLAGS) & set(shared_env)
+    assert {k: variant_env[k] for k in gate.VARIANT_FLAGS} == gate.VARIANT_FLAGS
+    (call,) = runs
+    pytest_env = call["env"]
+    assert pytest_env == gate.pytest_env(shared_env)
+    assert not set(gate.VARIANT_FLAGS) & set(pytest_env)
+    assert pytest_env["RPG_AUDIT_" + "VARIANT_URL"] == "http://127.0.0.1:8768"
+    assert len(procs) == 2 and all(p.terminated for p in procs)
+    summary = json.loads(
+        (tmp_path / "readiness_artifacts" / "audit" / "summary.json").read_text(encoding="utf-8")
+    )
+    assert summary["exit_code"] == 0
 
 
 def test_variant_url_is_a_stack_variable_and_registered():
