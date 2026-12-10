@@ -71,6 +71,10 @@ e rode `bash scripts/dev/py.sh scripts/import_bestiary_art.py <pasta>`. O script
 `data/bestiary.json`/`FAMILIAS`, gera `thumbnail`+`display` (dentro dos tetos do validador) em `web/public/art/v1/bestiario/`, grava o `sha256` (trocar a arte de um id exige `--force`; tudo é validado antes de escrever) e é
 idempotente (reimportar o mesmo arquivo não muda nada). O tabuleiro usa a arte sozinho; sem arte, mostra o ícone da família.
 
+No chip de alvo (quadrado, `object-fit: cover`, `object-position: 30% 50%`, SPEC-460) uma arte 16:9 aparece só na
+faixa horizontal de **13 % a 69 %** da largura (antes era de 22 % a 78 %): o sujeito de uma arte nova precisa caber
+nessa faixa. Arte vertical (2:3) não é afetada.
+
 Reimportar o handoff (`import_visual_assets.py`, com ou sem `--prune`) preserva as entradas `BESTIARY_ART` e os
 arquivos de `bestiario/`.
 

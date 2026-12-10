@@ -31,6 +31,20 @@ for (const [label, viewport, size] of [["390", { width: 390, height: 844 }, 56],
         expect((await measure(page.locator(".deck-card").first())).inView).toBe(true);
       }
     });
+
+    // SPEC-460 R2: a arte 16:9 do Vorrnak (focinho à esquerda) não perde a cabeça no recorte quadrado do chip.
+    test(`retrato_vorrnak_ponto_focal_${label}: object-position 30% 50%`, async ({ page, backend }) => {
+      const state = armDeck(backend);
+      const src = "/art/v1/bestiario/npcs/npc_vorrnak/c81020b05bf4.thumb.webp";
+      (state.combat.enemies[0] as unknown as Record<string, unknown>).retrato = {
+        estado: "pronto", src, familia: "bruto", icone: "combat", proprio: false, gerar: null, alt: "Retrato de Vorrnak",
+      };
+      await openCombat(page);
+      const img = page.locator('[data-portrait="pronto"] img');
+      await expect(img).toBeVisible();
+      await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      expect(await img.evaluate((el) => getComputedStyle(el).objectPosition)).toBe("30% 50%");
+    });
   });
 }
 

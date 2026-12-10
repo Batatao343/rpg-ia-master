@@ -481,7 +481,8 @@ details.scene-strip { display: block; }
 .tchip--portrait { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.55rem; align-items: start; }
 .tchip--portrait > :not(.tchip__portrait) { grid-column: 2; }
 .tchip__portrait { grid-column: 1; grid-row: 1 / span 6; position: relative; inline-size: 56px; block-size: 56px; aspect-ratio: 1; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); border: 1px solid var(--line-soft); display: grid; place-items: center; }
-.tchip__portrait img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+/* SPEC-460: ponto focal à esquerda; de uma arte 16:9 o chip mostra a faixa de 13 % a 69 % da largura. */
+.tchip__portrait img { inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 30% 50%; display: block; }
 .tchip__portrait-icon { color: var(--muted); inline-size: 60%; block-size: 60%; display: grid; place-items: center; }
 .tchip__portrait-icon svg { inline-size: 100%; block-size: 100%; }
 .tchip__portrait-badge { position: absolute; inset-inline: 0; bottom: 0; padding: 0.05rem 0.2rem; background: var(--bg-deep); color: var(--ink); font-size: 0.65rem; font-style: normal; text-align: center; }
