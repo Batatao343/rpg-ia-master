@@ -1,6 +1,6 @@
 # SPEC-460 — Polimentos: retrato do Vorrnak no chip, aspas da fala de NPC e nota da fila no combate de cartas
 
-> **Status:** `implemented` (09/12, executor; falta suíte completa no CI e revisão) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12: revisão Sonnet `APPROVED_WITH_FOLLOWUPS` em uma rodada, só P3 (`handoffs/SPEC-460-sol-review.md`); o revisor não rodou Playwright por falta de RAM: o vermelho do e2e do R15 foi visto pelo executor e o CI do PR roda o e2e; falta o CI; antes: 09/12, executor; falta suíte completa no CI e revisão) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-445 (`done`: retratos do bestiário, smoke com o achado do Vorrnak), SPEC-437 (`done`: marcação de aspas, invariantes I3/I4), SPEC-427 (`done`: fila de uma ação), SPEC-436 (`done`: fila ligada por padrão).
 > **Desbloqueia:** fecha os itens 36, 37, 38 e 39 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:46-49` (445-Vorrnak, 437-L1, 437-L2, 427-R3-P3-2 e R3-P3-1).
@@ -241,3 +241,4 @@ Smoke visual (coordenador, local, sem LLM): `npm run build`, subir a API com `RP
 
 - 2026-12-09 — draft (autor: spec-author Opus), a partir dos itens 36–39 de `docs/auditorias/followups-leva-435-451-2026-12-09.md`.
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor.
+- 2026-12-09 — revisão (Sonnet, domínio concorrência): `APPROVED_WITH_FOLLOWUPS`, sem P1 nem P2. P3-1: no `sent-elsewhere` a nota expira em N+2 (consistente com o R14). P3-2: o e2e novo do R15 ficou fora da tabela de mutação; o vermelho antes da mudança foi visto pelo executor (critério R12–R15) e o revisor argumentou pelo código. P3-3: região viva apagada na remontagem, anterior à 460, é a SPEC-468.
