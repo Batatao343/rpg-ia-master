@@ -57,6 +57,19 @@ def test_any_criterion_false_rejects(tmp_path):
     assert got.status == PoolStatus.REJECTED and got.evaluation["code"] == "eval_content"
 
 
+def test_promote_due_sends_canon_block(tmp_path):
+    """SPEC-464 R8: o SystemMessage que chega ao LLM pelo caminho de produção traz o cânone."""
+    from tests.fakes.scripted_llm import ScriptedLLM
+
+    store = make_store(tmp_path)
+    store.insert(entry())
+    llm = ScriptedLLM({PoolEvaluation: all_ok()})
+    assert run(store, llm)["promoted"] == 1
+    system = llm.calls[0][1][0].content
+    for text in ("<canone>", "nova_arcadia", "Nova Arcádia", "Anão da Fuligem"):
+        assert text in system
+
+
 def test_fallbackllm_keeps_held_and_counts_attempt(tmp_path):
     store = make_store(tmp_path)
     store.insert(entry())

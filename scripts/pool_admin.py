@@ -7,6 +7,7 @@ Uso (legacy; em hosted, rodar com a conexão de sistema configurada no runtime):
   bash scripts/dev/py.sh scripts/pool_admin.py restore <entry_id>
   bash scripts/dev/py.sh scripts/pool_admin.py retire <entry_id>
   bash scripts/dev/py.sh scripts/pool_admin.py reprocess [--dry-run | --apply] [--limit N]
+                                                         [--code {format,eval_lore}]
 
 Cada ação gera o log `pool.admin_action` (campo `op`, sem conteúdo). O veto só tira a entrada do
 pool para jogos NOVOS: cópias já materializadas em saves ficam (decisão D2).
@@ -15,6 +16,8 @@ pool para jogos NOVOS: cópias já materializadas em saves ficam (decisão D2).
 persona/appearance/role, `schema_bad_id` em id) que cabem nas regras atuais; o padrão é `--dry-run`
 (só contagens por código, nunca nome nem texto). Com `--apply` só restaura quem ainda está
 `rejected` (SPEC-454): vetada/apagada no meio do caminho é pulada e contada em `skipped`.
+`--code eval_lore` (SPEC-464 R9) seleciona, em vez disso, as NPC rejeitadas `eval_lore` em que só o
+critério `lore` do juiz reprovou (os outros quatro `ok`) e que passam em `validate_schema` hoje.
 """
 
 from __future__ import annotations
@@ -61,14 +64,34 @@ def _format_only_findings(entry) -> list[str] | None:
     return keys
 
 
-def reprocess(store, *, apply: bool, limit: int | None = None) -> dict:
-    """R14: seleciona (e, com `apply`, restaura) NPC rejeitadas só por formato que hoje cabem."""
+_CRITERIA = ("lore", "uniqueness", "content", "pii", "injection")
+
+
+def _lore_only_rejection(entry) -> list[str] | None:
+    """`["eval_lore/lore"]` se o juiz reprovou SÓ `lore` (SPEC-464 R9); senão None."""
+    evaluation = entry.evaluation or {}
+    if evaluation.get("code") != "eval_lore":
+        return None
+    for key in _CRITERIA:
+        ok = (evaluation.get(key) or {}).get("ok")
+        if ok is not (key != "lore"):  # `lore` precisa ser False; os outros, True
+            return None
+    return ["eval_lore/lore"]
+
+
+_SELECTORS = {"format": _format_only_findings, "eval_lore": _lore_only_rejection}
+
+
+def reprocess(store, *, apply: bool, limit: int | None = None, code: str = "format") -> dict:
+    """R14: seleciona (e, com `apply`, restaura) NPC rejeitadas só por formato (ou, com
+    `code="eval_lore"`, só pelo critério `lore` do juiz) que hoje passam em `validate_schema`."""
     from services.shared_pool_models import PoolNamespace, PoolStatus
     from services.shared_pool_validators import validate_schema
 
+    select_keys = _SELECTORS[code]
     candidates, by_code = [], {}
     for entry in store.select(namespace=PoolNamespace.NPC, statuses=[PoolStatus.REJECTED]):
-        keys = _format_only_findings(entry)
+        keys = select_keys(entry)
         if keys is None or validate_schema(entry):
             continue
         candidates.append(entry)
@@ -147,11 +170,12 @@ def _main(argv: list[str] | None, store) -> int:
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
     p_re.add_argument("--limit", type=int)
+    p_re.add_argument("--code", choices=sorted(_SELECTORS), default="format")
     args = parser.parse_args(argv)
     store = store or shared_pool.get_store()
 
     if args.cmd == "reprocess":
-        print(json.dumps(reprocess(store, apply=args.apply, limit=args.limit)))
+        print(json.dumps(reprocess(store, apply=args.apply, limit=args.limit, code=args.code)))
     elif args.cmd == "list":
         from services.shared_pool_models import PoolStatus
 

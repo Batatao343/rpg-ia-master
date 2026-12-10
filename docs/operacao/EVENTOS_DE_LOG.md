@@ -314,7 +314,6 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `pool.promote_failed` | `entry_id`, `error` |
 | `pool.promoted` | `entry_id`, `namespace` |
 | `pool.region_lookup_failed` | `error` |
-| `pool.region_summary_failed` | `error` |
 | `pool.rejected` | `code`, `entry_id` |
 | `pool.reprocess_skipped` | `entry_id`, `reason`, `status` |
 | `pool.request_role_applied` | `role` |

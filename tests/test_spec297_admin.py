@@ -212,6 +212,50 @@ def test_reprocess_limit_and_idempotent(tmp_path, capsys, caplog):
     assert out["candidates"] == 0 and out["restored"] == 0
 
 
+def _judged(store, eid, *, failed=("lore",), code="eval_lore", status=PoolStatus.REJECTED):
+    """Rejeição do juiz (SPEC-464): `failed` = critérios com ok=False."""
+    crit = ("lore", "uniqueness", "content", "pii", "injection")
+    ev = {k: {"ok": k not in failed, "reason": "x"} for k in crit}
+    ev["code"] = code
+    store.insert(entry(entry_id=eid, status=status, name=eid.replace("_", " "), evaluation=ev))
+
+
+def _seed_judged(store):
+    _judged(store, "pool_npc_lore1")
+    _judged(store, "pool_npc_lore2")
+    _judged(store, "pool_npc_pii", failed=("lore", "pii"))
+    _judged(store, "pool_npc_inj", failed=("lore", "injection"))
+    _judged(store, "pool_npc_cont", failed=("content",), code="eval_content")
+    _judged(store, "pool_npc_vet", status=PoolStatus.VETOED)
+    _rejected(store, "pool_npc_fmt", [_f("schema_bad_id", "id")], name="Formato Um")
+
+
+def test_reprocess_eval_lore_selects_lore_only(tmp_path, capsys):
+    store = make_store(tmp_path)
+    _seed_judged(store)
+    assert pool_admin.main(["reprocess", "--code", "eval_lore", "--apply"], store=store) == 0
+    out = _last_json(capsys)
+    assert out["restored"] == 2 and out["candidates"] == 2
+    assert out["by_code"] == {"eval_lore/lore": 2}
+    status = {e.entry_id: e.status for e in store.select()}
+    assert status["pool_npc_lore1"] == status["pool_npc_lore2"] == PoolStatus.HELD
+    for eid in ("pool_npc_pii", "pool_npc_inj", "pool_npc_cont", "pool_npc_fmt"):
+        assert status[eid] == PoolStatus.REJECTED
+    assert status["pool_npc_vet"] == PoolStatus.VETOED
+
+
+def test_reprocess_default_code_unchanged(tmp_path, capsys):
+    store = make_store(tmp_path)
+    _seed_reprocess(store)
+    _seed_judged(store)
+    assert pool_admin.main(["reprocess"], store=store) == 0
+    out = _last_json(capsys)
+    assert out["candidates"] == 4 and "eval_lore/lore" not in out["by_code"]  # 3 + o de formato
+    assert pool_admin.main(["reprocess", "--code", "format", "--apply"], store=store) == 0
+    assert _last_json(capsys)["restored"] == 4
+    assert store.get("pool_npc_lore1").status == PoolStatus.REJECTED
+
+
 def _events(caplog, name: str) -> list[dict]:
     out = []
     for rec in caplog.records:

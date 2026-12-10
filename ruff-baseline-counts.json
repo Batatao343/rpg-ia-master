@@ -1149,7 +1149,7 @@
    "I001": 1
   },
   "services/shared_pool.py": {
-   "BLE001": 10,
+   "BLE001": 9,
    "C901": 1,
    "ERA001": 1,
    "PERF401": 1,
