@@ -1,6 +1,6 @@
 # SPEC-463 — Persona de NPC como dado no prompt do NPC (pool e local)
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 todos os NPCs num caminho só, D2 tag própria, D3 só o nó do NPC aqui e os demais pontos na SPEC-474 (reservada; pousa antes do pool em produção), D4 sem flag, D5 hash do prompt em commit só de teste, D6 eval opcional fora do caminho crítico, D7 a D9 conforme a recomendação; o smoke DeepSeek da §6 é do coordenador; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Depende de:** nada `done` novo. SPEC-297 (pool) e SPEC-441 (tetos de NPC, `in-progress`) já estão na `main`; esta spec só lê o que elas gravam. Sem sobreposição de arquivo com a SPEC-464 (`approved`, mexe em `services/shared_pool.py` e `scripts/pool_admin.py`) nem com as branches abertas 454 a 465 (conferido: `git diff --name-only main...spec-4NN` não toca `agents/npc.py`, `services/prompt_guard.py`, `tests/test_prompt_order.py`, `agents/storyteller.py` nem `agents/archivist.py`).
 > **Desbloqueia:** o fecho do item 18 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:28`; é um dos pré-requisitos de segurança para o dono ligar `RPG_SHARED_POOL=on` em produção (o outro é o follow-up da D3, §8).
@@ -522,3 +522,4 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
 ## Histórico
 
 - 2026-12-10: draft (autor: spec-author Opus).
+- 2026-12-10 — approved (coordenador, por delegação): D1 todos os NPCs num caminho só, D2 tag própria, D3 só o nó do NPC aqui e os demais pontos na SPEC-474 (reservada; pousa antes do pool em produção), D4 sem flag, D5 hash do prompt em commit só de teste, D6 eval opcional fora do caminho crítico, D7 a D9 conforme a recomendação; o smoke DeepSeek da §6 é do coordenador.
