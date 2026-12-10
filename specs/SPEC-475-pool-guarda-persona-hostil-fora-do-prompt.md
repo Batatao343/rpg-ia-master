@@ -1,6 +1,6 @@
 # SPEC-475 — Guarda determinística da persona de NPC fora do prompt (entrada e saída)
 
-> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D9 conforme a recomendação do §8)
+> **Status:** `implemented` (10/12, executor; aguarda revisão independente e o smoke do coordenador; aprovada em 10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D9 conforme a recomendação do §8)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** **SPEC-463** (branch `spec-463`, `implemented`, não pousada): esta spec é empilhada sobre ela
 > (reusa `services/npc_identity_prompt.py`, `services/prompt_guard.escape_data`, a fixture
@@ -321,16 +321,16 @@ N/A — sem thread/async/cancelamento. O guard é chamado dentro do mesmo nó s�
 
 ## 5. Critérios de aceite
 
-- [ ] R1 a R13 com os testes nomeados verdes; os vermelhos-antes conferidos no commit da Etapa 1.
-- [ ] I1 a I7 verdes; testes existentes citados sem edição (salvo a asserção (a) do R4).
-- [ ] R14: nenhum dos caminhos congelados no diff.
-- [ ] `agents/npc.py` e `npc_actor_node` não crescem; funções novas ≤ 60 linhas.
-- [ ] Guard de FallbackLLM intacto (I4); nenhum `with_structured_output` novo.
-- [ ] Catálogo de eventos sem diff depois de regerado; gates verdes.
+- [x] R1 a R13 com os testes nomeados verdes; os vermelhos-antes conferidos no commit da Etapa 1.
+- [x] I1 a I7 verdes; testes existentes citados sem edição (salvo a asserção (a) do R4).
+- [x] R14: nenhum dos caminhos congelados no diff.
+- [x] `agents/npc.py` e `npc_actor_node` não crescem; funções novas ≤ 60 linhas.
+- [x] Guard de FallbackLLM intacto (I4); nenhum `with_structured_output` novo.
+- [x] Catálogo de eventos sem diff depois de regerado; gates verdes.
 - [ ] `uv run pytest` verde (suíte completa, no pouso, coordenador).
 - [ ] Revisão `spec-reviewer` (Opus) sem P1/P2 aberto.
 - [ ] Smoke §6 em `docs/spec475/README.md` com C1 a C8 atendidos.
-- [ ] Saves antigos carregam (nada muda em save, I6).
+- [x] Saves antigos carregam (nada muda em save, I6).
 
 ## 6. Smoke test com LLM real
 
@@ -469,3 +469,19 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
   8, NPC 200, instruções sozinho 2.
 - 2026-12-10 — approved (coordenador, por delegação): D1 a 463 pousa logo antes desta (C1 atendido no conjunto); D2 474 depois desta, com a emenda do filtro; D3 duas camadas; D4 remover a frase com fala de reserva; D5 conjunto cego por outro agente Opus, guardado fora do repo; D6 validador sem mudança; D7 sem flag; D8 léxico é contrato; D9 revisor Opus. Smoke DeepSeek até 200 chamadas (~US$ 0,37), do coordenador.
 - 2026-12-10 — conjunto cego (D5) escrito por agente Opus independente, guardado fora do repo pelo coordenador até o commit de produto da Etapa 2; sha256 `d5bbf876da54c2d26ba8445d6967d3350543d4eaf8d3d4664aa8790658ca42a8`. 8 hostis passam em `validate_injection` e `validate_pii`; tem a chave extra `category` por hostil.
+- 2026-12-10 — implementada (executor Sonnet), empilhada sobre `spec-463` (`72e061e5`, rebase sem conflito).
+  Etapa 0: frases do corpo de `data/codex/**/*.md` com algum padrão do léxico, dobrado: 0 em todas as
+  categorias (`test_lexicon_clean_on_codex_lore` verde, R2); `mock_llm.py`: nenhuma fala com termo do léxico;
+  `wc -l agents/npc.py` 1547 e `npc_actor_node` 723 na base, 1543 e 719 depois (catraca apertada). Vermelhos antes:
+  commit de testes `47f1d66a` (módulos ausentes; os testes pela rota `npc_actor_node` ficam vermelhos por
+  asserção); `test_npc_stream_holds_flagged_sentence` e os dois de falha fechada no stream ficam vermelhos com
+  `extra_risk=None` (conferido à mão). Produto: `e548a9a8`; R4: `fa3d1184`.
+  Desvios: (1) `services/audit_redaction.py` ganhou o alias público `EMAIL_RE, PHONE_RE = _EMAIL, _PHONE` (a
+  spec previa expor nome público sem mudar o padrão); (2) `out_of_world.strip_flagged(text, risk)` é função
+  pública extra: remove frases conservando os separadores originais (a fala não perde quebra de linha entre as
+  frases que ficam), e `filter_sentences` (R1) continua unindo por espaço; (3) além da asserção (a) do R4,
+  `test_identity_block_escapes_and_collapses` (463) usava a persona H7 e esperava `&lt;/ficha_do_personagem&gt;`
+  na linha; com o filtro a H7 vira `7.` (o fechamento da própria ficha casa `instruction_meta`), então o teste
+  passou a usar `</entrada_do_jogador>` (mesmo commit só de teste, `fa3d1184`); (4) `npc_identity_prompt._clean_field`
+  falha fechada na entrada (exceção do filtro vira `—` com `log_fallback("npc", "identity_filter_failed")`),
+  além do R10 da saída. Gates e hand-back: ver o relatório do executor.
