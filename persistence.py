@@ -782,30 +782,9 @@ def save_game_state(state: dict[str, Any]) -> bool:
         return False
 
     if is_database_profile():
-        try:
-            from infrastructure.request_context import current_principal
-            from infrastructure.runtime import get_runtime
+        from services.game_store_writes import save_to_store
 
-            principal = current_principal()
-            game_id = uuid.UUID(str(state["game_id"]))
-            store = get_runtime().game_store
-            current = store.get(principal, game_id)
-            if current is None:
-                stored = store.create(principal, state)
-            else:
-                stored = store.save(principal, game_id, current.version, state)
-            state["_storage_version"] = stored.version
-            return True
-        except Exception as e:
-            _log_event(
-                "persistence",
-                "store_save_failed",
-                level="error",
-                error_type=type(e).__name__,
-                game_ref=_game_ref(state.get("game_id")),
-                duration_ms=_ms(_t0),
-            )
-            return False
+        return save_to_store(state, _t0)
 
     try:
         # Garante que a pasta existe
@@ -1207,28 +1186,9 @@ def save_checkpoint(state: dict[str, Any]) -> bool:
         canonical_turn=int((state.get("world") or {}).get("turn_count", 0) or 0),
     )
     if is_database_profile():
-        try:
-            from infrastructure.request_context import current_principal
-            from infrastructure.runtime import get_runtime
+        from services.game_store_writes import checkpoint_to_store
 
-            principal = current_principal()
-            store = get_runtime().game_store
-            stored = store.get(principal, uuid.UUID(str(state["game_id"])))
-            if stored is None or not hasattr(store, "save_checkpoint"):
-                return False
-            store.save_checkpoint(principal, stored, state)
-            _log_checkpoint_written(state, _t0)
-            return True
-        except Exception as e:
-            _log_event(
-                "persistence",
-                "store_checkpoint_failed",
-                level="error",
-                error_type=type(e).__name__,
-                game_ref=_game_ref(state.get("game_id")),
-                duration_ms=_ms(_t0),
-            )
-            return False
+        return checkpoint_to_store(state, _t0)
     memory_backup: str | None = None
     memory_destination: str | None = None
     memory_existed = False

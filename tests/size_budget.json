@@ -14,7 +14,7 @@
   "infrastructure/wallet.py": 1001,
   "llm_setup.py": 1861,
   "mock_llm.py": 1103,
-  "persistence.py": 1373,
+  "persistence.py": 1333,
   "playtest/invariants.py": 3053,
   "playtest/profiles.py": 1487,
   "playtest/runner.py": 1905,
