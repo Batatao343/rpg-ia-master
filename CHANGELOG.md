@@ -5,6 +5,9 @@
 
 ---
 
+## 2026-12-10 — Onda de fechamento: specs da leva 455–474 pousando uma por vez
+
+- **458 (tooling):** pousada em `a7741483` (PR #115). O `smoke_ab` aceita o 400 com `statusCode` 404 que o Storage atual devolve para objeto apagado (smoke real no staging `ok: true`); o gate de relógio da 361 acha aliases de `time`; os três testes de relógio frágeis (FLAKE-1 a 3) foram reescritos e a catraca `clock_asserts.json` apertou. Lição: a catraca de relógio (`tests/test_clock_asserts.py`) fica fora do `pt.sh --gates` e quebrou o `validate` uma vez.
 ## 2026-12-09 — O gate de Postgres da 440 acha um deadlock real na fila de jobs (SPEC-447); 447, 440, 442, 445 e 443 na `main`; 441 e 444 revisadas; 446 e 448 em execução; 449 aprovada
 
 Pedido do dono no dia: "continua ai". O piso de RAM voltou a valer (liberação de 08/12 era só do dia).
