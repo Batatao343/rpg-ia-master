@@ -332,6 +332,8 @@ Decididas em 2026-12-09/10 pelo coordenador, por delegação do dono.
 | M11 sem `combat` | 67 testes |
 | M12 `_board_opening_result` sem `party` | **nenhum, no começo**: é só a normalização de `ferimentos`, que o R11 tolera (equivalente pelo oráculo). Achado; corpus não ajuda. Acrescentado `test_abertura_do_tabuleiro_devolve_as_quatro_chaves`, que fixa a presença das quatro chaves e reprova M12 |
 
+**Gates de pouso (10/12).** `--gates` 34 verdes; `type_gate --check` sem erro novo; `weak_tests` 0 marcas novas; `test_clock_asserts` 8 verdes. `red_green.sh 467`: 12/14 OK; os 2 "FAIL: nao prova a mudanca" são esperados: `test_close_no_active_nao_muta_player` é a guarda da cópia de `:110` (D2, verde hoje por desenho, reprova na M5) e `test_recorder_guarda_a_saida_do_retorno` testa o harness em `tests/`, que o script mantém na versão nova (visto vermelho antes do commit A e na MR).
+
 **Desvios.**
 1. **Oráculo, lado ligado.** A spec comparava o efetivo ligado como `{**entrada_original, **saída}`; o executor usa `{**entrada_depois, **saída}` nos dois lados. Motivo: `agents/combat.py:967` faz `world.pop("encounter_eff_danger")` **in place** no `world` de entrada (fora de `MUTATED_KEYS`, que a isolação não toca por D-escopo), e com o snapshot o oráculo reprovava em 2 casos de campanha por algo que a isolação não altera. `world` segue compartilhado e comparado. Achado fora do escopo: o nó consome essa flag por mutação da entrada, que só chega ao grafo porque `world` não é copiado.
 2. **Corpus (a), não vacuidade.** 4 dos 8 casos de campanha (`campaign_diplomatico_*`, `campaign_secret_rusher_*`) não chegam ao nó de combate; o teste exige `chamadas >= 1` para todo o resto e `== 0` exatamente nesses quatro (lista fixa, para a deriva aparecer).
