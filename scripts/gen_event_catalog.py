@@ -71,7 +71,7 @@ MANUAL: dict[str, str] = {
     "db.statement_timeout": "Query cancelada pelo statement_timeout.",
     "db.lock_timeout": "Query cancelada pelo lock_timeout.",
 }
-_SKIP_KW = {"level"}
+_SKIP_KW = {"level", "exc"}  # exc: excecao do log_fallback, vira error_type
 # eventos emitidos por um wrapper: os kwargs do ponto de chamada nao sao os campos logados.
 OVERRIDES: dict[str, tuple[str, ...]] = {
     "db.lease_conflict": ("game_ref", "op_kind", "op_ref", "reason"),
