@@ -244,7 +244,7 @@ class PostgresSharedPoolStore:
             rows = db.execute(
                 f"""
                 update app.shared_pool set promote_after = %s + make_interval(mins => %s)
-                 where entry_id = any(%s) and {_NOT_TOMBSTONED}
+                 where entry_id = any(%s)
              returning {_COLUMNS}
                 """,
                 (now, LEASE_MINUTES, ids),
