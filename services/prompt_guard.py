@@ -5,6 +5,7 @@ Funções puras usadas pelos nós que mandam texto do jogador ao LLM:
 - `wrap_player_input` delimita o texto em ``<entrada_do_jogador>…</entrada_do_jogador>``
   escapando ``<``/``>`` de dentro (o jogador não fecha a tag nem abre outra);
 - `guard_messages` aplica o wrapper às ``HumanMessage`` de uma lista (cópias);
+- `escape_data` é o escape de ``&``/``<``/``>`` para texto de terceiros tratado como dado;
 - `PLAYER_INPUT_RULE` é a linha fixa anexada ao system prompt desses nós;
 - `unwrap_player_input` é o inverso (MockLLM e parsers determinísticos);
 - `origin_fragment` limita o ``backstory`` no resumo inicial (300 chars, marcado);
@@ -37,6 +38,11 @@ _ENTITY_NAME_DISALLOWED = re.compile(r"[^\w\s'’-]", re.UNICODE)
 
 def _escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def escape_data(text: object) -> str:
+    """Escapa ``&``/``<``/``>`` de um texto que entra no prompt como dado (SPEC-463)."""
+    return _escape(str(text or ""))
 
 
 def _unescape(text: str) -> str:

@@ -189,6 +189,7 @@ include = [
     "services/game_store_writes.py",
     "services/llm_protocol.py",
     "services/narrative_sink.py",
+    "services/npc_identity_prompt.py",
     "services/prologue.py",
     "services/prologue_stream.py",
     "services/shared_pool.py",

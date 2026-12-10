@@ -33,6 +33,7 @@ from services.memory_retry import (
     normalize_pending_npc_memory,
 )
 from services.narration_unavailable import NarrationUnavailable
+from services.npc_identity_prompt import PERSONA_DATA_RULE, npc_identity_lines
 from services.npc_speech import classify_npc_speech, render_npc_line
 from services.perceived_world import perceived_world_block
 from services.prompt_guard import PLAYER_INPUT_RULE, guard_messages
@@ -1190,9 +1191,7 @@ def npc_actor_node(state: GameState):
     # SPEC-317 R9: prompt em pedaços (texto, estático?) — ver services/prompt_layout.
     _npc_head = f"""
     <ROLE>
-    Você é {npc_data.get("name")}.
-    Ocupação: {npc_data.get("role")}.
-    Persona: {npc_data.get("persona")}.
+    {npc_identity_lines(npc_data)}
     Local: {npc_data.get("location")}.
     Traços que o jogador JÁ percebeu em você (aja de acordo): {
         ", ".join(
@@ -1253,7 +1252,7 @@ def npc_actor_node(state: GameState):
        ângulo, demonstre impaciência ("já te disse..."), ou avance a conversa.
     """
     _npc_rules_b = f"""
-    6. {PLAYER_INPUT_RULE}
+    6. {PLAYER_INPUT_RULE} {PERSONA_DATA_RULE}
     """
     system_msg = SystemMessage(
         content=compose_prompt(
