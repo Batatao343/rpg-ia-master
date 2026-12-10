@@ -1,6 +1,6 @@
 # SPEC-476 — Combate: o consumo de `encounter_eff_danger` sai no retorno do nó, sem mutar o `world` de entrada
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 (a) embrulho com `world` próprio, D2 (a) devolver quando divergir, D3 escrita aninhada vira spec própria)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Origem:** P3-2 da revisão da SPEC-467 (`handoffs/SPEC-467-sol-review.md:77`, `:121-123`; `specs/SPEC-467-combate-fim-normal-muta-card-usage-e-archive-due-em-simulacao.md:337`).
 > **Depende de:** SPEC-467 (isolação de `player`/`enemies`/`combat`/`party`, `done`, `6a16cd9f`), SPEC-382 (golden do nó, `done`), SPEC-233 (flag one-shot `encounter_eff_danger`, `done`).
@@ -150,3 +150,4 @@ N/A: o caminho alterado não chama LLM (consumo da flag e montagem do retorno, `
 ## Histórico
 
 - 2026-12-10 — criada (`draft`) a partir do P3-2 da revisão da SPEC-467.
+- 2026-12-10 — approved (coordenador, por delegação): D1 (a), D2 (a), D3 spec própria se a Etapa 0.2 achar escrita aninhada.
