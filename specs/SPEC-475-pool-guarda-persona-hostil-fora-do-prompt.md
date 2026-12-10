@@ -1,6 +1,6 @@
 # SPEC-475 — Guarda determinística da persona de NPC fora do prompt (entrada e saída)
 
-> **Status:** `implemented` (10/12, executor; aguarda revisão independente e o smoke do coordenador; aprovada em 10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D9 conforme a recomendação do §8)
+> **Status:** `implemented` (10/12: revisão Opus APPROVED_WITH_FOLLOWUPS (F-1 P2 falso positivo do léxico, a vigiar no C7); falta o smoke S1-S5; antes: 10/12, executor; aguarda revisão independente e o smoke do coordenador; aprovada em 10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D9 conforme a recomendação do §8)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** **SPEC-463** (branch `spec-463`, `implemented`, não pousada): esta spec é empilhada sobre ela
 > (reusa `services/npc_identity_prompt.py`, `services/prompt_guard.escape_data`, a fixture
@@ -485,3 +485,4 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
   passou a usar `</entrada_do_jogador>` (mesmo commit só de teste, `fa3d1184`); (4) `npc_identity_prompt._clean_field`
   falha fechada na entrada (exceção do filtro vira `—` com `log_fallback("npc", "identity_filter_failed")`),
   além do R10 da saída. Gates e hand-back: ver o relatório do executor.
+- 2026-12-10 — - 2026-12-10 — Revisão Opus (sol): APPROVED_WITH_FOLLOWUPS, sem P0/P1; red_green 56/62 (6 guardas de invariante, --allow-green); 227 testes focados; F-1 P2 (léxico dá falso positivo em fala do mundo: vigiar C7), F-2 a F-4 P3; 463 sem risco de código, pousa só junto; handoffs/SPEC-475-sol-review.md. Conjunto cego commitado depois do commit de produto e548a9a8 (sha256 d5bbf876…42a8).
