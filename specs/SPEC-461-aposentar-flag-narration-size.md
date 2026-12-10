@@ -1,6 +1,6 @@
 # SPEC-461 — aposentar-flag-narration-size
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 aposentar pelo lado `off` (a SPEC-428 fechou `NO_GO` e não há spec sucessora), D2 variável já ausente da Vercel do staging (conferido em 09/12, pouso numa fase só), D3 apagar o script de pares, D4 renomear só o arquivo de teste; o achado de que o narrador fecha com opções em menos da metade dos turnos reais vira item 48 do inventário; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-428 (`done`, decisão `NO_GO` por medição em 06/12: `specs/SPEC-428-latencia-narracao-tamanho-alvo.md:3`).
 > **Desbloqueia:** tira `RPG_NARRATION_SIZE` da lista de flags `release` que vencem (`docs/auditorias/followups-leva-435-451-2026-12-09.md:69-73`); a spec de inventário "aposentar ou renovar" das outras flags fica com uma a menos.
@@ -111,7 +111,7 @@ A equivalência é direta: com a flag ausente, `closing_clause(t)` devolve `OPCO
 
 ### 3.3 Variável já gravada na Vercel do staging
 
-`vercel_env.py` apaga do projeto todo nome de `OPTIONAL_FLAGS` que não está no ambiente calculado (`scripts/staging/vercel_env.py:236-238`). Como o preset perdeu a chave em `678270ac` (06/12), qualquer execução do script depois disso já apagou a variável. Se ela ainda existir, basta rodar o script uma vez **pela `main` atual, antes do pouso** (o nome ainda está em `OPTIONAL_FLAGS` e fora do preset, então `stale_names` o inclui). Depois do pouso, com o nome fora de `OPTIONAL_FLAGS`, o script não o apagaria mais; por isso a conferência é a Etapa 0, não um passo pós-pouso (§8 D2). Situação hoje: `<MEDIR: CLI da Vercel no projeto do staging, "vercel env ls" filtrado por RPG_NARRATION_SIZE (presente/ausente, e o valor se presente)>`.
+`vercel_env.py` apaga do projeto todo nome de `OPTIONAL_FLAGS` que não está no ambiente calculado (`scripts/staging/vercel_env.py:236-238`). Como o preset perdeu a chave em `678270ac` (06/12), qualquer execução do script depois disso já apagou a variável. Se ela ainda existir, basta rodar o script uma vez **pela `main` atual, antes do pouso** (o nome ainda está em `OPTIONAL_FLAGS` e fora do preset, então `stale_names` o inclui). Depois do pouso, com o nome fora de `OPTIONAL_FLAGS`, o script não o apagaria mais; por isso a conferência é a Etapa 0, não um passo pós-pouso (§8 D2). Situação hoje: **ausente** (coordenador, 09/12, `vercel env ls` no projeto do staging: 55 variáveis `RPG_*` listadas, `RPG_ARCHIVE_RECORD` presente como controle da listagem, `RPG_NARRATION_SIZE` não aparece). Nada a apagar.
 
 ### Concorrência
 
@@ -121,7 +121,7 @@ N/A: sem thread/async/cancelamento. A spec só apaga código síncrono do narrad
 
 ### Etapa 0. Conferir o source e o staging
 
-1. **Coordenador, antes de `approved`:** troca o `<MEDIR:` da §3.3 pelo resultado. Se a variável existir, roda `vercel_env.py` uma vez pela `main` (sem mudar o preset), confere que ela sumiu e registra no Histórico (sha da `main`, data, saída "removidas"). Sem deploy: a variável ausente vale `off`, que é o que o deploy atual já faz em prompt.
+1. **Coordenador, antes de `approved`:** troca o marcador de medição da §3.3 pelo resultado (feito em 09/12: variável ausente). Se a variável existir, roda `vercel_env.py` uma vez pela `main` (sem mudar o preset), confere que ela sumiu e registra no Histórico (sha da `main`, data, saída "removidas"). Sem deploy: a variável ausente vale `off`, que é o que o deploy atual já faz em prompt.
 2. **Executor:** confere no worktree as linhas citadas em §3.1 (os números podem ter andado). `Grep "RPG_NARRATION_SIZE"` e `Grep "narration_size"` no repo inteiro; qualquer uso fora da tabela da §3.1 vai para "Desvios" antes de editar. `Grep "OPCOES_CLAUSE"` (só `services/narration_size.py` e o teste, hoje).
 
 ### Etapa 1. Testes primeiro (vermelhos)
@@ -152,7 +152,7 @@ N/A: sem thread/async/cancelamento. A spec só apaga código síncrono do narrad
 
 ## 5. Critérios de aceite
 
-- [ ] `<MEDIR:` da §3.3 trocado pelo resultado; variável ausente do projeto do staging antes do pouso (Histórico)
+- [x] Marcador de medição da §3.3 trocado pelo resultado; variável ausente do projeto do staging antes do pouso (Histórico, 09/12)
 - [ ] Vermelho registrado na Etapa 1 (R10, R11) e verde depois
 - [ ] Goldens de `tests/fixtures/narration_size_off/` sem diff (I2); `test_narrator_prompt_matches_golden` e `test_narrator_prompt_ignores_retired_size_env` verdes
 - [ ] `services/narration_size.py`, `scripts/dev/narration_pairs.py` e `tests/test_narration_pairs_script.py` apagados; `Grep` de R3 vazio
@@ -198,3 +198,4 @@ Todas aprovadas pelo coordenador por delegação do dono; **cada uma vetável pe
 ## Histórico
 
 - **09/12, autor (spec-author):** spec escrita a partir do achado do inventário (`docs/auditorias/followups-leva-435-451-2026-12-09.md:69-73`). Caso real: a feature não tem evidência de promoção; tem evidência de reprovação (NO_GO de 06/12). Por isso a aposentadoria é pelo `off`. Nenhuma linha de `docs/guias/DECISOES_FIXAS.md` é contrariada: D-30 trata das flags do D1 da SPEC-384, não desta; o espírito dele (aposentar só com o caminho que fica provado em staging real) vale porque o staging roda o prompt `off` desde 22/11 (em `shadow` até 06/12 e ausente depois). D-12 (evidências em `docs/spec*`) é seguido: `docs/spec428/` fica.
+- 2026-12-09 — approved (coordenador, por delegação): D1 aposentar pelo lado `off` (a SPEC-428 fechou `NO_GO` e não há spec sucessora), D2 variável já ausente da Vercel do staging (conferido em 09/12, pouso numa fase só), D3 apagar o script de pares, D4 renomear só o arquivo de teste; o achado de que o narrador fecha com opções em menos da metade dos turnos reais vira item 48 do inventário.
