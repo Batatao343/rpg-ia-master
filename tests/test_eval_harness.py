@@ -18,6 +18,7 @@ from evals.core.governance import GovernanceError
 from evals.core.hashing import repository_identity
 from evals.core.runner import run_eval, write_run
 from evals.core.schemas import EVALUATOR_VERSION
+from tests.eval_repo import make_eval_repo
 
 ROOT = Path(__file__).resolve().parents[1]
 GOVERNANCE_DATASET = "datasets/regression/governance.jsonl"
@@ -157,8 +158,10 @@ def test_adapter_view_cannot_read_fixture_authored_expected() -> None:
 
 
 def test_comparison_accepts_compatible_runs_and_rejects_identity_drift(tmp_path: Path) -> None:
+    # repo descartavel (SPEC-458 R16): o hash do checkout vivo muda sob xdist entre o run e o compare
+    repo = make_eval_repo(tmp_path)
     baseline = run_eval(
-        ROOT,
+        repo,
         datasets=[HARNESS_DATASET],
         case_ids={"harness.invariants.clean"},
         run_id="baseline",
@@ -167,7 +170,7 @@ def test_comparison_accepts_compatible_runs_and_rejects_identity_drift(tmp_path:
     baseline_path, _ = write_run(baseline, tmp_path)
     current_path, _ = write_run(current, tmp_path)
 
-    comparison = compare_runs(ROOT, current_path, baseline_path)
+    comparison = compare_runs(repo, current_path, baseline_path)
 
     assert comparison["passed"] is True
     assert comparison["deltas"] == {"exact_match": 0.0}
@@ -180,7 +183,7 @@ def test_comparison_accepts_compatible_runs_and_rejects_identity_drift(tmp_path:
     )
     incompatible_path, _ = write_run(incompatible, tmp_path)
     with pytest.raises(GovernanceError, match="seed"):
-        compare_runs(ROOT, incompatible_path, baseline_path)
+        compare_runs(repo, incompatible_path, baseline_path)
 
 
 def test_run_id_cannot_escape_output_directory() -> None:

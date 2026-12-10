@@ -14,6 +14,7 @@ from pathlib import Path
 
 from evals.core.governance import assert_run_matches_repository, validate_repository
 from evals.core.runner import load_run, run_eval, write_run
+from tests.eval_repo import make_eval_repo
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "evals" / "baselines" / "deterministic.json"
@@ -29,10 +30,10 @@ def test_baseline_bate_com_a_regua_atual() -> None:
     assert any(r.suite == "cards_combat" for r in baseline.results)
 
 
-def _compare(current: Path, baseline: Path) -> tuple[int, str]:
+def _compare(current: Path, baseline: Path, repo: Path) -> tuple[int, str]:
     """Return (returncode, CLI output) so a failing assert shows why (SPEC-458 R14)."""
     proc = subprocess.run(
-        [sys.executable, "-m", "evals", "--root", str(ROOT), "compare"]
+        [sys.executable, "-m", "evals", "--root", str(repo), "compare"]
         + ["--current", str(current), "--baseline", str(baseline)],
         cwd=ROOT,
         capture_output=True,
@@ -42,8 +43,8 @@ def _compare(current: Path, baseline: Path) -> tuple[int, str]:
     return proc.returncode, (proc.stdout + proc.stderr)[-1500:]
 
 
-def _local_run(tmp_path: Path) -> Path:
-    result = run_eval(ROOT, suites={"cards_combat"}, run_id="baseline-probe")
+def _local_run(repo: Path, tmp_path: Path) -> Path:
+    result = run_eval(repo, suites={"cards_combat"}, run_id="baseline-probe")
     json_path, _ = write_run(result, tmp_path / "run")
     return json_path
 
@@ -59,17 +60,19 @@ def test_compare_sai_0_contra_si_mesmo_1_em_regressao_e_2_em_regua_trocada(
     tmp_path: Path,
 ) -> None:
     """R1 needs no change in evals/core: `compare` is already fail-closed."""
-    current = _local_run(tmp_path)
+    # repo descartavel (SPEC-458 R15): o hash do checkout vivo muda sob xdist e o compare sai 2
+    repo = make_eval_repo(tmp_path)
+    current = _local_run(repo, tmp_path)
     baseline = tmp_path / "baseline.json"
     shutil.copy(current, baseline)
-    rc, out = _compare(current, baseline)
+    rc, out = _compare(current, baseline, repo)
     assert rc == 0, out
 
     def lower_metric(payload: dict) -> None:
         payload["metric_values"]["state_transition_pass_rate"] = 0.5
 
     regressed = _edited_copy(current, tmp_path / "regressed.json", lower_metric)
-    rc, out = _compare(regressed, baseline)
+    rc, out = _compare(regressed, baseline, repo)
     assert rc == 1, out
 
     def other_ruler(payload: dict) -> None:
@@ -77,5 +80,5 @@ def test_compare_sai_0_contra_si_mesmo_1_em_regressao_e_2_em_regua_trocada(
         hashes[next(iter(hashes))] = "sha256:" + "0" * 64
 
     stale = _edited_copy(baseline, tmp_path / "stale.json", other_ruler)
-    rc, out = _compare(current, stale)
+    rc, out = _compare(current, stale, repo)
     assert rc == 2, out
