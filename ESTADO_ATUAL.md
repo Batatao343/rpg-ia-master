@@ -8,19 +8,19 @@
 
 ## Estado em 10 linhas
 
-- **staging = `2ef19e6b` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` no default `on`. 7 crons.
+- **staging = `0a897bd0` (09/12)**. Card `2026-12-04-v1`; em `on`: `RPG_RLS_STRICT_PRINCIPAL`, `RPG_MEDIATED_STREAM`, `RPG_PROLOGUE_STREAM`, `RPG_OPENING_STREAM` e o pool compartilhado; `RPG_ARCHIVE_RECORD` em `shadow`; `RPG_CARD_DECK` no default `on`. 7 crons.
 - **Rate cards (431):** vencem em 03/01/2027; **a `main` fica vermelha a partir de 24/12** (`test_rate_card_freshness`): renovar entre 18 e 23/12, `docs/spec197/runbooks/budget.md` § Renovação.
-- **441 (`in-progress`): não ligar o pool compartilhado em produção.** R15(b): 41,8 % de promoção contra o piso de 70 %; 50 das 55 rejeições `eval_lore` são "região não reconhecida" (`docs/spec441/README.md`): conserto na SPEC-464.
+- **441 (`in-progress`): não ligar o pool compartilhado em produção.** R15(b): 41,8 % de promoção contra o piso de 70 %; 50 das 55 rejeições `eval_lore` são "região não reconhecida": conserto na SPEC-464.
 - **446: Baralho ligado por default; os 7 dias da G2 vão de 09 a 16/12.** Interruptor: `--flag RPG_CARD_DECK=off` + redeploy.
-- **422:** `shadow` depois da 453: 11 de 24 descansos (46 %) pulariam o arquivista (números na 422 § Não rodou). Promover a `on` depende do A/B e do R12(b).
+- **422:** `shadow` depois da 453: 11 de 24 descansos (46 %) pulariam o arquivista. Promover a `on` depende do A/B e do R12(b).
 - **Por delegação, veto do dono possível** (§8 de cada spec): 437 a 454, 457 e 460.
-- Suíte completa no CI dos PRs desde 08/12. Flakes: itens 31 a 35 do inventário (458 e 459).
+- Flakes: itens 31 a 35 do inventário (458 e 459).
 
 ## Próximos passos
 
 1. **10/12, 17:26 UTC:** reler o R15 (c) e (e) da 441 e fechar o README.
 2. **16/12:** sem incidente no Baralho, abrir a spec da G3 e do corte.
-3. **Onda de follow-ups (452 a 467; cada uma em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452 e 453; 457 revisada, no CI; aprovadas 460 e 454; em `draft` 455, 456, 458, 459 e 461 a 467. Depois: eval do arquivista (422 R12b) e flags de 25/01.
+3. **Onda de follow-ups (452 a 467; cada uma em `docs/auditorias/followups-leva-435-451-2026-12-09.md`):** `done` 452, 453 e 457; em execução 460; aprovada 454; em `draft` 455, 456, 458, 459 e 461 a 467. Depois: eval do arquivista (422 R12b) e flags de 25/01.
 4. **12/12:** 429 §6.3, repetir a medição da §1.2 no staging.
 
 ## Bloqueios no dono
@@ -56,7 +56,7 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 - 2026-12-09 · SPEC-460 `draft` — polimento-retrato-vorrnak-aspas-nota-fila
 - 2026-12-09 · SPEC-459 `draft` — e2e-flakes-perf-effects-f17-a11y
 - 2026-12-09 · SPEC-458 `draft` — tooling-gate-env-check-storage-flakes-relogio
-- 2026-12-09 · SPEC-457 `draft` — combate-saida-sem-inimigo-outcome-reason
+- 2026-12-09 · SPEC-457 `done` — Combate: a saída antecipada sem inimigo ativo usa o mesmo veredito, motivo e destino de NPC do fim normal
 - 2026-12-09 · SPEC-456 `draft` — mutacoes-stale-version-post-response
 - 2026-12-09 · SPEC-455 `draft` — cerca-conta-variantes-e-f-g
 - 2026-12-09 · SPEC-454 `draft` — pool-admin-restore-status-e-telemetria
@@ -83,9 +83,9 @@ Gerado por `spec_index.py recent` (`/spec-land`, `/estado`); não edite entre os
 
 Só o coordenador escreve aqui (≤ 6 linhas por frente); nova onda → mover para `CHANGELOG.md`.
 
-- Piso de RAM vale desde 09/12; CI por PR (`wt.sh ci NNN --pr`) em toda a leva.
-- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem: 457, 460, 454, 458, 459, 455, 456, 461 a 467.
-- **Desvio de custo (453 §6):** `shadow` a US$ 0,19 no DeepSeek; o teto da spec era US$ 0,15.
+- Piso de RAM vale desde 09/12; CI por PR em toda a leva.
+- **09/12, dono:** só volta ao projeto com todas as specs e follow-ups fechados. Gasto pago (425, 433, Groq da 429) e `eval-governance` seguem com ele. Ordem: 460, 454, 458, 459, 455, 456, 461 a 467.
+- **Desvio de custo (453 §6):** `shadow` a US$ 0,19; teto da spec US$ 0,15.
 
 ## Como rodar
 
