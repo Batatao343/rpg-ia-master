@@ -483,3 +483,55 @@ def test_pool_update_trava_dono_antes_da_linha(pool_store):
             future.result(timeout=3)
     finally:
         pool.shutdown(wait=False)
+
+
+def test_due_tombstone_entre_select_e_try(pool_store, monkeypatch):
+    """SPEC-455 item 25: tombstone confirmado entre o SELECT e o `pg_try`; o UPDATE de `due` o filtra."""
+    from infrastructure import account_fence
+
+    z, y = uuid4(), uuid4()
+    entry_z, entry_y = pool_store.seed(z), pool_store.seed(y)
+    before_z = pool_store.promote_after(entry_z)
+    original = account_fence.claim_owner_locks
+
+    def claim_after_tombstone(connection, rows):
+        pool_store.tombstone(z)  # conexao separada, confirmada antes do try (sem sleep)
+        return original(connection, rows)
+
+    monkeypatch.setattr(account_fence, "claim_owner_locks", claim_after_tombstone)
+    due = _due_now(pool_store.store)
+    assert {e.entry_id for e in due} & {entry_z, entry_y} == {entry_y}
+    assert pool_store.promote_after(entry_z) == before_z
+
+
+def test_finish_vitima_de_ciclo_recupera_na_proxima_chamada(deletion_case, monkeypatch):
+    """SPEC-455 item 21 (caracterizacao): `finish` vitima de ciclo volta inteiro e conclui na proxima."""
+    import psycopg
+
+    from infrastructure.postgres_shared_pool import PostgresSharedPoolStore
+    from scripts.recover_account_deletions import claim_pending
+
+    c = deletion_case
+    c.lifecycle.begin(c.a.user_id)
+    original = PostgresSharedPoolStore.erase_owner
+    calls = {"n": 0}
+
+    def erase_once_deadlocked(db, owner):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise psycopg.errors.DeadlockDetected("deadlock detected")
+        return original(db, owner)
+
+    monkeypatch.setattr(PostgresSharedPoolStore, "erase_owner", staticmethod(erase_once_deadlocked))
+    c.blobs.fail = False
+    with pytest.raises(psycopg.errors.DeadlockDetected):
+        c.lifecycle.finish(c.a.user_id)
+    assert c.db.execute("select 1 from app.games where owner_id=%s", (c.a.user_id,)).fetchone()
+    status = c.db.execute(
+        "select status from app.account_deletions where owner_id=%s", (c.a.user_id,)
+    ).fetchone()["status"]
+    assert status == "deleting"
+    assert claim_pending(c.pool, 1)[0]["owner_id"] == c.a.user_id
+    assert c.lifecycle.finish(c.a.user_id) == "deleted"
+    assert not c.db.execute("select 1 from app.games where owner_id=%s", (c.a.user_id,)).fetchone()
+    assert c.db.execute("select 1 from app.games where owner_id=%s", (c.b.user_id,)).fetchone()

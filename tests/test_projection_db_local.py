@@ -847,3 +847,58 @@ def test_mutation_keeps_409_when_another_write_lands_in_window(infra, monkeypatc
         assert _game(race.pool, race.game)[0] == race.version + 1
     finally:
         race.teardown()
+
+
+def test_commit_da_projecao_trava_jogo_antes_do_dono(infra):
+    """SPEC-455 R8 (guarda): a projecao pede G antes de X; o fence nao pode pegar X primeiro."""
+    import os
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import psycopg
+
+    from services.job_fence import job_scope
+    from tests.account_fence_support import _ENTRY_SQL
+    from workers.projection_jobs import apply_projection
+
+    store, queue, coordinator, _ = infra
+    principal, game = _principal(), uuid4()
+    created = store.create(principal, _state(game))
+    dsn = os.environ["RPG_TEST_DATABASE_URL"]
+    runner = ThreadPoolExecutor(max_workers=1)
+    try:
+        _commit(coordinator, principal, game, created.version, _pending_state(game))
+        jobs = queue.lease("w455", {projections.JOB_KIND}, 10)
+        job = next(j for j in jobs if j.request.game_id == game)
+
+        def run():
+            with job_scope(job):
+                return apply_projection(
+                    coordinator.pool,
+                    job.request.payload,
+                    executor=lambda state, plan: {"narrative_summary": "novo"},
+                    memory_store=SimpleNamespace(stage_on=lambda connection, intent: None),
+                )
+
+        with psycopg.connect(dsn) as raw, psycopg.connect(dsn, autocommit=True) as probe:
+            raw.execute("select 1 from app.games where id=%s for update", (game,))
+            pid = raw.execute("select pg_backend_pid()").fetchone()[0]
+            future = runner.submit(run)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                waiting = probe.execute(
+                    "select 1 from pg_stat_activity where wait_event_type='Lock' and pid<>%s "
+                    "and query ilike '%%from app.games%%for update%%'",
+                    (pid,),
+                ).fetchone()
+                if waiting:
+                    break
+                time.sleep(0.02)
+            else:
+                raise AssertionError("projecao nao ficou esperando o jogo")
+            assert probe.execute(_ENTRY_SQL, (pid, str(principal.user_id))).fetchone() is None
+            raw.rollback()
+        assert future.result(timeout=5)["status"] == "completed"
+    finally:
+        runner.shutdown(wait=False)
+        store.delete(principal, game)

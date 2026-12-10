@@ -152,3 +152,67 @@ def test_embedding_job_retries_record_every_provider_attempt_once():
     finally:
         PostgresGameStore(pool).delete(principal, game_id)
         pool.close()
+
+
+# `begin` (account_lifecycle.py): copiado aqui; divergencia futura reprova o teste do item 22.1.
+_BEGIN_JOBS_SQL = """update app.jobs set status='cancelled',lease_token=null,lease_owner=null,
+                lease_until=null,payload='{}',result=null,last_error_code='account_deleted',updated_at=now()
+                where owner_id=%s"""
+
+
+def test_discard_after_trava_dono_antes_dos_jobs():
+    """SPEC-455 item 22.1: `discard_after` com 0 M novas pede o dono antes do UPDATE de J."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    pytest.importorskip("psycopg", reason="psycopg ausente: teste de Postgres local (audit-local)")
+    from infrastructure.pgvector_memory import PgVectorMemoryStore
+    from infrastructure.postgres import PostgresGameStore, PostgresPool
+    from tests.account_fence_support import owner_lock_held, wait_owner_waiter
+
+    dsn = os.getenv("RPG_TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("RPG_TEST_DATABASE_URL ausente")
+    pool = PostgresPool(dsn, max_size=3)
+    owner_id, game_id = uuid4(), uuid4()
+    principal = Principal(owner_id, "test", str(owner_id), local=True)
+    state = {"game_id": str(game_id), "messages": [], "event_log": [], "player": {}, "world": {}}
+    PostgresGameStore(pool).create(principal, state)
+    store = PgVectorMemoryStore(pool, embedder=lambda _text: [1.0] + [0.0] * 1023)
+    runner = ThreadPoolExecutor(max_workers=1)
+    try:
+        store.stage(
+            MemoryWriteIntent(
+                MemoryDocument(
+                    f"spec455-{uuid4().hex[:8]}",
+                    "A ponte de sal",
+                    "session",
+                    {"visibility": "public", "commit_version": 2},
+                ),
+                principal,
+                game_id,
+                timeline_epoch=0,
+            )
+        )
+        with pool.connection() as connection, connection.transaction():
+            connection.execute(
+                "update app.memory_documents set discarded_at=now() where game_id=%s", (game_id,)
+            )
+        with owner_lock_held(owner_id) as raw:
+            future = runner.submit(
+                lambda: store.discard_after(game_id=game_id, timeline_epoch=0, commit_version=0)
+            )
+            wait_owner_waiter(dsn, owner_id)
+            raw.execute("set local lock_timeout = '3s'")
+            raw.execute(_BEGIN_JOBS_SQL, (owner_id,))  # hoje: ciclo, DeadlockDetected
+            raw.commit()
+        assert future.result(timeout=3) == 0
+        with pool.connection() as connection:
+            row = connection.execute(
+                "select status,last_error_code from app.jobs where game_id=%s and kind='embed_memory'",
+                (game_id,),
+            ).fetchone()
+        assert row["status"] == "cancelled" and row["last_error_code"] == "account_deleted"
+    finally:
+        runner.shutdown(wait=False)
+        PostgresGameStore(pool).delete(principal, game_id)
+        pool.close()

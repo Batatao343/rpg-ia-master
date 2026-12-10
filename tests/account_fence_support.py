@@ -57,3 +57,59 @@ def wait_owner_waiter(dsn, owner_id, timeout_s=3):
                 return
             time.sleep(0.02)
     raise AssertionError("nenhuma transacao esperando o lock de conta do dono")
+
+
+class RecordingCursor:
+    def __init__(self, rows):
+        self._rows, self.rowcount = rows, len(rows)
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return self._rows
+
+
+class RecordingConnection:
+    """Conexao falsa offline: grava `(sql, params)` e devolve as linhas roteirizadas em ordem."""
+
+    def __init__(self, results=()):
+        self._results, self.calls = list(results), []
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+        return RecordingCursor(self._results.pop(0) if self._results else [])
+
+    @contextmanager
+    def transaction(self):
+        yield
+
+
+def fake_admin_connection(conn):
+    """Substituto de `admin_connection(pool)` que entrega `conn`."""
+
+    @contextmanager
+    def fake(_pool):
+        yield conn
+
+    return fake
+
+
+_ENTRY_SQL = """
+select 1 from pg_locks
+where locktype = 'advisory' and objsubid = 1 and pid <> %s
+  and ((classid::bigint << 32) | objid::bigint) = hashtextextended(%s::text, 190)
+"""
+
+
+def wait_owner_lock_entry(dsn, owner_id, exclude_pid, timeout_s=3):
+    """Espera haver entrada advisory (concedida ou nao) da chave do dono num pid diferente de `exclude_pid`."""
+    import psycopg
+
+    deadline = time.monotonic() + timeout_s
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        while time.monotonic() < deadline:
+            if conn.execute(_ENTRY_SQL, (exclude_pid, str(owner_id))).fetchone():
+                return
+            time.sleep(0.02)
+    raise AssertionError("nenhuma outra transacao pediu o lock de conta do dono")

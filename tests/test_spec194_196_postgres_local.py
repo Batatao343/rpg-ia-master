@@ -484,3 +484,65 @@ def test_google_poison_consume_counts_attempts_then_terminal_consume_failed(lab)
         c.execute(
             "update app.google_play_purchases set state='fulfilled' where token_sha256=%s", (sha,)
         )
+
+
+# ---------------------------------------------------------------- SPEC-455 Bloco A
+_BEGIN_PURCHASE_SQL = """update app.google_play_purchases set purchase_token=null,
+                google_state=app.minimize_google_state(google_state),updated_at=now()
+                where owner_id=%s and (purchase_token is not null
+                  or google_state is distinct from app.minimize_google_state(google_state))"""
+
+
+@pytest.mark.parametrize("writer", ["set_state", "record_consume_failure"])
+def test_google_writer_trava_dono_antes_da_linha(lab, writer):
+    """Item 20: o writer pede o dono ANTES da linha P; `begin` (X -> P) nao fecha ciclo."""
+    from tests.account_fence_support import owner_lock_held, wait_owner_waiter
+
+    owner = Principal(uuid4(), "test", "gp455")
+    order, token = "GPA." + uuid4().hex[:12], "tok_" + uuid4().hex
+    google = FakeGoogle(lab.product, order)
+    google.base["account_id"] = obfuscated_account_id(owner.user_id)
+    store = PostgresPurchaseStore(lab.pool)
+    svc = GooglePlayPurchases(store, google)
+
+    def boom(*_a):
+        raise GooglePlayError("google_play_unavailable")
+
+    google.consume = boom
+    with pytest.raises(GooglePlayError):
+        svc.verify(owner, lab.product, token)
+    sha = token_digest(token)
+    before = store.get_by_token(sha)
+    assert before["state"] == "fulfilled_unconsumed"
+    call = (
+        (lambda: store.set_state(sha, "consumed"))
+        if writer == "set_state"
+        else (lambda: store.record_consume_failure(sha, 8))
+    )
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        with owner_lock_held(owner.user_id) as raw:
+            future = pool.submit(call)
+            wait_owner_waiter(lab.dsn, owner.user_id)
+            raw.execute("set local lock_timeout = '3s'")
+            raw.execute(_BEGIN_PURCHASE_SQL, (owner.user_id,))  # hoje: ciclo, DeadlockDetected
+            raw.execute(
+                "insert into app.account_deletions(owner_id,sessions_revoked_at) values (%s,now())",
+                (owner.user_id,),
+            )
+            raw.commit()
+        with pytest.raises(Exception, match="account_deleted"):
+            future.result(timeout=3)
+    finally:
+        pool.shutdown(wait=False)
+        import psycopg
+
+        with psycopg.connect(lab.dsn) as c:
+            after = c.execute(
+                "select state,purchase_token,consume_attempts from app.google_play_purchases "
+                "where token_sha256=%s",
+                (sha,),
+            ).fetchone()
+            c.execute("delete from app.account_deletions where owner_id=%s", (owner.user_id,))
+    assert after[0] == "fulfilled_unconsumed" and after[1] is None
+    assert after[2] == before["consume_attempts"]
