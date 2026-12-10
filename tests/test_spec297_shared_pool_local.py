@@ -575,3 +575,36 @@ def test_restore_waits_for_veto_and_refuses_local():
     finally:
         with psycopg.connect(dsn, autocommit=True) as cleanup:
             cleanup.execute("delete from app.shared_pool where origin_owner_id=%s", (owner,))
+
+
+# --- SPEC-466: veto e exclusao na janela de `promote_due` (writer guardado) ------------------------
+def test_promote_due_keeps_veto_made_during_eval_local(db, store):
+    from services import shared_pool as sp
+    from services.shared_pool_models import PoolStatus
+    from tests.spec297_support import FakeJudge
+
+    _as_system(db)
+    due = NOW - timedelta(hours=1)
+    ids = {}
+    for name in ("Alvo Vetado", "Alvo Apagado"):
+        e = entry(entry_id=f"pool_npc_{name[5:9].lower()}466", owner=uuid4(), name=name)
+        _insert_sql(db, e.model_copy(update={"promote_after": due}))
+        ids[name] = e.entry_id
+    judge = FakeJudge()
+
+    def barrier(n):  # veta a 1a entrada avaliada e apaga a 2a (pelo nome no prompt)
+        text = str(judge.prompts[-1][1].content)
+        victim = "Alvo Vetado" if "Alvo Vetado" in text else "Alvo Apagado"
+        if n == 1:
+            sp.admin_veto(store, ids[victim], "motivo")
+        else:
+            db.execute("delete from app.shared_pool where entry_id=%s", (ids[victim],))
+
+    judge.on_invoke = barrier
+    out = sp.promote_due(store, now=NOW, llm=judge, embedder=None, embedding_profile="x")
+    assert out["status_changed"] == 1 and out["missing"] == 1 and out["failed"] == 0
+    rows = {i: store.get(i) for i in ids.values()}
+    assert sorted(r is None for r in rows.values()) == [False, True]
+    kept = next(r for r in rows.values() if r is not None)
+    assert kept.status == PoolStatus.VETOED and kept.veto_reason == "motivo"
+    assert kept.evaluation is None

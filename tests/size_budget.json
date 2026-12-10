@@ -147,7 +147,7 @@
   "services/round_log.py::authorship": 109,
   "services/round_log.py::round_registry": 117,
   "services/rule_engine.py::execute_action": 102,
-  "services/shared_pool.py::promote_due": 138,
+  "services/shared_pool.py::promote_due": 122,
   "services/speech_to_text.py::transcribe_audio": 109,
   "services/world_director.py::recovery_step": 102,
   "services/world_director.py::step_crises": 226,

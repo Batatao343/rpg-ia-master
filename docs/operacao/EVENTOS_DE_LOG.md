@@ -323,6 +323,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `pool.submitted` | `entry_id`, `namespace`, `status` |
 | `pool.text_fitted` | `fields`, `namespace` |
 | `pool.usage_sink_failed` | `error` |
+| `pool.write_skipped` | `entry_id`, `op`, `reason`, `status` |
 | `projection.await_failed` | `error` |
 | `projection.derived_failed` | `error` |
 | `projection.drain_failed` | `error`, `where` |

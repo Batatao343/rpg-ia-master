@@ -10,7 +10,8 @@ byte a byte). `shadow` mede sem expor; `on` expõe entre jogos (R22).
 
 Segurança: fail-closed (qualquer Finding, resultado não-`PoolEvaluation`, exceção
 ou avaliação por MockLLM mantêm/rejeitam), telemetria só com ids e códigos (R32),
-promovida imutável (R26), escrita de `status` só pelo job (R19).
+promovida imutável (R26), escrita de `status` só pelo job (R19). Writer automático escreve com
+`expect_status` (`shared_pool_writes`, SPEC-466): veto/retire do operador vence o job e o curador.
 """
 
 from __future__ import annotations
@@ -34,6 +35,12 @@ from services.shared_pool_models import (
     fold_name,
 )
 from services.shared_pool_validators import input_shingles, run_validators
+from services.shared_pool_writes import (
+    PoolWriteSkipped,
+    guarded_update,
+    promoted_fields,
+    reject_entry,
+)
 
 if TYPE_CHECKING:
     from services.llm_protocol import LLMClient
@@ -556,12 +563,24 @@ def relint_creature(entry: SharedPoolEntry, *, store=None, recarregar: bool = Fa
     return cg.lint_runtime(ficha, regiao, runtime=runtime)
 
 
-def _reject(store, entry: SharedPoolEntry, code: str, evaluation: dict, **extra: Any) -> None:
-    store.update(
-        entry.entry_id,
-        {"status": PoolStatus.REJECTED.value, "evaluation": {"code": code, **evaluation}, **extra},
-    )
-    log_event("pool", "rejected", entry_id=entry.entry_id, code=code)
+def _park_or_promote(
+    store, entry, evaluation: dict, vector, embedding_profile, now: datetime, counts: dict
+) -> None:
+    """Passou na avaliação: criatura com ficha estaciona p/ o curador (SPEC-361 R25/R26); o resto
+    promove. Ambas as escritas são guardadas (SPEC-466)."""
+    if _has_ficha(entry):
+        fields = {
+            "evaluation": {**evaluation, "gate": "ok", "aguarda_curador": True},
+            "promote_after": (now + CURATOR_PARK).isoformat(),
+        }
+        guarded_update(store, entry.entry_id, fields, op="park")
+        log_event("pool", "awaiting_curator", entry_id=entry.entry_id)
+        counts["awaiting_curator"] = counts.get("awaiting_curator", 0) + 1
+        return
+    fields = promoted_fields(evaluation, vector, embedding_profile)
+    guarded_update(store, entry.entry_id, fields, op="promote")
+    log_event("pool", "promoted", entry_id=entry.entry_id, namespace=entry.namespace.value)
+    counts["promoted"] += 1
 
 
 def promote_due(
@@ -597,7 +616,7 @@ def promote_due(
             )
             if findings:
                 codes = sorted({f.code for f in findings})
-                _reject(
+                reject_entry(
                     store,
                     entry,
                     codes[0],
@@ -609,7 +628,7 @@ def promote_due(
                 entry, promoted, embedder=embedder, embedding_profile=embedding_profile
             )
             if dup is not None:
-                _reject(
+                reject_entry(
                     store,
                     entry,
                     "near_duplicate",
@@ -623,7 +642,7 @@ def promote_due(
                 recarregado = True
                 if lint_issues:
                     codes = sorted({i.code for i in lint_issues})
-                    _reject(store, entry, "bestiary_lint", {"lint": codes[:12]})
+                    reject_entry(store, entry, "bestiary_lint", {"lint": codes[:12]})
                     counts["rejected"] += 1
                     continue
             if mock and not allow_mock_eval():
@@ -641,7 +660,13 @@ def promote_due(
                 usage_sink=usage_sink,
                 attempts_out=seen_attempts,
             )
-            store.update(entry.entry_id, {"evaluated_at": now.isoformat()})
+            guarded_update(
+                store,
+                entry.entry_id,
+                {"evaluated_at": now.isoformat()},
+                op="evaluated",
+                expect_status=None,
+            )
             if result is not None and not allow_mock_eval():
                 if any(str(a.get("provider")) == "mock" for a in seen_attempts):
                     # R17: a telemetria também acusa mock -> nunca promove.
@@ -651,10 +676,10 @@ def promote_due(
             if result is None:
                 attempts = entry.attempts + 1
                 if attempts >= 3:
-                    _reject(store, entry, "eval_unavailable", {}, attempts=attempts)
+                    reject_entry(store, entry, "eval_unavailable", {}, attempts=attempts)
                     counts["rejected"] += 1
                 else:
-                    store.update(entry.entry_id, {"attempts": attempts})
+                    guarded_update(store, entry.entry_id, {"attempts": attempts}, op="attempts")
                     counts["held"] += 1
                 continue
             evaluation = {**result.model_dump(), "dedupe_mode": dedupe_mode}
@@ -664,34 +689,12 @@ def promote_due(
                     for k in ("lore", "uniqueness", "content", "pii", "injection")
                     if not getattr(result, k).ok
                 ]
-                _reject(store, entry, f"eval_{failed[0]}", evaluation)
+                reject_entry(store, entry, f"eval_{failed[0]}", evaluation)
                 counts["rejected"] += 1
                 continue
-            if _has_ficha(entry):
-                # SPEC-361 R25: criatura com ficha passou em tudo, mas só o curador (revisão
-                # Opus em lote, R26) a leva a PROMOTED. Fica HELD, fora da fila do job.
-                store.update(
-                    entry.entry_id,
-                    {
-                        "evaluation": {**evaluation, "gate": "ok", "aguarda_curador": True},
-                        "promote_after": (now + CURATOR_PARK).isoformat(),
-                    },
-                )
-                log_event("pool", "awaiting_curator", entry_id=entry.entry_id)
-                counts["awaiting_curator"] = counts.get("awaiting_curator", 0) + 1
-                continue
-            store.update(
-                entry.entry_id,
-                {
-                    "status": PoolStatus.PROMOTED.value,
-                    "evaluation": evaluation,
-                    "embedding": vector,
-                    "embedding_profile": embedding_profile if vector is not None else None,
-                    "input_shingles": [],  # P2-3: não servem mais depois da promoção
-                },
-            )
-            log_event("pool", "promoted", entry_id=entry.entry_id, namespace=entry.namespace.value)
-            counts["promoted"] += 1
+            _park_or_promote(store, entry, evaluation, vector, embedding_profile, now, counts)
+        except PoolWriteSkipped as skip:  # SPEC-466: veto/retire/exclusão no meio: pula e conta
+            counts[skip.reason] = counts.get(skip.reason, 0) + 1
         except Exception as exc:
             counts["failed"] += 1
             log_event(
@@ -751,6 +754,16 @@ def admin_retire(store, entry_id: str) -> SharedPoolEntry:
     return entry
 
 
+def _curator_vector(entry: SharedPoolEntry, embedder) -> list[float] | None:
+    if embedder is None:
+        return None
+    try:
+        return [float(x) for x in embedder(signature_text(entry))]
+    except Exception as exc:  # silent-ok: sem embedding o dedupe futuro é lexical
+        log_event("pool", "embed_failed", level="warning", error=type(exc).__name__)
+        return None
+
+
 def apply_curator_verdicts(
     store,
     vereditos: Sequence[dict],
@@ -789,28 +802,22 @@ def apply_curator_verdicts(
             continue
         curador = {"revisor": str(revisor), "data": now.date().isoformat(), "motivo": motivo}
         evaluation = {**(entry.evaluation or {}), "aguarda_curador": False, "curador": curador}
-        if veredito == "rejeitada":
-            _reject(store, entry, "curator_rejected", evaluation)
-            counts["rejected"] += 1
-            continue
-        vector: list[float] | None = None
-        if embedder is not None:
-            try:
-                vector = [float(x) for x in embedder(signature_text(entry))]
-            except Exception as exc:  # silent-ok: sem embedding o dedupe futuro é lexical
-                log_event("pool", "embed_failed", level="warning", error=type(exc).__name__)
-        store.update(
-            entry.entry_id,
-            {
-                "status": PoolStatus.PROMOTED.value,
-                "evaluation": evaluation,
-                "embedding": vector,
-                "embedding_profile": embedding_profile if vector is not None else None,
-                "input_shingles": [],
-            },
-        )
-        log_event("pool", "promoted", entry_id=entry.entry_id, namespace=entry.namespace.value)
-        counts["promoted"] += 1
+        try:  # SPEC-466: veto/retire/exclusão entre a leitura e a escrita: pula e conta `ignored`
+            if veredito == "rejeitada":
+                reject_entry(store, entry, "curator_rejected", evaluation, op="curator_reject")
+                counts["rejected"] += 1
+                continue
+            vector = _curator_vector(entry, embedder)
+            guarded_update(
+                store,
+                entry.entry_id,
+                promoted_fields(evaluation, vector, embedding_profile),
+                op="curator_promote",
+            )
+            log_event("pool", "promoted", entry_id=entry.entry_id, namespace=entry.namespace.value)
+            counts["promoted"] += 1
+        except PoolWriteSkipped:
+            counts["ignored"] += 1
     return counts
 
 

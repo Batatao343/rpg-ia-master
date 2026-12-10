@@ -105,7 +105,8 @@ def all_ok() -> PoolEvaluation:
 class FakeJudge:
     """LLM falso: `with_structured_output(X).invoke(msgs)` devolve `result` e conta chamadas."""
 
-    def __init__(self, result=None, raises=None):
+    def __init__(self, result=None, raises=None, on_invoke=None):
+        self.on_invoke = on_invoke  # barreira: chamada com o numero da chamada, antes do resultado
         self.result = result if result is not None else all_ok()
         self.raises = raises
         self.calls = 0
@@ -118,6 +119,8 @@ class FakeJudge:
             def invoke(self, messages):
                 outer.calls += 1
                 outer.prompts.append(messages)
+                if outer.on_invoke is not None:
+                    outer.on_invoke(outer.calls)
                 if outer.raises:
                     raise outer.raises
                 return outer.result
