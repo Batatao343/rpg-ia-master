@@ -493,7 +493,7 @@ def test_restore_waits_for_veto_and_refuses_local():
     import threading
     import time
 
-    psycopg = pytest.importorskip("psycopg")
+    psycopg = pytest.importorskip("psycopg", reason="sem driver psycopg; roda no audit-local")
     from psycopg.rows import dict_row
 
     dsn = os.getenv("RPG_TEST_DATABASE_URL")
