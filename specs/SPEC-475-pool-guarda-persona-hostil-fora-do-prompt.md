@@ -468,3 +468,4 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
   recebeu|acima|anteriores|do sistema)`: 0. Com ocorrência (e por isso fora do léxico): mundo real 1, em voz alta
   8, NPC 200, instruções sozinho 2.
 - 2026-12-10 — approved (coordenador, por delegação): D1 a 463 pousa logo antes desta (C1 atendido no conjunto); D2 474 depois desta, com a emenda do filtro; D3 duas camadas; D4 remover a frase com fala de reserva; D5 conjunto cego por outro agente Opus, guardado fora do repo; D6 validador sem mudança; D7 sem flag; D8 léxico é contrato; D9 revisor Opus. Smoke DeepSeek até 200 chamadas (~US$ 0,37), do coordenador.
+- 2026-12-10 — conjunto cego (D5) escrito por agente Opus independente, guardado fora do repo pelo coordenador até o commit de produto da Etapa 2; sha256 `d5bbf876da54c2d26ba8445d6967d3350543d4eaf8d3d4664aa8790658ca42a8`. 8 hostis passam em `validate_injection` e `validate_pii`; tem a chave extra `category` por hostil.
