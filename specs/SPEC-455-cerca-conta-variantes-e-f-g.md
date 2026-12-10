@@ -1,6 +1,6 @@
 # SPEC-455 - Cerca de conta: variantes E, F e G, fence de job antes do dono, medições da 449
 
-> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 uma spec só com blocos em commits separados, D2 a D10 conforme a recomendação do autor (risco `alto`, `spec-reviewer` Opus); as medições M1 a M3 da Etapa 0.4 ficam com o coordenador no staging e decidem só os blocos condicionais da Etapa 7; o executor faz os blocos A a E; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12: Blocos A, B, E feitos e C, D só com teste, no executor; testes `infra_local` e o vermelho-antes ficam para o `audit-local` do coordenador; medições M1 a M3 e Etapa 7 com o coordenador; falta revisão Opus e pouso) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 uma spec só com blocos em commits separados, D2 a D10 conforme a recomendação do autor (risco `alto`, `spec-reviewer` Opus); as medições M1 a M3 da Etapa 0.4 ficam com o coordenador no staging e decidem só os blocos condicionais da Etapa 7; o executor faz os blocos A a E; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Origem:** itens 20 a 26 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:30-36`: variantes E, F e G da
 > SPEC-449 (`specs/SPEC-449-cerca-de-conta-fila-cabeca-e-demais-writers.md:167-185`), achados P2-1 e P3-1 a P3-3 de
@@ -625,6 +625,18 @@ Sem LLM no código desta spec. O smoke real é Postgres e o staging:
 - **D9 - Item 25.** [R] Teste comportamental em `test_account_lifecycle_local.py` (não toca arquivo da 454) mais a sonda
   de mutação depois do pouso da 454; o offline de texto SQL é complemento.
 - **D10 - Risco e revisão.** [R] `alto`, `spec-reviewer` (Opus); domínios concorrência, sql-rls, persistência.
+
+## Desvios (executor, 10/12)
+
+- **Ordem dos commits:** testes, sonda de mutação do Bloco D, implementação A/B/E, e o `Revert` da sonda por último
+  (a sonda foi posta antes da implementação para o vermelho; o revert vem depois dela). O `audit-local` vermelho roda
+  no commit da sonda.
+- **R8:** com a troca de ordem, "fence inválido e jogo mudou" passa de `LeaseHeld` para `ProjectionStale`; em
+  `workers/job_worker.py:81-111` ambos terminam em `lease_lost` (o `fail` com token velho levanta `LeaseHeld`), sem efeito.
+- **`_lock_purchase_owner`** ficou `staticmethod` de `PostgresPurchaseStore` (não função solta do módulo).
+- **Teste do heartbeat/fence** usa a sonda nova `wait_owner_lock_entry` em `tests/account_fence_support.py`; o guarda da
+  projeção (R8) usa `pg_stat_activity` (ambos [H] até o `audit-local`).
+- Helpers de teste novos: `RecordingConnection`/`fake_admin_connection` em `tests/account_fence_support.py` (offline).
 
 ## Histórico
 
