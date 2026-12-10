@@ -54,7 +54,7 @@ Frame/long task — critério R8 em absoluto, contra o **build** (`vite preview`
 `perf: 4x CPU — criação` (hover e seleção de raça/classe/região) e `perf: 4x CPU — chat … e combate` (3 ações com
 streaming; armar carta, Esc, 4 abas). Cada fluxo mede efeitos **desligados** (kill switch real: `localStorage` + evento
 `storage`, desliga CSS e primitivos JS) e **ligados**, depois de um aquecimento descartado. Reproduzir:
-`cd web && npm run build && RPG_E2E_SERVER=preview npx playwright test e2e/effects.spec.ts -g perf --project=chromium-motion`.
+`cd web && npm run build && RPG_E2E_SERVER=preview npx playwright test e2e/effects.spec.ts -g perf --project=chromium-motion-perf --no-deps --workers=1` (SPEC-459: os `perf:` ficam nesse projeto, isolado dos demais; as medições são ABBA e o dev decide pelo p90 dos quadros somados).
 Monitor da máquina de medição = 144 Hz (quantum de frame 6,9 ms: 7 / 13,9 / 20,8 ms = 1 / 2 / 3 vsyncs).
 
 5 execuções finais (bruto em [`evidence/perf-runs.jsonl`](evidence/perf-runs.jsonl)), efeitos **ligados**:

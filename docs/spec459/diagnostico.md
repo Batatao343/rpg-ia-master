@@ -80,3 +80,16 @@ o teste não falhou. Destino a decidir na spec.
 ## 2. Regra do R2 (H3) e reprodução local (Etapa 0.3 e 0.4)
 
 A preencher pelo executor.
+
+### 2.1 R2: H3 (regressão real de produto) descartada
+
+Três fatos, todos do §1 e do diff:
+
+1. A única mudança em `web/src` antes do primeiro vermelho é `783d7045` (SPEC-438), só em arquivos de combate
+   (`combatOutcome.ts`, `CombatOutcomePanel.tsx`, `fleeBanner.ts`, `types.ts`, `CombateTab.tsx`); a `CombateTab` só monta
+   com a aba Combate ativa (`web/src/workspace/ContextSurface.tsx:123`).
+2. O fluxo de combate, onde esse código roda, nunca falhou (o `on` do combate ficou em ≤ 33,4 ms nas 26 execuções).
+3. As falhas acompanham o runner lento (3 de 9 contra 0 de 17), não o sha.
+
+Gatilho de reabertura (sem alteração): vermelho do `:569` em runner rápido depois do conserto, ou p90 `on` do chat em 50
+numa execução rápida; nesse caso, A/B local `d43e1b0d` contra a ponta.

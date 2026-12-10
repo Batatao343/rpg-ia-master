@@ -6,8 +6,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type DeterministicBackend } from "./fixtures";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { CPU_THROTTLE, perfVerdict, pooledP90, q, type FlowSample } from "./perf-budget";
 
-const isMotion = (info: TestInfo) => info.project.name === "chromium-motion";
+// `chromium-motion` e `chromium-motion-perf` (SPEC-459) rodam com movimento ligado.
+const isMotion = (info: TestInfo) => info.project.name.startsWith("chromium-motion");
 const NEAR_ZERO = 0.0001; // transition-duration 0.01ms (bloco global de reduced-motion)
 
 test.beforeEach(async ({ page, backend }, info) => {
@@ -483,10 +485,11 @@ for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
 // (`RPG_E2E_SERVER=preview`) vale o critério absoluto da spec: zero long task > 50 ms e frame p95
 // <= 16,7 ms com os efeitos ligados. Contra o dev server (React em modo desenvolvimento, bem mais
 // lento) é só um alarme de regressão grosseira — números de aceite vêm do build (docs/spec208).
+// SPEC-459: os dois `perf:` rodam no projeto `chromium-motion-perf` (depende dos demais: nenhum outro teste corre em
+// paralelo) e cada fluxo é medido em ordem ABBA após o aquecimento (off, on, on, off); o dev decide pelo p90 sobre os
+// quadros somados das amostras (regra e números em ./perf-budget.ts, sem alteração).
 type Perf = { long: number[]; at: number[]; marks: Array<[string, number]>; frames: number[]; stop?: () => void };
-type FlowResult = { flow: string; effects: "on" | "off"; frames: number; frameP50Ms: number; frameP90Ms: number;
-  frameP95Ms: number; maxFrameMs: number; slowFrames: number; longTasks: string[]; maxLongTaskMs: number };
-const q = (sorted: number[], p: number) => Math.round((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0) * 10) / 10;
+type FlowResult = FlowSample;
 
 async function measureFlow(page: Page, flow: string, effects: "on" | "off", run: (mark: (label: string) => Promise<void>) => Promise<void>): Promise<FlowResult> {
   const cdp = await page.context().newCDPSession(page);
@@ -506,7 +509,7 @@ async function measureFlow(page: Page, flow: string, effects: "on" | "off", run:
   }, effects);
   if (effects === "off") await expect(page.locator("html")).toHaveAttribute("data-effects", "off");
   else await expect(page.locator("html")).not.toHaveAttribute("data-effects", "off");
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_THROTTLE });
   const mark = async (label: string) => { await page.evaluate((l) => { (window as unknown as { __perf: Perf }).__perf.marks.push([l, performance.now()]); }, label); };
   try { await run(mark); } finally { await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 }); }
   const perf = await page.evaluate(() => { const p = (window as unknown as { __perf: Perf }).__perf; p.stop?.(); return p; });
@@ -514,22 +517,31 @@ async function measureFlow(page: Page, flow: string, effects: "on" | "off", run:
   const frames = perf.frames.slice(2).sort((a, b) => a - b);
   return { flow, effects, frames: frames.length, frameP50Ms: q(frames, 0.5), frameP90Ms: q(frames, 0.9), frameP95Ms: q(frames, 0.95),
     maxFrameMs: q(frames, 1), slowFrames: frames.filter((f) => f > 33.4).length, longTasks: perf.long.map((d, i) => `${d}ms@${[...perf.marks].reverse().find(([, t]) => t <= perf.at[i] + 1)?.[0] ?? "início"}`),
-    maxLongTaskMs: Math.max(0, ...perf.long) };
+    maxLongTaskMs: Math.max(0, ...perf.long), frameMs: frames };
 }
 
-const perfResults: FlowResult[] = [];
+const perfResults: Omit<FlowResult, "frameMs">[] = [];
+const slim = (r: FlowResult) => { const { frameMs, ...rest } = r; void frameMs; return rest; };
 function checkPerf(results: FlowResult[]) {
   const strict = process.env.RPG_E2E_SERVER === "preview";
-  for (const on of results.filter((r) => r.effects === "on")) {
-    const off = results.find((r) => r.flow === on.flow && r.effects === "off")!;
-    if (strict) {
-      expect(on.maxLongTaskMs, `${on.flow}: long task com efeitos`).toBeLessThanOrEqual(50);
-      expect(on.frameP95Ms, `${on.flow}: frame p95 com efeitos`).toBeLessThanOrEqual(16.7);
-    } else {
-      expect(on.maxLongTaskMs, `${on.flow}: long task (dev)`).toBeLessThanOrEqual(Math.max(250, off.maxLongTaskMs + 100));
-      expect(on.frameP90Ms, `${on.flow}: frame p90 (dev)`).toBeLessThanOrEqual(Math.max(33.4, off.frameP90Ms * 2.1));
-    }
-  }
+  const flows = [...new Set(results.map((r) => r.flow))];
+  const side = (flow: string, effects: "on" | "off") => results.filter((r) => r.flow === flow && r.effects === effects);
+  const violations = flows.flatMap((flow) => perfVerdict(side(flow, "off"), side(flow, "on"), strict));
+  expect(violations, `perf: ${JSON.stringify(results.map(slim))}`).toEqual([]);
+}
+/** Quatro medições em ABBA depois do aquecimento (já feito pelo chamador). */
+async function abba(page: Page, flow: string, run: (mark: (label: string) => Promise<void>) => Promise<void>): Promise<FlowResult[]> {
+  const out: FlowResult[] = [];
+  for (const effects of ["off", "on", "on", "off"] as const) out.push(await measureFlow(page, flow, effects, run));
+  return out;
+}
+/** Registra as amostras (sem `frameMs`) e o p90 somado de cada lado. */
+function reportPerf(results: FlowResult[]) {
+  perfResults.push(...results.map(slim));
+  const resumo = [...new Set(results.map((r) => r.flow))].map((flow) => ({ flow,
+    p90SumOff: pooledP90(results.filter((r) => r.flow === flow && r.effects === "off")),
+    p90SumOn: pooledP90(results.filter((r) => r.flow === flow && r.effects === "on")) }));
+  console.log("EFFECTS_PERF " + JSON.stringify({ results: results.map(slim), resumo }));
 }
 test.afterAll(() => {
   if (!perfResults.length) return;
@@ -560,9 +572,8 @@ test("perf: 4x CPU — criação (hover e seleção de raça/classe/região)", a
     }
   };
   await measureFlow(page, "criação", "on", flow); // aquecimento (JIT/estilos): descartado
-  const results = [await measureFlow(page, "criação", "off", flow), await measureFlow(page, "criação", "on", flow)];
-  perfResults.push(...results);
-  console.log("EFFECTS_PERF " + JSON.stringify(results));
+  const results = await abba(page, "criação", flow);
+  reportPerf(results);
   checkPerf(results);
 });
 
@@ -584,7 +595,7 @@ test("perf: 4x CPU — chat (enviar ação, entrada nova) e combate (armar carta
     }
   };
   await measureFlow(page, "chat", "on", chat);
-  const chatResults = [await measureFlow(page, "chat", "off", chat), await measureFlow(page, "chat", "on", chat)];
+  const chatResults = await abba(page, "chat", chat);
 
   backend.armCombat("game-a", [["e1", "Saqueador"], ["e2", "Bandoleiro"]]);
   await page.reload();
@@ -602,10 +613,9 @@ test("perf: 4x CPU — chat (enviar ação, entrada nova) e combate (armar carta
     }
   };
   await measureFlow(page, "combate", "on", combat);
-  const combatResults = [await measureFlow(page, "combate", "off", combat), await measureFlow(page, "combate", "on", combat)];
+  const combatResults = await abba(page, "combate", combat);
   const results = [...chatResults, ...combatResults];
-  perfResults.push(...results);
-  console.log("EFFECTS_PERF " + JSON.stringify(results));
+  reportPerf(results);
   checkPerf(results);
 });
 
