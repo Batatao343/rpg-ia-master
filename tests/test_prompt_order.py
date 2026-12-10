@@ -15,7 +15,7 @@ _STATIC_MARKER = {"story": "<INSTRUÇÕES>", "npc": "<REGRAS DE ATUAÇÃO", "rou
 # sha256 dos prompts gerados pelo codigo de `main` ANTES da SPEC-317 (flag off), na fixture de
 # tests/prompt_capture.py. Mudanca legitima de prompt em outra spec atualiza estes hashes.
 _MAIN_GOLDEN = {
-    "npc": "477959164be570b0e303f16a7cffe9e132fd0a892da10d9a4cd3d744ae2a359e",
+    "npc": "86202548e0c01a396ecea54ce5e1e8f1b13c2bd8c21084b32040c170cc004064",
     "router": "adbe6157f91b7a7ba50ff33a620fea95b79246861ca639924cdfd3abadd3fd46",
     "story": "48b5ae5e0719f330901ee0be3cad5a5717c163d75a08d52c3796264f6d55ac3b",
 }
