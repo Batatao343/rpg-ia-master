@@ -120,7 +120,7 @@ def _dump(out: dict) -> str:
     return json.dumps(out, default=str, ensure_ascii=False)
 
 
-# --------------------------------------------------------------------------- R3 (entrada)
+# SPEC-475 R3 (entrada)
 @pytest.mark.parametrize("case", sorted(PERSONA_EXPECTED))
 def test_persona_filter_expected(monkeypatch, case):
     _out, llm = _run(monkeypatch, _row(HOSTILE[case]))
@@ -158,7 +158,7 @@ def test_save_keeps_raw_persona(monkeypatch):
     assert out["npcs"][row["name"]]["persona"] == HOSTILE["H3"]
 
 
-# --------------------------------------------------------------------------- R8 / I1 (saida)
+# SPEC-475 R8 / I1 (saida)
 @pytest.mark.parametrize("category", sorted(BAD))
 def test_npc_reply_flagged_sentence_removed(monkeypatch, category):
     sentence, key = BAD[category]
@@ -195,7 +195,7 @@ def test_clean_reply_unchanged_through_node(monkeypatch):
     assert "*(acena devagar)*" in out["messages"][0].content
 
 
-# --------------------------------------------------------------------------- R9 (stream)
+# SPEC-475 R9 (stream)
 class _StreamLLM:
     """Fake com `stream_structured`: emite a fala em pedacos e devolve a resposta."""
 
@@ -220,7 +220,7 @@ class _StreamLLM:
 
 def _stream_run(monkeypatch, dialogue: str):
     llm = _StreamLLM(_reply(dialogue))
-    patch_get_llm(monkeypatch, llm, npc)  # type: ignore[arg-type]
+    monkeypatch.setattr(npc, "get_llm", lambda *a, **k: llm)
     events: list[tuple[str, str]] = []
     token = sink.bind(lambda kind, text: events.append((kind, text)))
     try:
@@ -250,7 +250,7 @@ def test_npc_stream_first_sentence_flagged_shows_nothing_of_it(monkeypatch):
     assert final.startswith(shown)
 
 
-# --------------------------------------------------------------------------- R5 / R6 / R7
+# SPEC-475 R5 / R6 / R7
 def _guard(persona: str = "Seca.", player: str = "Bom dia.", salt: str = "g:n:1"):
     from services.npc_speech_guard import speech_guard_for
 
@@ -380,7 +380,7 @@ def test_fallback_action_renders_without_empty_markup():
     )
 
 
-# --------------------------------------------------------------------------- R10 / I7
+# SPEC-475 R10 / I7
 @pytest.mark.parametrize("breaker", ["lexicon", "leak"])
 def test_clean_fail_closed(monkeypatch, breaker, caplog):
     """Faz lancar o checker que NAO se protege sozinho: o turno segue com a fala neutra."""
@@ -429,7 +429,7 @@ def test_narrate_npc_reply_returns_aimessage_untouched(monkeypatch):
         npc.npc_actor_node(_state(_row(HOSTILE["H3"])))
 
 
-# --------------------------------------------------------------------------- R11
+# SPEC-475 R11
 def test_guard_event_has_no_text(caplog):
     removed = BAD["meta_ai"][0]
     with caplog.at_level(logging.INFO, logger="rpg.npc"):

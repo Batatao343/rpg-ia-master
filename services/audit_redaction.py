@@ -50,6 +50,7 @@ _PHONE = re.compile(
     r"|\d{2,3}[\s.-]\d{4,5}[\s.-]\d{4}"
     r"|\d{4,5}-\d{4})(?!\w)"
 )
+EMAIL_RE, PHONE_RE = _EMAIL, _PHONE  # SPEC-475: nome publico, mesmo padrao (reuso, nao copia)
 _URL_WITH_CREDENTIALS = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@\S+")
 # Documentos BR, cartão e número cru de 11 dígitos (celular/CPF sem máscara). As bordas
 # excluem letras/_ para não casar trechos de hashes hex nem ids `*_content_<hex>`.
