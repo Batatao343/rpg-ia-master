@@ -8,6 +8,7 @@ in-place), (c) eventos de observabilidade (`rpg.*` + `record_step`), (d) arquivo
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import json
 import logging
@@ -184,7 +185,7 @@ class Recorder:
             result = fn(state)
         except Exception as exc:  # noqa: BLE001 - o no nunca deveria levantar; se levantar, e parte do oraculo
             result = {"__raised__": type(exc).__name__}
-        self.results.append(result)
+        self.results.append(copy.deepcopy(result))
         self.states.append(state)
         return result
 

@@ -211,3 +211,21 @@ def test_check_dump_falho_nao_esconde_divergencia(monkeypatch, tmp_path):
     with pytest.raises(AssertionError, match="divergiu: caso") as exc:
         _check("caso", _DIGEST, _PARTES)
     assert "dump falhou" in str(exc.value)
+
+
+# --- SPEC-467 R10: o gravador guarda a saida como foi devolvida --------------------------------
+
+
+def test_recorder_guarda_a_saida_do_retorno(monkeypatch, tmp_path):
+    guardado: dict = {"n": 1}
+
+    def no(_state):
+        return {"a": guardado}
+
+    rec = Recorder(monkeypatch, tmp_path, strict=False)
+    try:
+        rec.call(no, {})
+        guardado["n"] = 2  # a chamada seguinte do no muta in place o objeto devolvido
+    finally:
+        rec.close()
+    assert rec.results[-1] == {"a": {"n": 1}}
