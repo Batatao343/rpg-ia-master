@@ -143,53 +143,131 @@ def check_rls(ctx: Ctx) -> dict:
 _TINY_WEBP = base64.b64decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
 
 
-def check_storage(ctx: Ctx) -> dict:
-    uid_a = ctx.users["A"]["id"]
-    path = f"users/{uid_a}/spec191-{uuid4().hex[:8]}.webp"
-    base = f"{ctx.url}/storage/v1/object"
-    res: dict[str, Any] = {"ok": False}
+# SPEC-458: o cliente `authenticated` nao le nem escreve `rpg-dynamic` (SPEC-224 apagou as
+# policies de cliente); o backend usa a service role e entrega URL assinada. Negado e um status
+# exato, nunca ">= 400": 401 (JWT invalido) e 5xx nao provam negacao.
+STORAGE_DENIED = frozenset({400, 403, 404})
+STORAGE_EXPIRED = frozenset({400, 401, 403})  # URL assinada nao leva JWT: 401 e a recusa do token
+
+
+def _storage_probe(
+    ctx: Ctx, method: str, url: str, headers: Mapping[str, str] | None = None, **kw
+) -> httpx.Response:
+    return ctx.http.request(method, url, headers=dict(headers or {}), **kw)
+
+
+def _service_put_and_read(ctx: Ctx, base: str, path: str, res: dict[str, Any]) -> bool:
+    """R4: a service role grava e le de volta o objeto de controle."""
+    put = _storage_probe(
+        ctx,
+        "POST",
+        f"{base}/{BUCKET}/{path}",
+        {**ctx.admin_headers(), "Content-Type": "image/webp", "x-upsert": "false"},
+        content=_TINY_WEBP,
+    )
+    res["service_put_status"] = put.status_code
+    got = _storage_probe(ctx, "GET", f"{base}/authenticated/{BUCKET}/{path}", ctx.admin_headers())
+    res["service_reads_back"] = got.status_code == 200 and got.content == _TINY_WEBP
+    return put.status_code in (200, 201) and res["service_reads_back"]
+
+
+def _client_denied(ctx: Ctx, base: str, path: str, other: str, res: dict[str, Any], made: list):
+    """R5: cada sonda do cliente responde com um status de `STORAGE_DENIED`."""
+    obj = f"{base}/authenticated/{BUCKET}/{path}"
+    up = _storage_probe(
+        ctx,
+        "POST",
+        f"{base}/{BUCKET}/{other}",
+        {**ctx.user_headers("A"), "Content-Type": "image/webp"},
+        content=_TINY_WEBP,
+    )
+    if 200 <= up.status_code < 300:
+        made.append(other)  # o cliente nao deveria gravar; apagamos do mesmo jeito
+    res["a_upload_status"] = up.status_code
+    res["a_read_status"] = _storage_probe(ctx, "GET", obj, ctx.user_headers("A")).status_code
+    res["b_read_status"] = _storage_probe(ctx, "GET", obj, ctx.user_headers("B")).status_code
+    res["anon_read_status"] = _storage_probe(ctx, "GET", obj, {"apikey": ctx.anon}).status_code
+    res["anon_public_status"] = _storage_probe(
+        ctx, "GET", f"{base}/public/{BUCKET}/{path}"
+    ).status_code
+    res["a_sign_status"] = _storage_probe(
+        ctx,
+        "POST",
+        f"{base}/sign/{BUCKET}/{path}",
+        ctx.user_headers("A"),
+        json={"expiresIn": 2},
+    ).status_code
+    keys = ("a_upload", "a_read", "b_read", "anon_read", "anon_public", "a_sign")
+    return all(res[f"{k}_status"] in STORAGE_DENIED for k in keys)
+
+
+def _signed_url_cycle(ctx: Ctx, base: str, path: str, res: dict[str, Any]) -> bool:
+    """R6: a service role assina com 2 s; a URL serve sem cabecalho e expira."""
+    sign = _storage_probe(
+        ctx, "POST", f"{base}/sign/{BUCKET}/{path}", ctx.admin_headers(), json={"expiresIn": 2}
+    )
+    res["signed_url_works"] = False
+    res["signed_url_expired_status"] = 0
+    if sign.status_code != 200:
+        return False
+    url = f"{ctx.url}/storage/v1{sign.json()['signedURL']}"
+    res["signed_url_works"] = _storage_probe(ctx, "GET", url).status_code == 200
+    time.sleep(4)
+    res["signed_url_expired_status"] = _storage_probe(ctx, "GET", url).status_code
+    return bool(res["signed_url_works"]) and res["signed_url_expired_status"] in STORAGE_EXPIRED
+
+
+def _storage_cleanup(ctx: Ctx, base: str, made: list[str], res: dict[str, Any]) -> bool:
+    """R7: apaga o que foi criado e prova (service role) que o objeto de controle sumiu."""
+    statuses = []
+    for path in made:
+        try:
+            statuses.append(
+                _storage_probe(
+                    ctx, "DELETE", f"{base}/{BUCKET}/{path}", ctx.admin_headers()
+                ).status_code
+            )
+        except httpx.HTTPError:
+            statuses.append(0)
+    res["cleanup_status"] = next((c for c in statuses if c not in (200, 204)), statuses[-1])
+    res["cleanup_verified"] = False
     try:
-        up = ctx.http.post(
-            f"{base}/{BUCKET}/{path}",
-            headers={**ctx.user_headers("A"), "Content-Type": "image/webp"},
-            content=_TINY_WEBP,
+        again = _storage_probe(
+            ctx, "GET", f"{base}/authenticated/{BUCKET}/{made[0]}", ctx.admin_headers()
         )
-        res["a_upload_status"] = up.status_code
-        res["a_reads_own"] = (
-            ctx.http.get(
-                f"{base}/authenticated/{BUCKET}/{path}", headers=ctx.user_headers("A")
-            ).status_code
-            == 200
-        )
-        res["b_read_status"] = ctx.http.get(
-            f"{base}/authenticated/{BUCKET}/{path}", headers=ctx.user_headers("B")
-        ).status_code
-        res["anon_read_status"] = ctx.http.get(
-            f"{base}/authenticated/{BUCKET}/{path}", headers={"apikey": ctx.anon}
-        ).status_code
-        res["anon_public_status"] = ctx.http.get(f"{base}/public/{BUCKET}/{path}").status_code
-        s = ctx.http.post(
-            f"{base}/sign/{BUCKET}/{path}", headers=ctx.user_headers("A"), json={"expiresIn": 2}
-        )
-        signed = f"{ctx.url}/storage/v1{s.json()['signedURL']}" if s.status_code == 200 else None
-        res["signed_url_created"] = signed is not None
-        if signed:
-            res["signed_url_works"] = ctx.http.get(signed).status_code == 200
-            time.sleep(4)
-            res["signed_url_expired_status"] = ctx.http.get(signed).status_code
-        res["ok"] = bool(
-            up.status_code in (200, 201)
-            and res["a_reads_own"]
-            and res["b_read_status"] >= 400
-            and res["anon_read_status"] >= 400
-            and res["anon_public_status"] >= 400
-            and res.get("signed_url_works")
-            and res.get("signed_url_expired_status", 200) >= 400
-        )
+        res["cleanup_verified"] = again.status_code in STORAGE_DENIED
+    except httpx.HTTPError:
+        pass
+    return res["cleanup_status"] in (200, 204) and res["cleanup_verified"]
+
+
+def check_storage(ctx: Ctx) -> dict:
+    """SPEC-458 R3-R8. Evidencia: so status e booleanos (nunca id, caminho, URL nem bytes)."""
+    res: dict[str, Any] = {"ok": False}
+    jwt = _storage_probe(ctx, "GET", f"{ctx.url}/auth/v1/user", ctx.user_headers("A"))
+    res["a_jwt_ok"] = jwt.status_code == 200
+    if not res["a_jwt_ok"]:
+        res["reason"] = "jwt_invalido"
+        return res
+    uid_a, base = ctx.users["A"]["id"], f"{ctx.url}/storage/v1/object"
+    path = f"users/{uid_a}/spec458-{uuid4().hex[:8]}.webp"
+    other = f"users/{uid_a}/spec458-c-{uuid4().hex[:8]}.webp"
+    made: list[str] = [path]  # registrado antes de gravar: a limpeza cobre falha no meio
+    reason: str | None = None
+    try:
+        if not _service_put_and_read(ctx, base, path, res):
+            reason = "controle_positivo"
+        elif not _client_denied(ctx, base, path, other, res, made):
+            reason = "cliente_nao_negado"
+        elif not _signed_url_cycle(ctx, base, path, res):
+            reason = "url_assinada"
     finally:
-        res["cleanup_status"] = ctx.http.delete(
-            f"{base}/{BUCKET}/{path}", headers=ctx.admin_headers()
-        ).status_code
+        cleaned = _storage_cleanup(ctx, base, made, res)
+    if reason is None and not cleaned:
+        reason = "limpeza"
+    res["ok"] = reason is None
+    if reason:
+        res["reason"] = reason
     return res
 
 
