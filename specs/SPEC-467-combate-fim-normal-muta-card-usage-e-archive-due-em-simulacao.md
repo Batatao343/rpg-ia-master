@@ -1,6 +1,6 @@
 # SPEC-467 — Combate: o nó não muta o estado de entrada e a saída antecipada não arquiva simulação
 
-> **Status:** `implemented` (10/12: revisão Opus `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-467-sol-review.md`); P3-1, P3-3 e P3-4 aplicados em `e437757c`; P3-2 vira spec própria; antes: 10/12: executada; registro, desvios e mutações em "Registro de implementação", antes do Histórico; aguarda revisão independente) · aprovada: (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D5 da §8 seguem a recomendação do autor; D6 ajustada pelo coordenador: o gravador do golden da SPEC-382 é corrigido e o golden regravado num commit só de teste, com o produto intacto, e o commit de produto passa o golden sem regravar; os três marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `6a16cd9f`, PR #117; CI verde na cabeça: `validate` `48541488894`, `audit-local` `48541488883` e `48541531743`, `eval-gates` `48541489043`) · antes `implemented` (10/12: revisão Opus `APPROVED_WITH_FOLLOWUPS` (`handoffs/SPEC-467-sol-review.md`); P3-1, P3-3 e P3-4 aplicados em `e437757c`; P3-2 vira spec própria; antes: 10/12: executada; registro, desvios e mutações em "Registro de implementação", antes do Histórico; aguarda revisão independente) · aprovada: (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D5 da §8 seguem a recomendação do autor; D6 ajustada pelo coordenador: o gravador do golden da SPEC-382 é corrigido e o golden regravado num commit só de teste, com o produto intacto, e o commit de produto passa o golden sem regravar; os três marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10 (emendas: oráculo de estado efetivo; golden antes do produto, D6)
 > **Origem:** 457-P3-3 e 457-P3-4 (`handoffs/SPEC-457-sol-review.md:27-28`, `:122-123`, `:154-155`); item 43 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:53`.
 > **Depende de:** SPEC-457 (saída antecipada, `done`, `0a897bd0`), SPEC-382 (golden do nó, `done`), SPEC-203 (replay do encontro, `done`). Todas `done`.
@@ -266,7 +266,7 @@ Antes do primeiro teste, o executor lê `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`
 - [x] Etapa 0: as três medidas registradas (os três marcadores de medida da Etapa 0 trocados pelo valor).
 - [x] Nenhum `get_llm`, `with_structured_output` nem `RPG_*` novo.
 - [x] Saves antigos continuam carregando (nenhum campo novo; `archive_due` já persistido).
-- [ ] `uv run pytest` verde (suíte completa offline, CI do PR).
+- [x] `uv run pytest` verde (suíte completa offline, CI do PR #117: `validate` `48541488894`).
 - [x] `spec-reviewer` (Opus) `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
 
 ## 6. Smoke test com LLM real
@@ -350,3 +350,4 @@ Decididas em 2026-12-09/10 pelo coordenador, por delegação do dono.
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D5 da §8 seguem a recomendação do autor; D6 ajustada pelo coordenador: o gravador do golden da SPEC-382 é corrigido e o golden regravado num commit só de teste, com o produto intacto, e o commit de produto passa o golden sem regravar; os três marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso.
 - 2026-12-10 — implemented (executor Sonnet): commits A `edc5cc21` e B (ver registro); desvios 1 a 4; aguarda spec-reviewer Opus.
 - 2026-12-10 — revisão independente (spec-reviewer Opus, papel sol): `APPROVED_WITH_FOLLOWUPS`, 4 P3; P3-1/3/4 em `e437757c`; P3-2 (`world.pop` in place) vira spec própria.
+- 2026-12-10 — done (coordenador): pousada em `6a16cd9f` (PR #117) com o CI verde na cabeça.
