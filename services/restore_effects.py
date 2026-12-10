@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from infrastructure.account_fence import ACCOUNT_FENCE_LOCK_SEED
+
 
 def restore_effects(connection, *, principal, game_id, document: dict) -> None:
     checkpoint = connection.execute(
@@ -11,6 +13,11 @@ def restore_effects(connection, *, principal, game_id, document: dict) -> None:
     ).fetchone()
     if not checkpoint:
         return  # no earlier snapshot: no history was actually rolled back
+    # SPEC-455: dono antes de M/J (ordem de `begin`: X -> J); depois do checkpoint, sem lock se nao ha
+    connection.execute(
+        "select pg_advisory_xact_lock(hashtextextended(%s, %s))",
+        (str(principal.user_id), ACCOUNT_FENCE_LOCK_SEED),
+    )
     epoch = int(checkpoint["timeline_epoch"])
     cutoff = int(checkpoint["memory_commit_version"] or checkpoint["game_version"])
     connection.execute(

@@ -185,11 +185,11 @@ def _append_job_attempt(
 ) -> None:
     if not attempts:
         return
-    from infrastructure.postgres_jobs import PostgresJobQueue
+    from infrastructure.postgres_jobs import require_running_owner_first
     from services.usage_metering import normalize_attempts
 
     with admin_connection(pool) as connection, connection.transaction():
-        row = PostgresJobQueue._require_running(connection, job.job_id, job.lease_token)
+        row = require_running_owner_first(connection, job.job_id, job.lease_token)
         if row["kind"] != job_kind or row["owner_id"] is None:
             raise Conflict("job de usage sem owner")
         request_hash = sha256(
