@@ -89,3 +89,30 @@ bash scripts/dev/py.sh scripts/dev/type_gate.py --files services/game_store_writ
 bash scripts/dev/py.sh scripts/dev/dup_helpers.py --diff main...HEAD → _game_ref, _ms (P3-2)
 ruff check services/game_store_writes.py persistence.py tests/test_save_game_state_store_cas.py → All checks passed
 ```
+
+## Rodada 2
+
+Rodada 1: `CHANGES_REQUIRED` (P1-1). Commit revisado nesta rodada: `a3a3c084`.
+
+> **Veredito:** `APPROVED`
+
+- P1-1 corrigido: `services/game_store_writes.py` está no `include` do `[tool.basedpyright]`
+  (`pyproject.toml:188`); `_principal() -> Principal` estreita o tipo com `raise Unauthorized`
+  (comportamento igual: `current_principal()` já levantava antes, e o I6 segue verde);
+  `getattr(store, "save_checkpoint", None)` substitui o `hasattr` e a chamada usa o bound method, então
+  o CAS do checkpoint fica igual. A baseline não tem nenhuma entrada do módulo (`grep -c
+  game_store_writes .basedpyright/baseline.json` → 0) e o `type_gate --check` diz "baseline justa".
+- P3-1 (cabeçalho com risco `alto`) e P3-3 (as 5 guardas `--allow-green` no Histórico) aplicados.
+  P3-2 (repasses `_game_ref`/`_ms`) ficou como está; era opcional.
+- Nenhum achado novo.
+
+Comandos da rodada 2:
+
+```text
+git show a3a3c084 → pyproject include +1, game_store_writes.py (+_principal, getattr), spec, handoff, guia
+bash scripts/dev/py.sh scripts/dev/type_gate.py --check → OK types: nenhum erro novo, baseline justa (rc 0)
+bash scripts/dev/py.sh scripts/dev/type_gate.py --files services/game_store_writes.py → sem erros (rc 0)
+grep -c game_store_writes .basedpyright/baseline.json → 0
+bash scripts/dev/pt.sh <mesmos 9 arquivos da rodada 1> -n 0 → 110 passed, 8 deselected
+ruff check services/game_store_writes.py → All checks passed
+```
