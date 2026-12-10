@@ -1,6 +1,6 @@
 # SPEC-478: Telemetria, campos de `log_fallback` e do `rpg.cron` no catálogo de eventos
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 conforme a recomendação)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-471 (`done`, `a0f4d567`: detector de repassadores no gerador), SPEC-458 (`done`: `--check`), SPEC-469 (`done`: gate de chave redigida em campo de evento).
 > **Desbloqueia:** fecha os itens "Campos que um `WRAPPERS` injeta sozinho" e "Repassador para linha legada" do Fora de escopo da SPEC-471 (`specs/SPEC-471-telemetria-repassadores-log-fora-do-catalogo-de-eventos.md:93-94`) e decide o terceiro (`:95`, `_opening_log` passado como valor).
@@ -192,3 +192,4 @@ Todas vetáveis pelo dono.
 ## Histórico
 
 - 2026-12-10: draft (autor: spec-author Opus), a partir do Fora de escopo da SPEC-471 (`:93-95`) e da aprovação dela ("o `reason` dos `*.fallback` e o `rpg.cron` viram spec própria").
+- 2026-12-10 — approved (coordenador, por delegação): D1 regra por chamada; D2 contadores dinâmicos fora; D3 `_opening_log` como valor fora, com gatilho; D4 gate `unsupported_forwarders()` sem exceções.
