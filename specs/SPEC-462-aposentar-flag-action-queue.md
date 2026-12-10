@@ -1,6 +1,6 @@
 # SPEC-462: aposentar a flag `RPG_ACTION_QUEUE` (a fila de uma ação vira o único caminho)
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 saída (a), aposentar de vez; D2 só começa com a SPEC-468 `done` na `main`; D3 a chave `action_queue: true` fica na resposta; D4 variável já ausente da Vercel do staging (conferido em 09/12); D5 aceito; D6 risco `médio` com revisor Sonnet (a forma de `/auth/config` não muda); veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-427 (`done`: a fila), SPEC-436 (`done`: default `on`), SPEC-460 (`done` em `870de348`: nota da fila) e **SPEC-468 pousada** (`approved` na branch `spec-468`, ainda não executada; ordem em §8 D2).
 > **Desbloqueia:** tira `RPG_ACTION_QUEUE` da lista de flags `release` que vencem (`docs/auditorias/followups-leva-435-451-2026-12-09.md:69-73`); sem esta spec, `tests/test_flag_registry.py` reprova a suíte a partir de 2027-03-01.
@@ -187,7 +187,7 @@ N/A: sem thread, async, cancelamento, timeout, retry ou lock novos. A trava sín
 - [ ] I2: diff do e2e da fila só com o permitido em Etapa 3 passo 5.
 - [ ] R16 e `--gates` verdes; contagem e2e = Etapa 0 − 12.
 - [ ] Suíte Python completa e e2e completo verdes no pouso (coordenador).
-- [ ] Etapa 0 do coordenador registrada (variável ausente no staging, ou removida antes do pouso).
+- [x] Etapa 0 do coordenador registrada: variável ausente no staging (09/12, `vercel env ls` no projeto do staging: 55 variáveis `RPG_*` listadas, `RPG_ARCHIVE_RECORD` presente como controle, `RPG_ACTION_QUEUE` não aparece). Nada a apagar; pouso numa fase só.
 - [ ] Smoke §6 verde depois do deploy.
 
 ## 6. Smoke test real (staging)
@@ -227,3 +227,4 @@ Cada uma é vetável pelo dono.
 ## Histórico
 
 - 2026-12-09: `draft` (spec-author). Leitura na base `4ed3e3c9`; nada executado.
+- 2026-12-10 — approved (coordenador, por delegação): D1 saída (a), aposentar de vez; D2 só começa com a SPEC-468 `done` na `main`; D3 a chave `action_queue: true` fica na resposta; D4 variável já ausente da Vercel do staging (conferido em 09/12); D5 aceito; D6 risco `médio` com revisor Sonnet (a forma de `/auth/config` não muda).
