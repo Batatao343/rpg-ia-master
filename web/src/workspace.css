@@ -187,7 +187,10 @@
 .mtabbar__btn.has-fight:not([aria-current="page"]) { color: var(--danger-text); }
 .mtabbar__dot { position: absolute; top: 0.45rem; right: 0.2rem; width: 6px; height: 6px; border-radius: 50%; background: var(--danger-bright); }
 
-.ws-composer.is-offsurface { display: none; }
+/* SPEC-470: fora da Crônica (celular) o compositor sai da vista e do foco, mas a região viva do turno
+   (TurnStatus, SPEC-320 R1) continua na árvore de acessibilidade. */
+.ws-composer.is-offsurface { padding: 0; border: 0; background: none; backdrop-filter: none; gap: 0; min-height: 0; }
+.ws-composer.is-offsurface > :not([aria-live]) { display: none; }
 .ws-chat__combat { flex: none; min-height: 44px; margin: 0.4rem 0.7rem; }
 
 .ws-root--mobile .ws-ctx { background: transparent; }

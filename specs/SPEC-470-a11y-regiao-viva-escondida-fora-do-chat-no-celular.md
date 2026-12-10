@@ -1,6 +1,6 @@
 # SPEC-470 - No celular, fora da Crônica, a região viva do compositor continua na árvore de acessibilidade
 
-> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 conserto só em CSS, D2 qualquer ordem em relação à 468 (se pousar antes da 462, a R8 da 462 ganha o arquivo e2e novo), D3 risco `baixo` com revisor Sonnet curto, D4 inclui o caso da fila; as regiões vivas dentro de `.ws-chat` (`companion-feedback` e outras) mudas fora da Crônica viram spec própria; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (antes `approved`) (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 conserto só em CSS, D2 qualquer ordem em relação à 468 (se pousar antes da 462, a R8 da 462 ganha o arquivo e2e novo), D3 risco `baixo` com revisor Sonnet curto, D4 inclui o caso da fila; as regiões vivas dentro de `.ws-chat` (`companion-feedback` e outras) mudas fora da Crônica viram spec própria; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-216 (`done`: superfície única no celular, compositor só na Crônica), SPEC-320 (`done`: região viva única do turno no compositor, R1), SPEC-427 (`done`: anúncios da fila na mesma região, R14). Sem dependência de código com a SPEC-468 nem com a SPEC-462 (arquivos disjuntos; ordem e único ponto de contato em §3.5 e §8 D2).
 > **Desbloqueia:** fecha o item 46 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:56` e o "Fora de escopo" da SPEC-468 (`git show spec-468:specs/SPEC-468-fila-anuncio-remontagem-apagado-na-montagem.md`, linha 37; D4 na linha 174).
@@ -196,7 +196,10 @@ Não se aplica: nada passa por LLM. Smoke opcional, local, sem gasto (coordenado
 
 ## Desvios
 
-(preenchido pelo executor)
+- Etapa 0: sem sonda separada; o caso 2 (verde com a regra antiga e com a nova) afirma `--composer-h` = `0px` e altura 0 do formulário, o que fixa o valor de R5. `ariaSnapshot` não foi usado (só `exposedToAT`).
+- Vermelho (regra antiga): 3 falhas, só em `exposedToAT` (casos 1 a 390/320 e 3); casos 2 e 4 verdes. Mutação feita pelo próprio vermelho, antes da regra nova.
+- Caso 3 usa `backend.actionQueue = true` (campo ainda existe em `fixtures.ts:120`): a SPEC-462 R8 deve acrescentar `web/e2e/a11y-live-offsurface.spec.ts` à lista de remoção da linha.
+- Verde: 131 passed (novo + workspace-shell, turn-wait, action-queue, outcome-toast, pending-discard, `--workers=1`); mobile-320/390: 16 passed; lint, typecheck:e2e e `npm test` (363) verdes.
 
 ## Histórico
 
