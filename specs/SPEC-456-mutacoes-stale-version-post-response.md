@@ -332,7 +332,7 @@ que não roda de novo em milissegundos). Um novo plano só nasce num commit de t
 
 | Run | Commit | passed / failed / skipped | Nota |
 |---|---|---|---|
-| vermelho (Etapa 1) | `2c62d5bc` (ref `spec-456-red`, run `48549784207`) | a preencher (coordenador: JUnit do `audit-local`) | esperado: os 2 ids do R14 `failed` (409 `operation_in_progress` e `assert` de 2 loads) |
+| vermelho (Etapa 1) | `2c62d5bc` (ref `spec-456-red`, run `48549784207`) | run `48549784207` `failure`: falharam só `test_equip_survives_projection_commit_between_load_and_claim` e `test_mutation_keeps_409_when_another_write_lands_in_window` | esperado: os 2 ids do R14 `failed` (409 `operation_in_progress` e `assert` de 2 loads) |
 | verde (Etapa 2, 3 runs) | a preencher (executor: sha final) | a preencher (coordenador: os 3 JUnit) | os 2 ids do R14 e `test_mutation_api_local.py` `passed`, 0 skip |
 
 ## 4. Plano passo a passo
