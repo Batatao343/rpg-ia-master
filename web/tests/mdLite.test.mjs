@@ -34,3 +34,11 @@ test('mdLite: negrito, & e entidade já escapada', async () => {
   assert.equal(mdLite('a & b'), 'a &amp; b');
   assert.equal(mdLite('&lt;'), '&amp;lt;');
 });
+
+test('mdLite: cenas coladas (SPEC-465 R10) saem num itálico só', async () => {
+  const { mdLite } = await load();
+  assert.equal(
+    mdLite('"Fique" *(ela ri)(baixa a voz)* "e saia."'),
+    '"Fique" <em>(ela ri)(baixa a voz)</em> "e saia."',
+  );
+});

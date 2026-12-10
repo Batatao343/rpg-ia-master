@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections import Counter
 
@@ -12,7 +13,7 @@ from langchain_core.messages import HumanMessage
 
 import agents.npc as npc
 import mock_llm
-from services.npc_speech import classify_npc_speech, render_npc_line
+from services.npc_speech import _classify_once, classify_npc_speech, render_npc_line
 from services.prose_guard import sanitize_meta_preamble
 from tests.fakes.scripted_llm import ScriptedLLM
 from tests.spec301_support import at, make_state
@@ -96,6 +97,60 @@ CASOS = [
     ),
     pytest.param(
         "“Fique aqui. — ela diz.", '"Fique aqui. — ela diz."', False, id="22-curva-vira-pura"
+    ),
+    # SPEC-465 R5: fechamento depois de cena/travessão, item 41, cascata colada, cenas coladas
+    pytest.param(
+        '"Vem (agora)", ela diz.', '"Vem *(agora)*", ela diz.', True, id="23-cena-antes-da-virgula"
+    ),
+    pytest.param(
+        '"Vem comigo (ela sorri)". Ele sai.',
+        '"Vem comigo *(ela sorri)*". Ele sai.',
+        True,
+        id="24-cena-antes-do-ponto",
+    ),
+    pytest.param(
+        '"Vem (agora)"—ela diz.', '"Vem *(agora)*"—ela diz.', True, id="25-cena-antes-do-travessao"
+    ),
+    pytest.param(
+        '"Espera—", ela grita.', '"Espera—", ela grita.', True, id="26-fala-interrompida-virgula"
+    ),
+    pytest.param(
+        '"Espera—"—ela grita.',
+        '"Espera—"—ela grita.',
+        True,
+        id="27-fala-interrompida-travessao",
+    ),
+    pytest.param(
+        "Fique—(ela baixa a voz)—e saia.",
+        '"Fique"—*(ela baixa a voz)*"—e saia."',
+        True,
+        id="28-travessao-colado-a-cena",
+    ),
+    pytest.param("”Ouro(()", '"Ouro"(*()*', True, id="29-item-41"),
+    pytest.param('."Vem»."Vem»."Vem”"', "«.Vem»«.Vem»“.Vem”", True, id="30-cascata-colada"),
+    pytest.param(
+        "Fique (ela ri)(baixa a voz) e saia.",
+        '"Fique" *(ela ri)(baixa a voz)* "e saia."',
+        True,
+        id="31-cenas-coladas",
+    ),
+    pytest.param(
+        "Fique *(ela ri)**(baixa a voz)* e saia.",
+        '"Fique" *(ela ri)(baixa a voz)* "e saia."',
+        True,
+        id="32-cenas-coladas-ja-italicas",
+    ),
+    pytest.param(
+        '"Vem (ela ri)(baixo)", ela diz.',
+        '"Vem *(ela ri)(baixo)*", ela diz.',
+        True,
+        id="33-cenas-coladas-na-fala",
+    ),
+    pytest.param(
+        'Ela ri. (baixo)(sorri)\n\n"Vem."',
+        'Ela ri. *(baixo)(sorri)*\n\n"Vem."',
+        True,
+        id="34-cenas-coladas-paragrafos",
     ),
 ]
 
@@ -191,9 +246,25 @@ def test_marcacao_idempotente(raw):
 
 
 _ATOMS_COLADAS = st.sampled_from(
-    ["Ouro", "da", "cidade.", "tu", "sabes?", "—", '"', "“", "”", "«", "»", '."Vem', '!"Vem']
+    [
+        "Ouro",
+        "da",
+        "cidade.",
+        "tu",
+        "sabes?",
+        "—",
+        '"',
+        "“",
+        "”",
+        "«",
+        "»",
+        "(",
+        ")",
+        '."Vem',
+        '!"Vem',
+    ]
     + ['?"Vem', '…"Vem', "\n", "\n\n", " ", " "]
-)  # SPEC-460 I2: átomos colados; sem parênteses (ver tests: contraexemplo da SPEC-465)
+)  # SPEC-460 I2: átomos colados, com parênteses desde a SPEC-465 R7(b)
 
 
 @settings(max_examples=400, deadline=None)
@@ -202,6 +273,95 @@ def test_marcacao_idempotente_aspas_coladas(raw):
     once = classify_npc_speech(raw).markup
     assert classify_npc_speech(once).markup == once
     assert _words(once) == _words(sanitize_meta_preamble(raw))
+
+
+# --- SPEC-465: cena e aspa colada (famílias A a D) -----------------------------------------------
+_ATOMS_CENA = st.sampled_from(
+    [
+        "Vem",
+        "ela",
+        '"',
+        "“",
+        "”",
+        "«",
+        "»",
+        "(",
+        ")",
+        ",",
+        ".",
+        "!",
+        "—",
+        "–",
+        "*",
+        " ",
+        "\n",
+        "\n\n",
+    ]
+    + ['."Vem', ')",', '—",']
+)
+
+
+@settings(max_examples=400, deadline=None)
+@given(st.lists(_ATOMS_CENA, min_size=0, max_size=24).map("".join))
+def test_marcacao_idempotente_cena(raw):
+    once = classify_npc_speech(raw).markup
+    assert classify_npc_speech(once).markup == once
+    assert _words(once) == _words(sanitize_meta_preamble(raw))
+
+
+@pytest.mark.parametrize("raw", ['(")"a—“', '"—"a—",'])
+def test_marcacao_idempotente_nas_regras_rejeitadas(raw):
+    """SPEC-465 R7(c): entradas que ciclam com as versões largas do R2 (spec §3.2).
+
+    Exige ponto fixo de uma passada só: um ciclo de período 2 pode passar na comparação de
+    `classify_npc_speech` conforme a paridade do teto do laço."""
+    once = classify_npc_speech(raw).markup
+    assert classify_npc_speech(once).markup == once
+    assert _classify_once(once).markup == once
+    assert _words(once) == _words(sanitize_meta_preamble(raw))
+
+
+@pytest.mark.parametrize(
+    ("raw", "markup"),
+    [
+        ('“Vem (agora)", ela diz.', '“Vem *(agora)*”", ela diz."'),
+        ('"Espera—"ela grita.', '"Espera—""""ela grita."'),
+        ('"“Vem', '""“Vem”'),
+    ],
+)
+def test_limites_conhecidos_spec465(raw, markup):
+    """SPEC-465 D4: limites que ficam; a saída de hoje é fixada, qualquer mudança é decisão nova."""
+    out = classify_npc_speech(raw).markup
+    assert out == markup
+    assert _words(out) == _words(sanitize_meta_preamble(raw))
+    assert classify_npc_speech(out).markup == out
+
+
+_EXAUSTIVO = ["Ouro", "cidade.", "—", "–", "(", ")", "*", " ", "\n", "\n\n"]
+
+
+def _quote_runs(text: str) -> int:
+    return sum(len(m) for m in re.findall(r'"{2,}', text))
+
+
+def test_marcacao_exaustiva_cena_sem_aspas():
+    """SPEC-465 R6: 1 a 4 átomos sem aspas (a spec previa 5; ver Desvios); sem aspa dobrada nova nem `)**(` novo, I3 e I4."""
+    falhas: list[str] = []
+    for n in range(1, 5):
+        for atoms in itertools.product(_EXAUSTIVO, repeat=n):
+            raw = "".join(atoms)
+            base = sanitize_meta_preamble(raw)
+            if not re.search(r"\w", base):
+                continue
+            out = classify_npc_speech(raw).markup
+            if (
+                _words(out) != _words(base)
+                or classify_npc_speech(out).markup != out
+                or _quote_runs(out) > _quote_runs(base)
+                or out.count(")**(") > base.count(")**(")
+            ):
+                falhas.append(f"{raw!r} -> {out!r}")
+    assert not falhas, f"{len(falhas)} falhas, ex.: {falhas[:5]}"
 
 
 # --- a fala da Irena (ep06/02) pelo ator: sem aspa dobrada nem aspa solta -------------------------

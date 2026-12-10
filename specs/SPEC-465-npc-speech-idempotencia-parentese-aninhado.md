@@ -1,6 +1,6 @@
 # SPEC-465 — npc-speech-idempotencia-parentese-aninhado
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11); veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12, executor; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11); veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-437 (`done`: marcação da fala de NPC, invariantes I3/I4, `specs/SPEC-437-npc-falha-do-ator-nao-vira-fala-e-aspas.md:128-130,157-161`), SPEC-460 (`done` em `870de348`: aspa colada depois de pontuação e par de aspas curvas, `specs/SPEC-460-polimento-retrato-vorrnak-aspas-nota-fila.md:36-45`).
 > **Desbloqueia:** fecha o item 41 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:51` (contraexemplo de I4 que a SPEC-460 deixou fora de escopo, `specs/SPEC-460-…md:64`) e três variantes: as famílias B e C, achadas nesta autoria, e a D, cenas coladas, incluída na emenda de 09-10/12 (§1).
@@ -235,10 +235,17 @@ Não se aplica. A mudança é determinística e não passa por structured output
 
 ## Desvios
 
-(preenchido pelo executor)
+- Base: `tests/test_npc_speech.py` tinha 72 testes passando (Etapa 0 não rodada à parte; a base de 72 coincide com a SPEC-460).
+- **R6 reduzido a 1 a 4 átomos (11.110 entradas):** com 1 a 5, o teste levou 14 a 17 s (máquina carregada, 2,4 GB livres), acima do limite de 5 s do R6. Com 1 a 4: 1,0 s; na `main` reprova com 6 falhas (`Ouro—()` → `"Ouro—"""*()*` etc.); no branch passa. A asserção (iv) (`)**(`) não é exercida pelo exaustivo (precisa de 5 átomos, como `()()Ouro`); o m6 cai pelas linhas 31, 32, 33 e 34 do R5.
+- **R7(c) com ponto fixo de uma passada:** além de `classify_npc_speech(once) == once`, o teste afirma `_classify_once(once).markup == once`. Sem isso o m5 passava: o ciclo de período 2 só aparece conforme a paridade do teto do laço (R3).
+- **Oráculo diferencial (§3.3)**, `main` × branch, alfabetos e profundidades do executor (o `misto` e o `cena` são os da autoria reconstruídos; a profundidade foi 5 átomos): sem aspas 73.662 entradas, 214 mudaram, 0 válidas; misto 512.765, 390 mudaram, 0 válidas; cena 225.078, 182 mudaram, 0 válidas; cenas 205.023, 11.472 mudaram (igual à autoria), 0 válidas.
+- **Hypothesis:** sementes 1, 2 e 3, `.hypothesis` removida a cada rodada: 103 passed em cada.
+- **Mutação (Etapa 3.3):** m1 cai em 28, 29 e no exaustivo; m2 em 23 a 27 e 33; m3 em `test_limites_conhecidos_spec465` (`“Vem (agora)"`); m4 em 30 (e na idempotência da tabela); m5 em R7(c) e no limite `"Espera—"ela`; m6 em 31 a 34; m7 em 32. `git diff` limpo depois de cada um.
+- R11: `node --test web/tests/mdLite.test.mjs` verde (3 testes) com o caso novo; `web/src` intocado.
 
 ## Histórico
 
 - 2026-12-09: draft (autor: spec-author Opus), a partir do item 41 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:51`, com a análise de variantes do §1 e do §3.2.
 - 2026-12-09/10: decisões D1 a D4 pelo coordenador, por delegação do dono. Emenda pedida na D4: a família D (cenas coladas) entra no escopo com R10, R11, as linhas 31 a 34 do R5, o I5, a asserção (iv) do R6, o defeito (5) do oráculo e os mutantes m6 e m7. Status segue `draft`.
 - 2026-12-09 — approved (coordenador, por delegação): D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11).
+- 2026-12-10 — implemented (executor Sonnet): R1 a R3, R10, testes R5 a R8 e R11; ver Desvios.

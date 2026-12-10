@@ -20,7 +20,13 @@ _OPEN_ONLY = "“«"
 _CLOSE_ONLY = "”»"
 _PREV_OPEN = " \t\n(—–*"
 _STAGE = re.compile(r"\*?\(([^()]*)\)\*?")
-_STAGE_SPLIT = re.compile(r"(\*?\([^()]*\)\*?)")
+# SPEC-465 R10: cenas coladas (só `*` entre elas) formam um grupo só
+_STAGE_BODY = r"\([^()]*\)(?:\*{0,2}\([^()]*\))*"
+_STAGE_GROUP = re.compile(rf"\*?({_STAGE_BODY})\*?")
+_STAGE_SPLIT = re.compile(rf"(\*?{_STAGE_BODY}\*?)")
+_STAGE_JOIN = re.compile(r"\)\*{0,2}\(")
+_STAGE_TAIL = "(—–* \t\n\r\f\v"  # SPEC-465 R1: o que fica fora das aspas, colado à cena
+_CLOSE_FOLLOW = ",.;:!?…—–"  # SPEC-465 R2
 _LOOSE_QUOTE = re.compile(
     rf"^{_DQ_CLASS}|{_DQ_CLASS}$|{_DQ_CLASS}[ \t]*[—–]|[—–][ \t]*{_DQ_CLASS}"
     rf"|(?<=[.!?…,;:]){_DQ_CLASS}"
@@ -98,6 +104,12 @@ def _insert_close(out: list[str], opener: str = '"') -> None:
     out.insert(j, _PAIR_CLOSE.get(opener, '"'))
 
 
+def _closes_after_stage(text: str, i: int) -> bool:
+    """SPEC-465 R2: `"` depois de `)*`, `—`, `–` ou `(` e antes de pontuação fecha a fala reta."""
+    nxt = text[i + 1] if i + 1 < len(text) else ""
+    return bool(nxt) and nxt in _CLOSE_FOLLOW and text[:i].endswith((")*", "—", "–", "("))
+
+
 def _balance_paragraph(text: str) -> str:
     """Aspas balanceadas num parágrafo (§3.3 da spec)."""
     out: list[str] = []
@@ -109,7 +121,8 @@ def _balance_paragraph(text: str) -> str:
         if ch not in _DQ:
             out.append(ch)
             continue
-        if _is_opening(text, i) or (not inside and _glued_opening(text, i)):
+        closes = inside and opener == '"' and ch == '"' and _closes_after_stage(text, i)
+        if not closes and (_is_opening(text, i) or (not inside and _glued_opening(text, i))):
             if inside:
                 _insert_close(out, opener)
             out.append(ch)
@@ -132,7 +145,7 @@ def _balance_paragraph(text: str) -> str:
 
 def _italicize_stage(text: str) -> str:
     """Parêntese de cena `( … )` (ou `*( … )*`) vira `*( … )*` no mesmo lugar."""
-    return _STAGE.sub(lambda m: f"*({m.group(1)})*", text)
+    return _STAGE_GROUP.sub(lambda m: f"*{_STAGE_JOIN.sub(')(', m.group(1))}*", text)
 
 
 def _quote_outside_stage(text: str) -> str:
@@ -142,7 +155,11 @@ def _quote_outside_stage(text: str) -> str:
         seg = parts[idx]
         m = re.fullmatch(r"(\s*)(.*?)(\s*)", seg, re.S)
         if m and re.search(r"\w", m.group(2)):
-            parts[idx] = f'{m.group(1)}"{m.group(2)}"{m.group(3)}'
+            core, tail = m.group(2), ""
+            if not m.group(3) and idx + 1 < len(parts):  # R1: pontuação colada à cena fica fora
+                core = m.group(2).rstrip(_STAGE_TAIL)
+                tail = m.group(2)[len(core) :]
+            parts[idx] = f'{m.group(1)}"{core}"{tail}{m.group(3)}'
     return "".join(parts)
 
 
@@ -157,9 +174,11 @@ def classify_npc_speech(raw: str) -> NpcSpeech:
     """Fala pura segue `"fala"`; prosa mista não ganha aspas externas (R8-R10, R13).
 
     A marcação pode mudar a classe do próprio resultado (descartar uma aspa solta deixa
-    uma linha só): reaplica até estabilizar, o que garante a idempotência (R13/I4)."""
+    uma linha só): reaplica até estabilizar, o que garante a idempotência (R13/I4).
+    SPEC-465 R3: no total, `4 + aspas retas` chamadas de `_classify_once`: cada passada da
+    cascata de aspas coladas (SPEC-460 R5) consome uma aspa reta; sobra uma de folga."""
     out = _classify_once(raw)
-    for _ in range(2):
+    for _ in range(3 + raw.count('"')):
         again = _classify_once(out.markup)
         if again.markup == out.markup:
             break
