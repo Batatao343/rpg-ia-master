@@ -1,6 +1,6 @@
 # SPEC-462: aposentar a flag `RPG_ACTION_QUEUE` (a fila de uma ação vira o único caminho)
 
-> **Status:** `implemented` (10/12: revisão Sonnet APPROVED; falta smoke §6 no staging; antes: 10/12, executor; branch `spec-462`, ver Desvios; aguarda revisor Sonnet e smoke do coordenador) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 saída (a), aposentar de vez; D2 só começa com a SPEC-468 `done` na `main`; D3 a chave `action_queue: true` fica na resposta; D4 variável já ausente da Vercel do staging (conferido em 09/12); D5 aceito; D6 risco `médio` com revisor Sonnet (a forma de `/auth/config` não muda); veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `3664c735`, PR #126; CI verde na cabeça: validate 48584193551, eval-gates 48584193421, audit-local 48584193296) · antes `implemented` (10/12: revisão Sonnet APPROVED; falta smoke §6 no staging; antes: 10/12, executor; branch `spec-462`, ver Desvios; aguarda revisor Sonnet e smoke do coordenador) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 saída (a), aposentar de vez; D2 só começa com a SPEC-468 `done` na `main`; D3 a chave `action_queue: true` fica na resposta; D4 variável já ausente da Vercel do staging (conferido em 09/12); D5 aceito; D6 risco `médio` com revisor Sonnet (a forma de `/auth/config` não muda); veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-427 (`done`: a fila), SPEC-436 (`done`: default `on`), SPEC-460 (`done` em `870de348`: nota da fila) e **SPEC-468 pousada** (`approved` na branch `spec-468`, ainda não executada; ordem em §8 D2).
 > **Desbloqueia:** tira `RPG_ACTION_QUEUE` da lista de flags `release` que vencem (`docs/auditorias/followups-leva-435-451-2026-12-09.md:69-73`); sem esta spec, `tests/test_flag_registry.py` reprova a suíte a partir de 2027-03-01.
@@ -179,16 +179,16 @@ N/A: sem thread, async, cancelamento, timeout, retry ou lock novos. A trava sín
 
 ## 5. Critérios de aceite
 
-- [ ] R1 a R3: `/auth/config` traz `action_queue: true` com qualquer valor da env; `action_queue_on` não existe.
-- [ ] R4 a R6: `Grep "action_queue|actionQueue|ActionQueue" web/src` vazio.
-- [ ] R7 a R11: fixture sem o campo; tabela de §3.4 aplicada; `turn-wait.spec.ts` afirma "Pôr na fila" em "registrando…"; pytest e unitário ajustados.
-- [ ] R12 a R15: nome fora do registro, do script e do texto do preset; `flag_registry.py check` sem erro.
-- [ ] I1: JSON de `/auth/config` igual ao da Etapa 0.
-- [ ] I2: diff do e2e da fila só com o permitido em Etapa 3 passo 5.
-- [ ] R16 e `--gates` verdes; contagem e2e = Etapa 0 − 12.
-- [ ] Suíte Python completa e e2e completo verdes no pouso (coordenador).
+- [x] R1 a R3: `/auth/config` traz `action_queue: true` com qualquer valor da env; `action_queue_on` não existe.
+- [x] R4 a R6: `Grep "action_queue|actionQueue|ActionQueue" web/src` vazio.
+- [x] R7 a R11: fixture sem o campo; tabela de §3.4 aplicada; `turn-wait.spec.ts` afirma "Pôr na fila" em "registrando…"; pytest e unitário ajustados.
+- [x] R12 a R15: nome fora do registro, do script e do texto do preset; `flag_registry.py check` sem erro.
+- [x] I1: JSON de `/auth/config` igual ao da Etapa 0.
+- [x] I2: diff do e2e da fila só com o permitido em Etapa 3 passo 5.
+- [x] R16 e `--gates` verdes; contagem e2e = Etapa 0 − 12.
+- [x] Suíte Python completa e e2e completo verdes no pouso (coordenador).
 - [x] Etapa 0 do coordenador registrada: variável ausente no staging (09/12, `vercel env ls` no projeto do staging: 55 variáveis `RPG_*` listadas, `RPG_ARCHIVE_RECORD` presente como controle, `RPG_ACTION_QUEUE` não aparece). Nada a apagar; pouso numa fase só.
-- [ ] Smoke §6 verde depois do deploy.
+- [x] Smoke §6 verde depois do deploy.
 
 ## 6. Smoke test real (staging)
 
@@ -238,3 +238,5 @@ Cada uma é vetável pelo dono.
 - **`turn-wait.spec.ts`:** além de `:147`, a asserção seguinte de "botão desabilitado" (após o `replace`, antes do `state`) também passou a `toBeEnabled`; título do teste atualizado.
 - **Lint do e2e:** três testes de `action-queue.spec.ts` perderam o parâmetro `backend`, que ficou sem uso depois da remoção do arranjo.
 - 2026-12-10 — Revisão independente (Sonnet, papel sol): APPROVED; red_green 2/2; os 12 e2e retirados batem com a §3.4; handoffs/SPEC-462-sol-review.md.
+- 2026-12-10 — done (coordenador): pousada em `3664c735` (PR #126) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): CI completo verde na cabeça do PR (suíte, e2e e `audit-local`). Smoke §6 no staging `e092c5ff` verde (`docs/spec462/smoke.json`).

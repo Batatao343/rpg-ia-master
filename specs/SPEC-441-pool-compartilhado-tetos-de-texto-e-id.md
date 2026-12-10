@@ -627,3 +627,4 @@ folga; eram 100 antes da Etapa 0 mostrar 101 candidatas) (contadas em `app.opera
   medição do R15 contar reprocessos por `old_code`), P3-2 (`admin_restore` não confere o status: um veto entre
   a seleção e o restore seria desfeito; o `reprocess --apply` do smoke roda sem moderação concorrente), P3-3
   (o teste da I1 não compara o prompt inteiro).
+- 2026-12-10 — R15(b) relido depois da SPEC-464 (coordenador): 75/98 = 76,5 % (≥ 70 %); detalhe em `docs/spec441/README.md` § Releitura do R15(b) depois da SPEC-464. Ligar em produção volta a ser decisão do dono.

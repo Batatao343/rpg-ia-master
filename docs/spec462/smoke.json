@@ -1,0 +1,43 @@
+{
+ "at": "2026-12-10T16:17:01.413627+00:00",
+ "base": "https://rpg-ia-master-staging.vercel.app",
+ "server": {
+  "status": 200,
+  "action_queue": true,
+  "git_sha": "e092c5ff",
+  "ok": true
+ },
+ "login": 200,
+ "new_game": 200,
+ "browser": {
+  "cookies": 3,
+  "registrando_seen": true,
+  "registrando_after_s": 6.1,
+  "chip_visible": true,
+  "chip_text": "Na fila: olho o céuTirar da fila",
+  "posts_while_chip": 1,
+  "echoes_of_queued": 1,
+  "chip_gone": true,
+  "posts": [
+   {
+    "input_is_first": true,
+    "input_is_queued": false,
+    "start_s": -0.01,
+    "end_s": 13.24
+   },
+   {
+    "input_is_first": false,
+    "input_is_queued": true,
+    "start_s": 13.25,
+    "end_s": 17.29
+   }
+  ],
+  "second_starts_after_first_ends": true,
+  "ok": true
+ },
+ "cleanup": {
+  "games_deleted": 1,
+  "user_delete_status": 200
+ },
+ "ok": true
+}

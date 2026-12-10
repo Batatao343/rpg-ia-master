@@ -19,6 +19,16 @@ Contas e jogos sintéticos foram apagados no fim.
 
 Gasto do smoke: 98 avaliações `CLASSIFY` (teto 130) e 24 turnos (teto 24).
 
+## Releitura do R15(b) depois da SPEC-464
+
+10/12, staging em `e092c5ff` (SPEC-464 pousada em `a2d7c6af`), coordenador, só contagens.
+
+- `pool_admin.py reprocess --code eval_lore`: dry-run 42 candidatas; `--apply` às 16:20:07 UTC, 42 restauradas, 0 puladas.
+- Cron `POST /internal/cron/shared-pool`: 16:20:37 (21 promovidas, 4 rejeitadas), 16:21:30 (13 promovidas, 4 rejeitadas), 16:22:03 e 16:22:04 vazias; 0 `failed`, 0 `held`.
+- Das 42: **34 promovidas, 8 rejeitadas** (`eval_lore` 6, `eval_uniqueness` 1, 1 rejeitada antes do juiz).
+- **R15(b) na coorte de 09/12: (41 + 34) / 98 = 75 / 98 = 76,5 %**, acima dos 70 %. O item 19 de `docs/auditorias/followups-leva-435-451-2026-12-09.md` fecha; ligar o pool em produção volta a ser decisão do dono.
+- Gasto: ≤ 41 avaliações `CLASSIFY` (DeepSeek) e ≤ 41 `embed_query` (Jina), dentro do teto de 60 da D5 da SPEC-464.
+
 ## R15 — critério de "pode ligar em produção"
 
 A janela abre no `--apply` do reprocesso (09/12, 17:26) e fecha 24 h depois (10/12, 17:26). Parcial lida em 09/12

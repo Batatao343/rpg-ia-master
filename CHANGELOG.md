@@ -7,6 +7,9 @@
 
 ## 2026-12-10 — Onda de fechamento: specs da leva 455–474 pousando uma por vez
 
+- SPEC-464: o juiz de lore recebe região e cânone e reprova por contradição; reprocess no staging: 34 de 42 promovidas; R15(b) da SPEC-441 em 76,5 % (item 19).
+- SPEC-462: flag `RPG_ACTION_QUEUE` aposentada; a fila de ações é o único caminho do cliente; smoke no staging `e092c5ff` verde (`docs/spec462/smoke.json`).
+- SPEC-471: o gerador do catálogo de eventos detecta repassadores de log por módulo (inclusive por alias de import) e resolve evento em variável; catálogo 417 → 440 eventos; dois gates novos.
 - SPEC-473: `save_game_state` com banco passa pela escrita com CAS do store (sem gravação cega); módulo entra no gate de tipos.
 - SPEC-466: `promote_due` e `apply_curator_verdicts` não sobrescrevem mais o veto gravado durante a avaliação (item 42); teste `_local` com documento completo.
 - **470 (acessibilidade, web):** pousada em `614c1074` (PR #124). No celular, fora da Crônica, a região viva do turno continua na árvore de acessibilidade; o compositor segue escondido, sem foco e com altura 0. Só CSS em `workspace.css` e um e2e novo. As regiões vivas dentro de `.ws-chat` (`companion-feedback`) ficam para spec própria.

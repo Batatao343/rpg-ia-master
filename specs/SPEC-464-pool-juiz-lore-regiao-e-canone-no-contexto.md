@@ -1,6 +1,6 @@
 # SPEC-464 — Pool: o juiz de lore recebe a região e o cânone, e reprova por contradição, não por ausência
 
-> **Status:** `implemented` (10/12: revisão Opus APPROVED_WITH_FOLLOWUPS na rodada 2 (rodada 1 CHANGES_REQUIRED: catálogo sem ruff format); smoke DeepSeek R11 15/15 e 18/18; falta o reprocess no staging; antes: código e testes offline prontos; smoke LLM real, `reprocess` no staging e revisão Opus pendentes; ver Desvios no Histórico) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 módulo novo `services/shared_pool_judge.py`, D2 cânone inteiro por nome mais a semente resolvida, D3 sem flag, D4 releitura do R15(b) na coorte de 09/12, D6 saneamento de `similar_names` entra, D7 risco `alto` com `spec-reviewer` Opus; D5 decidida diferente da recomendação do autor: o passo 5 roda sem parar no dono, porque o embedding do cron é o pipeline normal do staging (as 61 promovidas já têm perfil Jina, inclusive as 41 do reprocesso de 09/12, e todo turno real dos smokes autorizados em 05/12 já grava memória pelo mesmo provider) e o teto é de 60 chamadas, cerca de 70 mil tokens, menos de 1 centavo de dólar; o coordenador registra as chamadas feitas e leva o item ao relatório final do dono; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `a2d7c6af`, PR #127; CI verde na cabeça: validate 48587525844, eval-gates 48587525829, audit-local 48587525815) · antes `implemented` (10/12: revisão Opus APPROVED_WITH_FOLLOWUPS na rodada 2 (rodada 1 CHANGES_REQUIRED: catálogo sem ruff format); smoke DeepSeek R11 15/15 e 18/18; falta o reprocess no staging; antes: código e testes offline prontos; smoke LLM real, `reprocess` no staging e revisão Opus pendentes; ver Desvios no Histórico) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 módulo novo `services/shared_pool_judge.py`, D2 cânone inteiro por nome mais a semente resolvida, D3 sem flag, D4 releitura do R15(b) na coorte de 09/12, D6 saneamento de `similar_names` entra, D7 risco `alto` com `spec-reviewer` Opus; D5 decidida diferente da recomendação do autor: o passo 5 roda sem parar no dono, porque o embedding do cron é o pipeline normal do staging (as 61 promovidas já têm perfil Jina, inclusive as 41 do reprocesso de 09/12, e todo turno real dos smokes autorizados em 05/12 já grava memória pelo mesmo provider) e o teto é de 60 chamadas, cerca de 70 mil tokens, menos de 1 centavo de dólar; o coordenador registra as chamadas feitas e leva o item ao relatório final do dono; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-297 `done` (pool, `evaluate`, `promote_due`). **SPEC-454 pousada na `main`** antes da Etapa 3: as duas mexem em `scripts/pool_admin.py::reprocess` (a 454 troca o laço de restauração por `_restore_one` com `expect_status`, `git show spec-454:scripts/pool_admin.py:64-122`); o trecho do avaliador em `services/shared_pool.py` é igual nas duas pontas (`git diff main spec-454 -- services/shared_pool.py` só toca `admin_veto`/`admin_restore`/`admin_retire`, `:711-751`), então as Etapas 1 e 2 podem começar antes. SPEC-441 segue `in-progress`: esta spec entrega a releitura do R15(b) dela.
 > **Desbloqueia:** o fecho do item 19 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:29` (R15(b) da SPEC-441) e, por consequência, a decisão do dono de ligar o pool compartilhado em produção.
@@ -324,17 +324,17 @@ tratada pelo `expect_status` da SPEC-454, que esta spec reusa sem mudar.
 
 ## 5. Critérios de aceite
 
-- [ ] R1 a R10 com os testes nomeados verdes; os vermelhos-antes conferidos contra a `main`.
-- [ ] I1 a I6 com testes verdes; testes existentes citados sem edição.
-- [ ] `services/shared_pool.py` não cresce; nenhuma função nova > 60 linhas.
-- [ ] Nenhum caminho de `evals/protected-paths.txt` no diff (`git diff --name-only main...HEAD`).
-- [ ] Guard de FallbackLLM preservado em `evaluate` (R7).
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador).
-- [ ] Revisão `spec-reviewer` (Opus) sem P1/P2 aberto.
-- [ ] Smoke controlado (§6 passos 1 e 2) registrado em `docs/spec464/README.md`, com R11 atendido.
-- [ ] Releitura do R15(b) registrada em `docs/spec441/README.md` (§6 passos 3 a 7), qualquer que seja o
+- [x] R1 a R10 com os testes nomeados verdes; os vermelhos-antes conferidos contra a `main`.
+- [x] I1 a I6 com testes verdes; testes existentes citados sem edição.
+- [x] `services/shared_pool.py` não cresce; nenhuma função nova > 60 linhas.
+- [x] Nenhum caminho de `evals/protected-paths.txt` no diff (`git diff --name-only main...HEAD`).
+- [x] Guard de FallbackLLM preservado em `evaluate` (R7).
+- [x] `uv run pytest` verde (suíte completa offline, no pouso, pelo coordenador).
+- [x] Revisão `spec-reviewer` (Opus) sem P1/P2 aberto.
+- [x] Smoke controlado (§6 passos 1 e 2) registrado em `docs/spec464/README.md`, com R11 atendido.
+- [x] Releitura do R15(b) registrada em `docs/spec441/README.md` (§6 passos 3 a 7), qualquer que seja o
       número.
-- [ ] Saves: não se aplica (nada muda em save; o pool vive fora do save).
+- [x] Saves: não se aplica (nada muda em save; o pool vive fora do save).
 
 ## 6. Smoke test com LLM real
 
@@ -373,7 +373,7 @@ diagnóstico, `docs/spec441/README.md:51-65`):
    app.shared_pool where status = 'promoted' group by 1` → `jina-jina-embeddings-v3-1024` nas 61 promovidas (coordenador,
    10/12, só contagem). O passo 5 segue a decisão D5 registrada no cabeçalho.
 4. **Dry-run:** `bash scripts/dev/py.sh scripts/pool_admin.py reprocess --code eval_lore` (padrão
-   `--dry-run`) → `<MEDIR: candidates do dry-run eval_lore>` (teto esperado: 55, as rejeições
+   `--dry-run`) → **42 candidatas** (coordenador, 10/12, staging `e092c5ff`) (teto esperado: 55, as rejeições
    `eval_lore` acumuladas; menos as que tiverem outro critério reprovado).
 5. **Apply e cron:** `reprocess --code eval_lore --apply`, anotar hora UTC; chamar
    `POST /internal/cron/shared-pool` até a rodada vir vazia (25 por rodada, `services/shared_pool.py:87-88`;
@@ -383,9 +383,9 @@ diagnóstico, `docs/spec441/README.md:51-65`):
    com texto `signature_text` (`:302-312`) de até ~3.700 caracteres (≈ 1.200 tokens). Teto: 60
    avaliações e 60 `embed_query` (≈ 70 mil tokens de embedding).
 6. **Medição (pós-pouso, coordenador, depois do deploy no staging):** contagens por desfecho das restauradas:
-   `<MEDIR: promovidas / rejeitadas por código entre as restauradas>`; e o R15(b) na coorte da janela da
+   **42 restauradas (16:20:07 UTC), 0 puladas; 34 promovidas, 8 rejeitadas (`eval_lore` 6, `eval_uniqueness` 1, 1 barrada antes do juiz, sem `evaluated_at`), 0 `failed`**; duas rodadas do cron com conteúdo (21+4, 13+4) e duas vazias; gasto ≤ 41 avaliações `CLASSIFY` e ≤ 41 `embed_query` (teto D5: 60); e o R15(b) na coorte da janela da
    SPEC-441 (98 candidatos legítimos de 09/12) com o estado final depois da reavaliação:
-   `<MEDIR: (41 + promovidas na reavaliação) / candidatos legítimos da coorte>` (D4). Registrar em `docs/spec441/README.md`, seção "Releitura do R15(b) depois
+   **(41 + 34) / 98 = 75 / 98 = 76,5 %** (≥ 70 %: o item 19 fecha) (D4). Registrar em `docs/spec441/README.md`, seção "Releitura do R15(b) depois
    da SPEC-464", e o status da SPEC-441 é atualizado pelo coordenador.
 7. **Se R15(b) < 70 %:** ler `evaluation.lore.reason` das novas rejeições e registrar só categorias e
    contagens (como em `docs/spec441/README.md:46-65`); o item 19 fecha com esse novo diagnóstico e uma
@@ -468,3 +468,5 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
 - 2026-12-10 — approved (coordenador, por delegação): D1 módulo novo `services/shared_pool_judge.py`, D2 cânone inteiro por nome mais a semente resolvida, D3 sem flag, D4 releitura do R15(b) na coorte de 09/12, D6 saneamento de `similar_names` entra, D7 risco `alto` com `spec-reviewer` Opus; D5 decidida diferente da recomendação do autor: o passo 5 roda sem parar no dono, porque o embedding do cron é o pipeline normal do staging (as 61 promovidas já têm perfil Jina, inclusive as 41 do reprocesso de 09/12, e todo turno real dos smokes autorizados em 05/12 já grava memória pelo mesmo provider) e o teto é de 60 chamadas, cerca de 70 mil tokens, menos de 1 centavo de dólar; o coordenador registra as chamadas feitas e leva o item ao relatório final do dono.
 - 2026-12-10 — implemented (executor). Desvios: (a) o cânone sai de `services.npc_seed._lore()`/`_read_json` mais `load_seed_tables()`, num leitor `_canon_data` com `lru_cache` que levanta (R6); (b) `_region_seed_text` mantém o corte de 400 caracteres do antigo `_region_summary` (nunca age; o maior `lore_seed` tem ~250); (c) tamanhos medidos: bloco de cânone 1.952 (pior caso 1.948 entre as regiões com raça humana; teto 2.400), system com 10 nomes de 60 caracteres 3.637 (teto 4.500), `JUDGE_RULES` 901; `services/shared_pool.py` 965 -> 929 linhas; (d) `test_smoke_script_counts_only` injeta `evaluate_fn` em `smoke.main` (o `attempts_out` real só existe com `llm_attempt_scope`); (e) as contagens do smoke e do R15(b) ficam como `<MEDIR:` do coordenador em `docs/spec464/README.md`.
 - 2026-12-10 — Revisão Opus rodada 2: APPROVED_WITH_FOLLOWUPS (P3-1 a P3-3 opcionais). Smoke §6 com DeepSeek real (coordenador, 10/12): main 15/18 positivos e 9/15 negativos; branch 18/18 e 15/15; 0 inválidas.
+- 2026-12-10 — done (coordenador): pousada em `a2d7c6af` (PR #127) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): CI completo verde na cabeça do PR (suíte, e2e e `audit-local`). Reprocess no staging e releitura do R15(b) registrados (§6; `docs/spec441/README.md`).

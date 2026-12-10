@@ -1,6 +1,6 @@
 # SPEC-471: Telemetria, repassadores de log fora do catálogo de eventos
 
-> **Status:** `implemented` (10/12, executor; aguarda pouso e revisão por testes+lint) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 começa depois da 458 e da 469 na `main`, D2 detecção automática, D3 o gerador resolve o evento em variável, D4 e D5 não nesta spec; o `reason` dos `*.fallback` e o `rpg.cron` viram spec própria; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `72b3f57a`, PR #128; CI verde na cabeça: validate 48590150686, eval-gates 48590147995, audit-local 48590148070) · antes `implemented` (10/12, executor; aguarda pouso e revisão por testes+lint) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 começa depois da 458 e da 469 na `main`, D2 detecção automática, D3 o gerador resolve o evento em variável, D4 e D5 não nesta spec; o `reason` dos `*.fallback` e o `rpg.cron` viram spec própria; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-262 (`done`: catálogo gerado e `tests/test_log_event_registry.py`). Sem dependência dura de outra spec: o detector desta spec mora no gerador e não reusa o da SPEC-469 (ver §3.5). Ordem recomendada: começar depois que a SPEC-458 (`implemented`, mexe em `main()` do mesmo gerador) e a SPEC-469 (`approved`, mexe no mesmo arquivo de teste) estiverem na `main` (§8 D1).
 > **Desbloqueia:** fecha o achado registrado no Fora de escopo da SPEC-469 (`git show spec-469:specs/SPEC-469-telemetria-campo-de-evento-com-chave-redigida.md`, linha de Status e Fora de escopo: "registrar os forwarders `_log` em `WRAPPERS`"); com a 469 pousada, os campos novos passam a ser vigiados pelo gate de chave redigida dela sem código extra.
@@ -207,17 +207,17 @@ N/A: sem thread/async/cancelamento (script de geração e testes síncronos).
 
 ## 5. Critérios de aceite
 
-- [ ] R1-R6: `forwarders()` acha os itens 1 a 6 do inventário e mais nenhum; itens 7-9 seguem por `WRAPPERS`.
-- [ ] R7 e R8: as duas listas vazias no repo; sem allowlist, `skip` ou `xfail`.
-- [ ] R11: 13 casos; os listados vermelhos antes da Etapa 2 e verdes depois.
-- [ ] R12: vermelho na base, verde depois.
-- [ ] R13: catálogo e doc regenerados; +23 eventos sobre a base da Etapa 0 e `auth.captcha_rejected` com 4 campos; `--check` sai 0 (se a SPEC-458 estiver na `main`).
-- [ ] I1-I5 com a saída dos comandos no hand-back.
-- [ ] Tabela de mutação m1-m3 vermelha e diff limpo depois.
-- [ ] R14: `--gates` verde, `ruff check` limpo, `dup_helpers` sem repetição, funções novas ≤ 60 linhas.
-- [ ] `uv run pytest` verde (suíte completa, coordenador no pouso).
-- [ ] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`).
-- [ ] Saves antigos: não se aplica (nada persistido muda).
+- [x] R1-R6: `forwarders()` acha os itens 1 a 6 do inventário e mais nenhum; itens 7-9 seguem por `WRAPPERS`.
+- [x] R7 e R8: as duas listas vazias no repo; sem allowlist, `skip` ou `xfail`.
+- [x] R11: 13 casos; os listados vermelhos antes da Etapa 2 e verdes depois.
+- [x] R12: vermelho na base, verde depois.
+- [x] R13: catálogo e doc regenerados; +23 eventos sobre a base da Etapa 0 e `auth.captcha_rejected` com 4 campos; `--check` sai 0 (se a SPEC-458 estiver na `main`).
+- [x] I1-I5 com a saída dos comandos no hand-back.
+- [x] Tabela de mutação m1-m3 vermelha e diff limpo depois.
+- [x] R14: `--gates` verde, `ruff check` limpo, `dup_helpers` sem repetição, funções novas ≤ 60 linhas.
+- [x] `uv run pytest` verde (suíte completa, coordenador no pouso).
+- [x] Guard de FallbackLLM: não se aplica (nenhum `with_structured_output`).
+- [x] Saves antigos: não se aplica (nada persistido muda).
 
 ## 6. Smoke test com LLM real
 
@@ -253,3 +253,5 @@ Todas vetáveis pelo dono.
 - 2026-12-10: draft (autor: spec-author Opus), a partir do achado do autor da SPEC-469 (Fora de escopo e aprovação da 469: os repassadores `_log` fora do catálogo viram spec própria).
 - 2026-12-10 — approved (coordenador, por delegação): D1 começa depois da 458 e da 469 na `main`, D2 detecção automática, D3 o gerador resolve o evento em variável, D4 e D5 não nesta spec; o `reason` dos `*.fallback` e o `rpg.cron` viram spec própria.
 - 2026-12-10: implemented. Desvios: (1) `Forwarder`/`ForwarderHit` são `NamedTuple` (não `dataclass`): o teste carrega o gerador por `spec_from_file_location` sem registrar em `sys.modules`, o que quebra `@dataclass` com `from __future__ import annotations`; `ForwarderHit` ganhou o campo `name` (usado na mensagem do R7). (2) Base: SPEC-458 e SPEC-469 já na `main`; 417 eventos antes, 440 depois. (3) Etapa 2: os 23 eventos novos conferem com o inventário. (4) Mutações: m1 (sem alias) derruba casos 2 e catálogo; m2 (índice só por nome) só caiu no catálogo até o caso 4 ganhar a chamada cruzada `svc2._log` em `other.py` (agora derruba o autoteste); m3 (sem R6) derruba caso 9 e o R7 real. (5) Rodar o gerador depois do `ruff format` desfaz o formato: a ordem é gerar, depois `ruff format observability/events.py`.
+- 2026-12-10 — done (coordenador): pousada em `72b3f57a` (PR #128) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): CI completo verde na cabeça do PR (suíte, e2e e `audit-local`). Risco baixo: sem revisor obrigatório; testes do escopo, mutações m1-m3 e gates conferidos no hand-back.
