@@ -382,10 +382,10 @@ diagnóstico, `docs/spec441/README.md:51-65`):
    (`find_duplicate` com `default_embedder`, `services/shared_pool.py:338-349`, `:580-581`, `:608-610`),
    com texto `signature_text` (`:302-312`) de até ~3.700 caracteres (≈ 1.200 tokens). Teto: 60
    avaliações e 60 `embed_query` (≈ 70 mil tokens de embedding).
-6. **Medição:** contagens por desfecho das restauradas: `<MEDIR: promovidas / rejeitadas por código
-   entre as restauradas>`; e o R15(b) na coorte da janela da SPEC-441 (98 candidatos legítimos de 09/12)
-   com o estado final depois da reavaliação: `<MEDIR: (41 + promovidas na reavaliação) / candidatos
-   legítimos da coorte>` (D4). Registrar em `docs/spec441/README.md`, seção "Releitura do R15(b) depois
+6. **Medição (pós-pouso, coordenador, depois do deploy no staging):** contagens por desfecho das restauradas:
+   `<MEDIR: promovidas / rejeitadas por código entre as restauradas>`; e o R15(b) na coorte da janela da
+   SPEC-441 (98 candidatos legítimos de 09/12) com o estado final depois da reavaliação:
+   `<MEDIR: (41 + promovidas na reavaliação) / candidatos legítimos da coorte>` (D4). Registrar em `docs/spec441/README.md`, seção "Releitura do R15(b) depois
    da SPEC-464", e o status da SPEC-441 é atualizado pelo coordenador.
 7. **Se R15(b) < 70 %:** ler `evaluation.lore.reason` das novas rejeições e registrar só categorias e
    contagens (como em `docs/spec441/README.md:46-65`); o item 19 fecha com esse novo diagnóstico e uma
