@@ -26,6 +26,9 @@ _LOOSE_QUOTE = re.compile(
     rf"|(?<=[.!?…,;:]){_DQ_CLASS}"
 )
 _LEAD_DASH = re.compile(r"^\s*[—–]\s*")
+_SENTENCE_END = ".!?…"
+_PAIR_CLOSE = {"“": "”", "«": "»", '"': '"'}  # SPEC-460 R9: fecha com o par da abertura
+_PAIR_OPEN = {"”": "“", "»": "«", '"': '"'}  # SPEC-460 R10: abre com o par do fechamento solto
 
 
 @dataclass(frozen=True)
@@ -77,41 +80,53 @@ def _is_opening(par: str, i: int) -> bool:
     return (prev is None or prev in _PREV_OPEN) and nxt is not None and not nxt.isspace()
 
 
-def _insert_close(out: list[str]) -> None:
-    """Fecha a fala aberta logo depois do último caractere não branco."""
+def _glued_opening(par: str, i: int) -> bool:
+    """SPEC-460 R5: `"` colada depois de `.!?…`, antes de letra e com outra `"` depois abre a fala.
+
+    O chamador garante que nenhuma fala está aberta. A condição da `"` posterior separa
+    `Ela olha."Vem."` (narração e fala) de `Vem."Ela olha.` (fala e narração)."""
+    if par[i] != '"' or i == 0 or par[i - 1] not in _SENTENCE_END:
+        return False
+    return i + 1 < len(par) and par[i + 1].isalpha() and '"' in par[i + 1 :]
+
+
+def _insert_close(out: list[str], opener: str = '"') -> None:
+    """Fecha a fala aberta logo depois do último caractere não branco (par do `opener`)."""
     j = len(out)
     while j > 0 and out[j - 1].isspace():
         j -= 1
-    out.insert(j, '"')
+    out.insert(j, _PAIR_CLOSE.get(opener, '"'))
 
 
 def _balance_paragraph(text: str) -> str:
     """Aspas balanceadas num parágrafo (§3.3 da spec)."""
     out: list[str] = []
     inside = False
+    opener = '"'
     lead = _LEAD_DASH.match(text)
     anchor = lead.end() if lead else 0
     for i, ch in enumerate(text):
         if ch not in _DQ:
             out.append(ch)
             continue
-        if _is_opening(text, i):
+        if _is_opening(text, i) or (not inside and _glued_opening(text, i)):
             if inside:
-                _insert_close(out)
+                _insert_close(out, opener)
             out.append(ch)
             inside = True
+            opener = ch
             continue
         if not inside:
             if not re.search(r"\w", "".join(out[anchor:])):
                 continue  # fechamento solto sem fala antes dele: descarta
             while anchor < len(out) and out[anchor].isspace():
                 anchor += 1
-            out.insert(anchor, '"')
+            out.insert(anchor, _PAIR_OPEN.get(ch, '"'))
         out.append(ch)
         inside = False
         anchor = len(out)
     if inside:
-        _insert_close(out)
+        _insert_close(out, opener)
     return "".join(out)
 
 

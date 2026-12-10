@@ -68,6 +68,35 @@ CASOS = [
     ),
     pytest.param('"Fala um. "Fala dois."', '"Fala um." "Fala dois."', True, id="11-duas-aberturas"),
     pytest.param(SEM_ASPA_06_01, SEM_ASPA_06_01, True, id="12-sem-aspa-paragrafos"),
+    # SPEC-460 R5/R6: aspa reta colada depois de pontuação abre a fala (narração + fala)
+    pytest.param('Ela olha."Vem comigo."', 'Ela olha."Vem comigo."', True, id="13-colada-ponto"),
+    pytest.param(
+        'Ela ri."Vem." Depois sai.', 'Ela ri."Vem." Depois sai.', True, id="14-colada-fala-e-resto"
+    ),
+    pytest.param(
+        'Ela ri."Vem."Ela sai.', 'Ela ri."Vem."Ela sai.', True, id="15-colada-dos-dois-lados"
+    ),
+    pytest.param(
+        'Ela some na névoa!"Volta amanhã."',
+        'Ela some na névoa!"Volta amanhã."',
+        True,
+        id="16-colada-exclamacao",
+    ),
+    # SPEC-460 R7: o que já saía certo não pode piorar
+    pytest.param('Vem comigo."Ela olha.', '"Vem comigo."Ela olha.', True, id="17-fala-e-narracao"),
+    pytest.param('"Vem."Ela sai.', '"Vem."Ela sai.', True, id="18-fala-colada-narracao"),
+    # SPEC-460 R9/R10/R11: fechamento do mesmo tipo da abertura
+    pytest.param("Ela ri. “Fique", "Ela ri. “Fique”", True, id="19-fecha-curva"),
+    pytest.param("Ela ri. «Vem comigo", "Ela ri. «Vem comigo»", True, id="20-fecha-francesa"),
+    pytest.param(
+        "Ela some. Volta amanhã.” E sai.",
+        "“Ela some. Volta amanhã.” E sai.",
+        True,
+        id="21-abre-curva",
+    ),
+    pytest.param(
+        "“Fique aqui. — ela diz.", '"Fique aqui. — ela diz."', False, id="22-curva-vira-pura"
+    ),
 ]
 
 
@@ -122,6 +151,17 @@ _ATOMS_PROSA = st.sampled_from(
 )  # sem aspas curvas nem parênteses; aspa reta sempre com espaço/quebra de linha de um lado
 
 
+def test_aspa_colada_sem_pontuacao_limite_conhecido():
+    """SPEC-460 R8/D2: `Ouro"cidade."Ouro` é ambíguo (abre ou fecha) e fica como estava.
+
+    Corrigir exige adivinhar a intenção; qualquer mudança aqui deve ser deliberada (nova decisão)."""
+    raw = 'Ouro"cidade."Ouro'
+    out = classify_npc_speech(raw)
+    assert out.markup == '"Ouro""cidade."Ouro'
+    assert _words(out.markup) == _words(raw)
+    assert classify_npc_speech(out.markup).markup == out.markup
+
+
 def test_aspa_depois_de_quebra_simples_abre_fala():
     raw = 'Ela fala.\n"Tu mandas em guarda?" ele pergunta.'
     out = classify_npc_speech(raw)
@@ -148,6 +188,20 @@ def test_marcacao_conserva_palavras(raw):
 def test_marcacao_idempotente(raw):
     once = classify_npc_speech(raw).markup
     assert classify_npc_speech(once).markup == once
+
+
+_ATOMS_COLADAS = st.sampled_from(
+    ["Ouro", "da", "cidade.", "tu", "sabes?", "—", '"', "“", "”", "«", "»", '."Vem', '!"Vem']
+    + ['?"Vem', '…"Vem', "\n", "\n\n", " ", " "]
+)  # SPEC-460 I2: átomos colados; sem parênteses (ver tests: contraexemplo da SPEC-465)
+
+
+@settings(max_examples=400, deadline=None)
+@given(st.lists(_ATOMS_COLADAS, min_size=0, max_size=24).map("".join))
+def test_marcacao_idempotente_aspas_coladas(raw):
+    once = classify_npc_speech(raw).markup
+    assert classify_npc_speech(once).markup == once
+    assert _words(once) == _words(sanitize_meta_preamble(raw))
 
 
 # --- a fala da Irena (ep06/02) pelo ator: sem aspa dobrada nem aspa solta -------------------------
