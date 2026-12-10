@@ -491,3 +491,4 @@ revistas ou criadas na emenda de 10/12 e pedem novo ok do coordenador.
   trace, decisão 9); `deck-combat-342.spec.ts:293` registrado como já consertado pela SPEC-443 R20 e só observado
   (decisão 10); corrigida a leitura "3 de 3 no perf" da cabeça `08d8590d` (foram 1 no perf e 2 no F17) e a ordem das
   origens (SPEC-438 antes da SPEC-443). Status e risco não mudam.
+- 2026-12-10 — emenda aprovada (coordenador, por delegação): decisão 2 revista (p90 sobre os quadros somados), decisão 7 revista (prova estratificada por runner), decisões 9 (mira pelo localizador) e 10 (`deck-combat-342` só observado) conforme a recomendação do autor. O repositório é público, então os runs da Etapa 5 não têm custo; o `eval-gates` não tem grupo de concorrência. Artefatos do F17 (Etapa 3.3) baixados pelo coordenador em `C:/Users/guilh/AppData/Local/Temp/claude/f17-459/` (`f17-a2`, `f17-a3`, `f17-main1`).
