@@ -1,6 +1,6 @@
 # SPEC-470 - No celular, fora da Crônica, a região viva do compositor continua na árvore de acessibilidade
 
-> **Status:** `implemented` (10/12: revisão Sonnet curta APPROVED; antes: antes `approved`) (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 conserto só em CSS, D2 qualquer ordem em relação à 468 (se pousar antes da 462, a R8 da 462 ganha o arquivo e2e novo), D3 risco `baixo` com revisor Sonnet curto, D4 inclui o caso da fila; as regiões vivas dentro de `.ws-chat` (`companion-feedback` e outras) mudas fora da Crônica viram spec própria; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `614c1074`, PR #124; CI verde na cabeça: `eval-gates` `48571143412`,`audit-local` `48571143510`,`validate` `48571143269`,`audit-local` `48571117027`) · antes `implemented` (10/12: revisão Sonnet curta APPROVED; antes: antes `approved`) (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 conserto só em CSS, D2 qualquer ordem em relação à 468 (se pousar antes da 462, a R8 da 462 ganha o arquivo e2e novo), D3 risco `baixo` com revisor Sonnet curto, D4 inclui o caso da fila; as regiões vivas dentro de `.ws-chat` (`companion-feedback` e outras) mudas fora da Crônica viram spec própria; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-216 (`done`: superfície única no celular, compositor só na Crônica), SPEC-320 (`done`: região viva única do turno no compositor, R1), SPEC-427 (`done`: anúncios da fila na mesma região, R14). Sem dependência de código com a SPEC-468 nem com a SPEC-462 (arquivos disjuntos; ordem e único ponto de contato em §3.5 e §8 D2).
 > **Desbloqueia:** fecha o item 46 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:56` e o "Fora de escopo" da SPEC-468 (`git show spec-468:specs/SPEC-468-fila-anuncio-remontagem-apagado-na-montagem.md`, linha 37; D4 na linha 174).
@@ -158,16 +158,16 @@ N/A - sem thread/async/cancelamento. Só CSS e teste; nenhuma ordem de efeito Re
 
 ## 5. Critérios de aceite
 
-- [ ] R1 a R3: casos 1 e 3 de §3.4 verdes, vermelhos com a regra antiga (mutação registrada).
-- [ ] R4, R5: caso 2 verde; `--composer-h` fora da Crônica igual ao medido na Etapa 0.
-- [ ] R6: `workspace-shell`, `mobile-single-pane` (320 e 390), `turn-wait`, `outcome-toast`, `pending-discard` e `action-queue` verdes sem diff.
-- [ ] R7, R8: uma região exposta; axe sem `critical`/`serious` nos casos 1 e 3.
-- [ ] R9: diff só em `web/src/workspace.css`, no arquivo e2e novo e nesta spec; `web/e2e/contracts/` sem diff.
-- [ ] R10: `npm run lint`, `npm test`, `npm run typecheck:e2e` verdes.
-- [ ] Hand-back diz se o caso 3 ficou com `backend.actionQueue = true` (§3.5).
-- [ ] `uv run pytest` verde no pouso (coordenador; nada de Python muda).
-- [ ] Guard de FallbackLLM: não se aplica (sem structured output).
-- [ ] Saves antigos: não se aplica (sem persistência).
+- [x] R1 a R3: casos 1 e 3 de §3.4 verdes, vermelhos com a regra antiga (mutação registrada).
+- [x] R4, R5: caso 2 verde; `--composer-h` fora da Crônica igual ao medido na Etapa 0.
+- [x] R6: `workspace-shell`, `mobile-single-pane` (320 e 390), `turn-wait`, `outcome-toast`, `pending-discard` e `action-queue` verdes sem diff.
+- [x] R7, R8: uma região exposta; axe sem `critical`/`serious` nos casos 1 e 3.
+- [x] R9: diff só em `web/src/workspace.css`, no arquivo e2e novo e nesta spec; `web/e2e/contracts/` sem diff.
+- [x] R10: `npm run lint`, `npm test`, `npm run typecheck:e2e` verdes.
+- [x] Hand-back diz se o caso 3 ficou com `backend.actionQueue = true` (§3.5).
+- [x] `uv run pytest` verde no pouso (coordenador; nada de Python muda).
+- [x] Guard de FallbackLLM: não se aplica (sem structured output).
+- [x] Saves antigos: não se aplica (sem persistência).
 
 ## 6. Smoke test com LLM real
 
@@ -206,3 +206,5 @@ Não se aplica: nada passa por LLM. Smoke opcional, local, sem gasto (coordenado
 - 2026-12-10 - draft (autor, `spec-author`), a partir do item 46 de `docs/auditorias/followups-leva-435-451-2026-12-09.md`.
 - 2026-12-10 — approved (coordenador, por delegação): D1 conserto só em CSS, D2 qualquer ordem em relação à 468 (se pousar antes da 462, a R8 da 462 ganha o arquivo e2e novo), D3 risco `baixo` com revisor Sonnet curto, D4 inclui o caso da fila; as regiões vivas dentro de `.ws-chat` (`companion-feedback` e outras) mudas fora da Crônica viram spec própria.
 - 2026-12-10 — Revisão independente curta (Sonnet, papel sol): APPROVED, sem P0-P2; e2e novo 6/6 e npm test 363; handoffs/SPEC-470-sol-review.md.
+- 2026-12-10 — done (coordenador): pousada em `614c1074` (PR #124) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados pelo coordenador com base no hand-back do executor, na revisão Sonnet e no CI verde do PR #124.
