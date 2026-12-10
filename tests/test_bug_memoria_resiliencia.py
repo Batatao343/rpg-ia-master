@@ -290,6 +290,9 @@ def test_pgvector_rejects_wrong_dimension_and_isolates_profiles():
 
         rowcount = 3
 
+        def fetchall(self):  # SPEC-455: lista de donos legados; nenhum alem das linhas sem dono
+            return []
+
         def __enter__(self):
             return self
 
