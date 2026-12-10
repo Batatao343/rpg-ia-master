@@ -377,19 +377,6 @@ def test_archive_record_is_sent_from_the_preset_in_shadow():
     assert preset["flags"][name] == "shadow"
 
 
-def test_action_queue_default_comes_from_the_code_not_the_preset():
-    """SPEC-436: ausente = on no codigo; o preset nao carrega a flag (a variavel e apagada)."""
-    name = "RPG_ACTION_QUEUE"
-    assert name in ve.OPTIONAL_FLAGS and name in ve.WORLD_FLAGS
-    for value in ("off", "on"):
-        assert ve.build_env(FILES, world_flags={name: value})[0][name] == value
-    for bad in ("shadow", "yes"):
-        with pytest.raises(ValueError):
-            ve.build_env(FILES, world_flags={name: bad})
-    assert name in ve.stale_names(ve.build_env(FILES)[0])
-    assert name not in json.loads(ve.STAGING_PRESET_PATH.read_text(encoding="utf-8"))["flags"]
-
-
 def test_card_deck_default_comes_from_the_code_not_the_preset():
     """SPEC-446: ausente = on no codigo; o preset nao carrega a flag (a variavel e apagada)."""
     name = "RPG_CARD_DECK"

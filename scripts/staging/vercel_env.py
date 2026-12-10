@@ -113,7 +113,6 @@ OPTIONAL_FLAGS = (
     "RPG_FAUNA",
     "RPG_CREATURE_GEN",
     "RPG_RLS_STRICT_PRINCIPAL",
-    "RPG_ACTION_QUEUE",
 )
 # SPEC-326 R17: price profiles de imagem (linhas imutáveis em app.image_price_profiles).
 DYNAMIC_ART_PRICE_PROFILES = {
@@ -181,7 +180,6 @@ WORLD_FLAGS = (
     "RPG_FAUNA",
     "RPG_CREATURE_GEN",
     "RPG_RLS_STRICT_PRINCIPAL",  # SPEC-410: off|shadow|on (ausente = off)
-    "RPG_ACTION_QUEUE",  # SPEC-427: off|on (ausente = on, SPEC-436)
 )
 # Valores aceitos por flag que fogem de off|shadow|on.
 WORLD_FLAG_VALUES: dict[str, tuple[str, ...]] = {
@@ -198,7 +196,6 @@ WORLD_FLAG_VALUES: dict[str, tuple[str, ...]] = {
     "RPG_PLOT_THREADS": ("off", "on"),
     "RPG_FAUNA": ("off", "on"),
     "RPG_CREATURE_GEN": ("off", "on"),
-    "RPG_ACTION_QUEUE": ("off", "on"),
 }
 # SPEC-317 R1: A/B do tier CLASSIFY. ``groq_first`` poe o Groq gpt-oss-20b na frente (DeepSeek
 # em 2o) via RPG_ROUTES inline; ``default`` apaga a variavel (volta ao ROUTES do codigo). Sem a flag
