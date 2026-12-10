@@ -72,3 +72,11 @@ taskkill /T /F PID 2596 (laço órfão zz_intruder) → git status limpo
 - **P3-3 fechado:** marca `# red-green: guarda` presente.
 - **P3-2** segue aceito.
 - Achados novos: nenhum. Execução única (`-n 0`): smoke_ab + spec361_gate + spec361_integracao passam; `git status` só com o handoff.
+
+## Rodada 3 (commit `f8c67668`, só leitura)
+
+- **(1) Canário:** não enfraquece o gate da SPEC-416. Ele só prova que `load_baseline()` carrega a baseline do repo; a entrada nova (`tests/test_audit_fixes.py::test_rate_hits_poda_ips_vencidos`, contagem 1) existe na baseline e o teste existe em `tests/test_audit_fixes.py:194`. O canário antigo apontava para um teste que a 458 limpou de relógio, então a troca era obrigatória.
+- **(2) Baseline:** só desceu. O diff de `tests/clock_asserts.json` tem 3 remoções (as 3 entradas dos testes reescritos), nenhuma adição e nenhuma contagem maior.
+- **(3) Outros:** nada. Mudança restrita a `tests/` e ao cabeçalho da spec; sem caminho protegido.
+
+**Veredito final: `APPROVED`.**
