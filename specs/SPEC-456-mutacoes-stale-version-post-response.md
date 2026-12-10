@@ -1,6 +1,6 @@
 # SPEC-456 — mutacoes-stale-version-post-response
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-456-1 consertar agora (o gate não fecha o item), D-456-2 guarda estrita só para a projeção, D-456-3 o 409 que sobra segue `operation_in_progress`, D-456-4 módulo novo `routes/mutation_claim.py` com `stale_signal` opcional, D-456-5 um run vermelho e três verdes do `audit-local`; os achados de fora (a SPEC-450 contou 4 de 8 rotas; `save_game_state` com banco sem CAS; `importorskip` sem `reason` em `test_postgres_jobs_local.py`) vão para o inventário; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-450 (`done`; dona de `routes/turn_claim.py`, do evento `operation.stale_retry` e do padrão de prova
 > "gancho entre load e claim"). SPEC-213 (`done`; modo `post_response`, outbox `project_archive`, CAS do apply). SPEC-235 (`done`;
@@ -451,3 +451,4 @@ O coordenador aprova por delegação do dono; cada decisão é vetável.
 
 - 2026-12-10: draft (autor: spec-author Opus), a partir do item 27 de `docs/auditorias/followups-leva-435-451-2026-12-09.md`
   (D-450-3).
+- 2026-12-10 — approved (coordenador, por delegação): D-456-1 consertar agora (o gate não fecha o item), D-456-2 guarda estrita só para a projeção, D-456-3 o 409 que sobra segue `operation_in_progress`, D-456-4 módulo novo `routes/mutation_claim.py` com `stale_signal` opcional, D-456-5 um run vermelho e três verdes do `audit-local`; os achados de fora (a SPEC-450 contou 4 de 8 rotas; `save_game_state` com banco sem CAS; `importorskip` sem `reason` em `test_postgres_jobs_local.py`) vão para o inventário.
