@@ -1,6 +1,6 @@
 # SPEC-473: `save_game_state` com banco grava com CAS na versão que o chamador carregou
 
-> **Status:** `implemented` (10/12: revisão Opus APPROVED na rodada 2 (rodada 1 CHANGES_REQUIRED, P1-1 de tipos corrigido em `a3a3c084`); antes: 10/12: Desvios: o teste espia os eventos por `caplog` (logger `rpg.persistence`), não por `log_event` trocado, para ficar vermelho na `main` pelo motivo certo; `log_event` fica literal no módulo novo porque o `gen_event_catalog` só enxerga nome literal; ruff `BLE001` pede `noqa` nos dois `except Exception`; `size_budget.json` apertado (`persistence.py` 1373 -> 1333). Antes: `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-473-1 prova offline, D-473-2 inclui `save_checkpoint`, D-473-3 CAS, D-473-4 módulo novo; D-473-5 decidida diferente da recomendação: risco `alto` com `spec-reviewer` Opus, porque o AGENTS.md classifica persistência como alto; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `81e36a14`, PR #125; CI verde na cabeça: validate 48580929449, eval-gates 48580929456, audit-local 48580929182) · antes `implemented` (10/12: revisão Opus APPROVED na rodada 2 (rodada 1 CHANGES_REQUIRED, P1-1 de tipos corrigido em `a3a3c084`); antes: 10/12: Desvios: o teste espia os eventos por `caplog` (logger `rpg.persistence`), não por `log_event` trocado, para ficar vermelho na `main` pelo motivo certo; `log_event` fica literal no módulo novo porque o `gen_event_catalog` só enxerga nome literal; ruff `BLE001` pede `noqa` nos dois `except Exception`; `size_budget.json` apertado (`persistence.py` 1373 -> 1333). Antes: `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-473-1 prova offline, D-473-2 inclui `save_checkpoint`, D-473-3 CAS, D-473-4 módulo novo; D-473-5 decidida diferente da recomendação: risco `alto` com `spec-reviewer` Opus, porque o AGENTS.md classifica persistência como alto; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** nada novo. Origem: achado 2 da §8 da SPEC-456 (`git show spec-456:specs/SPEC-456-mutacoes-stale-version-post-response.md`, linhas 443-446), que o coordenador mandou para o inventário na aprovação da 456.
 > **Desbloqueia:** qualquer writer futuro que use `persistence.save_game_state` no perfil com banco (script de reparo, worker, playtest contra store); hoje nenhum.
@@ -260,15 +260,15 @@ não só o `False` (um `False` por principal ausente passaria sem provar nada).
 
 ## 5. Critérios de aceite
 
-- [ ] Testes marcados "vermelho" na Etapa 1 (e na Etapa 3, se D-473-2 = (a)) falham na `main` pelo motivo descrito e passam depois (mensagens no hand-back)
-- [ ] R1-R6 e R8-R10 cobertos por teste; R7 coberto se D-473-2 = (a)
-- [ ] I1-I6 com os testes nomeados verdes
-- [ ] Ramo legacy e `load_game_state` sem diff de comportamento (I4 sem editar teste existente)
-- [ ] `persistence.py` não cresceu (`test_size_budget.py` verde)
-- [ ] Catálogo de eventos sem diff (`test_log_event_registry.py` verde)
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso)
-- [ ] Guard de FallbackLLM: não se aplica (sem `with_structured_output`)
-- [ ] Saves antigos continuam carregando (I4; `load_game_state` intocado)
+- [x] Testes marcados "vermelho" na Etapa 1 (e na Etapa 3, se D-473-2 = (a)) falham na `main` pelo motivo descrito e passam depois (mensagens no hand-back)
+- [x] R1-R6 e R8-R10 cobertos por teste; R7 coberto se D-473-2 = (a)
+- [x] I1-I6 com os testes nomeados verdes
+- [x] Ramo legacy e `load_game_state` sem diff de comportamento (I4 sem editar teste existente)
+- [x] `persistence.py` não cresceu (`test_size_budget.py` verde)
+- [x] Catálogo de eventos sem diff (`test_log_event_registry.py` verde)
+- [x] `uv run pytest` verde (suíte completa offline, no pouso)
+- [x] Guard de FallbackLLM: não se aplica (sem `with_structured_output`)
+- [x] Saves antigos continuam carregando (I4; `load_game_state` intocado)
 
 ## 6. Smoke test com LLM real
 
@@ -330,3 +330,5 @@ coordenador por delegação seguindo a recomendação; cada decisão abaixo é v
 - 2026-12-10 — approved (coordenador, por delegação): D-473-1 prova offline, D-473-2 inclui `save_checkpoint`, D-473-3 CAS, D-473-4 módulo novo; D-473-5 decidida diferente da recomendação: risco `alto` com `spec-reviewer` Opus, porque o AGENTS.md classifica persistência como alto.
 - 2026-12-10 — rodada 1 da revisão Opus `CHANGES_REQUIRED` (P1-1: o módulo novo ficava fora do `include` do basedpyright, com 5 erros de tipo invisíveis ao gate). Correção do coordenador: `services/game_store_writes.py` entra no `include`; `_principal()` estreita o tipo com `Unauthorized`; `getattr(store, "save_checkpoint", None)` no lugar de `hasattr`; `type_gate --check` verde sem entrada do módulo na baseline. P3: risco do cabeçalho para `alto`; guardas verdes antes e depois (`--allow-green`): `test_checkpoint_with_current_version_is_written`,`test_storage_version_not_in_stored_document`,`test_successful_save_advances_storage_version`,`test_unversioned_new_game_is_created`,`test_without_principal_returns_false`.
 - 2026-12-10 — Revisão Opus rodada 2: APPROVED; type_gate --check e --files limpos, módulo fora da baseline; handoffs/SPEC-473-sol-review.md.
+- 2026-12-10 — done (coordenador): pousada em `81e36a14` (PR #125) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): testes do escopo e mutações conferidos no hand-back e na revisão, CI completo verde na cabeça do PR (inclui a suíte e o `audit-local`), sem diff fora do escopo.

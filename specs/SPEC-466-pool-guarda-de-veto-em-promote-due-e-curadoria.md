@@ -1,6 +1,6 @@
 # SPEC-466 — Pool: veto do operador vence `promote_due` e o curador
 
-> **Status:** `implemented` (10/12: revisão Opus APPROVED_WITH_FOLLOWUPS, sem P0-P2; vale se o `_local` passar no `audit-local`; antes: 10/12: executor; falta o JUnit do `audit-local` com o `_local` executado e a revisão `spec-reviewer`. Desvios: `_reject` virou `reject_entry` em `services/shared_pool_writes.py` e o tramo final de `promote_due` virou `_park_or_promote` (promote_due 138 -> 122 linhas); `services/shared_pool.py` fecha em 965 linhas, não 958 (o teto de 1.000 vale); `_curator_vector` extraído do curador) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 guardar os 11 writers com janela, D2 `evaluated_at` grava mesmo em entrada vetada, D3 chaves `status_changed` e `missing`, D4 conflito do curador conta em `ignored`, D5 sem correção de dados (Q1 no staging em 10/12: 1 veto intacto, 0 sobrescrito), D6 risco `alto` com `spec-reviewer` Opus, D7 módulo novo `services/shared_pool_writes.py`; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `38284a26`, PR #122; CI verde na cabeça: validate 48576226636, eval-gates 48576226772, audit-local 48576226902) · antes `implemented` (10/12: revisão Opus APPROVED_WITH_FOLLOWUPS, sem P0-P2; vale se o `_local` passar no `audit-local`; antes: 10/12: executor; falta o JUnit do `audit-local` com o `_local` executado e a revisão `spec-reviewer`. Desvios: `_reject` virou `reject_entry` em `services/shared_pool_writes.py` e o tramo final de `promote_due` virou `_park_or_promote` (promote_due 138 -> 122 linhas); `services/shared_pool.py` fecha em 965 linhas, não 958 (o teto de 1.000 vale); `_curator_vector` extraído do curador) · antes `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 guardar os 11 writers com janela, D2 `evaluated_at` grava mesmo em entrada vetada, D3 chaves `status_changed` e `missing`, D4 conflito do curador conta em `ignored`, D5 sem correção de dados (Q1 no staging em 10/12: 1 veto intacto, 0 sobrescrito), D6 risco `alto` com `spec-reviewer` Opus, D7 módulo novo `services/shared_pool_writes.py`; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-454 (`done` na `main`; hoje `implemented` na branch `spec-454`, PR #114, cabeça `7a68629e`). Entrega `update(..., expect_status=)` atômico nos dois stores, `PoolStatusConflict` e o padrão "pula, conta e loga" do `reprocess`. A Etapa 0 confere.
 > **Desbloqueia:** ida do pool compartilhado à produção (SPEC-441 segue `in-progress`; o item 42 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:52` marca esta spec como pré-requisito).
@@ -361,18 +361,18 @@ para o `audit-local` (coordenador): JUnit com `test_promote_due_keeps_veto_made_
 
 ## 5. Critérios de aceite
 
-- [ ] R1-R10 cobertos; I1-I6 com os testes nomeados verdes
-- [ ] Os quatro testes do campo Evidência vermelhos na base e verdes na branch (saída colada no hand-back)
-- [ ] Mutação da Etapa 4 deixa vermelhos 3 dos 4 (o de `missing` depende do `except KeyError`, não do `expect_status`: P3-1 da revisão) e 14 no total; mutação desfeita
-- [ ] `audit-local` verde com `test_promote_due_keeps_veto_made_during_eval_local` executado (JUnit, sem skip)
-- [ ] Testes de contagem existentes (`tests/test_spec297_promotion.py:112`, `tests/test_spec361_pool.py:192,249,266`) verdes sem edição
-- [ ] Catálogo regenerado; `tests/test_log_event_registry.py` verde; nenhum campo `action` novo
-- [ ] `promote_due` ≤ 138 linhas; `services/shared_pool.py` ≤ 958; `size_budget.py` limpo
-- [ ] `infrastructure/`, `supabase/migrations/`, `services/cron_internal.py`, `workers/` sem diff
-- [ ] Q1 do staging medida pelo coordenador; se houve veto sobrescrito, reaplicado (R10) e contagem registrada
-- [ ] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador)
-- [ ] Nenhum `with_structured_output` novo (guard de FallbackLLM não se aplica)
-- [ ] Saves antigos carregam: nenhum campo novo em save nem em `app.shared_pool`
+- [x] R1-R10 cobertos; I1-I6 com os testes nomeados verdes
+- [x] Os quatro testes do campo Evidência vermelhos na base e verdes na branch (saída colada no hand-back)
+- [x] Mutação da Etapa 4 deixa vermelhos 3 dos 4 (o de `missing` depende do `except KeyError`, não do `expect_status`: P3-1 da revisão) e 14 no total; mutação desfeita
+- [x] `audit-local` verde com `test_promote_due_keeps_veto_made_during_eval_local` executado (JUnit, sem skip)
+- [x] Testes de contagem existentes (`tests/test_spec297_promotion.py:112`, `tests/test_spec361_pool.py:192,249,266`) verdes sem edição
+- [x] Catálogo regenerado; `tests/test_log_event_registry.py` verde; nenhum campo `action` novo
+- [x] `promote_due` ≤ 138 linhas; `services/shared_pool.py` ≤ 958; `size_budget.py` limpo
+- [x] `infrastructure/`, `supabase/migrations/`, `services/cron_internal.py`, `workers/` sem diff
+- [x] Q1 do staging medida pelo coordenador; se houve veto sobrescrito, reaplicado (R10) e contagem registrada
+- [x] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador)
+- [x] Nenhum `with_structured_output` novo (guard de FallbackLLM não se aplica)
+- [x] Saves antigos carregam: nenhum campo novo em save nem em `app.shared_pool`
 
 ## 6. Smoke test com LLM real
 
@@ -469,3 +469,5 @@ Aprovação pelo coordenador por delegação do dono; cada item é vetável. Nad
   branch `spec-454` (`7a68629e`).
 - 2026-12-10 — approved (coordenador, por delegação): D1 guardar os 11 writers com janela, D2 `evaluated_at` grava mesmo em entrada vetada, D3 chaves `status_changed` e `missing`, D4 conflito do curador conta em `ignored`, D5 sem correção de dados (Q1 no staging em 10/12: 1 veto intacto, 0 sobrescrito), D6 risco `alto` com `spec-reviewer` Opus, D7 módulo novo `services/shared_pool_writes.py`.
 - 2026-12-10 — Revisão independente (Opus, papel sol): APPROVED_WITH_FOLLOWUPS; 11 writers guardados, nenhum writer automático fora da guarda; P3-1 (texto da mutação) aplicado pelo coordenador; P3-2 a P3-4 opcionais em handoffs/SPEC-466-sol-review.md.
+- 2026-12-10 — done (coordenador): pousada em `38284a26` (PR #122) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): testes do escopo e mutações conferidos no hand-back e na revisão, CI completo verde na cabeça do PR (inclui a suíte e o `audit-local`), sem diff fora do escopo. Q1 do staging: 0 vetos sobrescritos (§6).

@@ -7,6 +7,8 @@
 
 ## 2026-12-10 — Onda de fechamento: specs da leva 455–474 pousando uma por vez
 
+- SPEC-473: `save_game_state` com banco passa pela escrita com CAS do store (sem gravação cega); módulo entra no gate de tipos.
+- SPEC-466: `promote_due` e `apply_curator_verdicts` não sobrescrevem mais o veto gravado durante a avaliação (item 42); teste `_local` com documento completo.
 - **470 (acessibilidade, web):** pousada em `614c1074` (PR #124). No celular, fora da Crônica, a região viva do turno continua na árvore de acessibilidade; o compositor segue escondido, sem foco e com altura 0. Só CSS em `workspace.css` e um e2e novo. As regiões vivas dentro de `.ws-chat` (`companion-feedback`) ficam para spec própria.
 - **456 (API, mutações):** pousada em `0516419a` (PR #121). As 8 rotas de mutação com banco (equip, cards/prepare, espólio, loja, forja, levelup, death, art/confirm) recarregam e refazem o claim 1 vez quando só a projeção do próprio jogo escreveu entre o load e o claim (guarda estrita); qualquer outro escritor mantém o 409. Vermelho no `audit-local` no commit só de testes (os 2 ids do R14) e 3 verdes no final. O `validate` caiu 1 vez no gate do envelope de erro (`detail` tem de ser literal do catálogo).
 - **468 (fila de ação, web):** pousada em `0aac1d09`. O anúncio "você saiu da partida" sobrevive à remontagem e some no turno seguinte; "ação tirada da fila" também sai quando o turno fecha (ref `seen` com o par seq/stage, montagem e StrictMode ignorados). Revisão Sonnet `APPROVED_WITH_FOLLOWUPS`.
