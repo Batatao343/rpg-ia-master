@@ -217,6 +217,24 @@ def _signed_url_cycle(ctx: Ctx, base: str, path: str, res: dict[str, Any]) -> bo
     return bool(res["signed_url_works"]) and res["signed_url_expired_status"] in STORAGE_EXPIRED
 
 
+def _storage_gone(resp: httpx.Response) -> bool:
+    """Objeto ausente: 404, ou o 400 do Storage com corpo `not_found` (medido no staging em 09/12).
+
+    Um 400 por outro motivo ou um 403 nao provam que o objeto sumiu.
+    """
+    if resp.status_code == 404:
+        return True
+    if resp.status_code != 400:
+        return False
+    try:
+        body = resp.json()
+    except ValueError:
+        return False
+    if not isinstance(body, dict):
+        return False
+    return str(body.get("statusCode")) == "404" or body.get("error") == "not_found"
+
+
 def _storage_cleanup(ctx: Ctx, base: str, made: list[str], res: dict[str, Any]) -> bool:
     """R7: apaga o que foi criado e prova (service role) que o objeto de controle sumiu."""
     statuses = []
@@ -235,7 +253,7 @@ def _storage_cleanup(ctx: Ctx, base: str, made: list[str], res: dict[str, Any]) 
         again = _storage_probe(
             ctx, "GET", f"{base}/authenticated/{BUCKET}/{made[0]}", ctx.admin_headers()
         )
-        res["cleanup_verified"] = again.status_code in STORAGE_DENIED
+        res["cleanup_verified"] = _storage_gone(again)
     except httpx.HTTPError:
         pass
     return res["cleanup_status"] in (200, 204) and res["cleanup_verified"]

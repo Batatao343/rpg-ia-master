@@ -292,31 +292,81 @@ def test_prazo_real_por_thread(monkeypatch):
         assert terminou.wait(timeout=5)  # libera a vaga do executor para o teste seguinte
 
 
+def _usos_de_relogio(source: str, nomes: tuple[str, ...]) -> list[str]:
+    """Usos do modulo `time` (direto ou por alias de import) no corpo das funcoes `nomes`."""
+    import ast
+
+    tree = ast.parse(source)
+    modulos: set[str] = set()  # `import time [as x]`
+    funcoes: dict[str, str] = {}  # `from time import y [as z]`: z -> y
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modulos |= {a.asname or a.name for a in node.names if a.name == "time"}
+        elif isinstance(node, ast.ImportFrom) and node.module == "time":
+            funcoes |= {a.asname or a.name: a.name for a in node.names}
+    achados: list[str] = []
+    for fn in ast.walk(tree):
+        if not (isinstance(fn, ast.FunctionDef) and fn.name in nomes):
+            continue
+        for n in ast.walk(fn):
+            if (
+                isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name)
+                and n.value.id in modulos
+            ):
+                achados.append(f"{fn.name}: time.{n.attr}")
+            elif isinstance(n, ast.Name) and n.id in funcoes:
+                achados.append(f"{fn.name}: time.{funcoes[n.id]}")
+    return achados
+
+
+# red-green: guarda - inventario de fonte dos testes novos, verde na main por natureza (I5)
 def test_testes_do_gerador_sem_teto_de_relogio():
     """Inventario de source (caso c, TESTES.md): SPEC-458 I5 - nenhum dos tres testes de
-    prazo/latencia compara tempo de parede; so uma varredura de AST prova isso."""
-    import ast
+    prazo/latencia le relogio de parede (nem `sleep`); so uma varredura de AST prova isso.
+
+    Revisao da 458 (P2-1): olhar so comparacoes deixava passar `elapsed < 0.55` por variavel
+    e alias de import; agora qualquer uso do modulo `time` no corpo das tres funcoes reprova.
+    """
     from pathlib import Path
 
     here = Path(__file__).parent
     alvos = {
-        "test_spec361_gate.py": "test_prazo_real_por_thread",
+        "test_spec361_gate.py": ("test_prazo_real_por_thread",),
         "test_spec361_integracao.py": (
             "test_turno_nao_chama_llm_de_geracao",
             "test_drenagem_fora_do_lock_do_jogo",
         ),
     }
-    achados: list[str] = []
     for arquivo, nomes in alvos.items():
-        nomes = (nomes,) if isinstance(nomes, str) else nomes
-        tree = ast.parse((here / arquivo).read_text(encoding="utf-8"))
-        for fn in ast.walk(tree):
-            if isinstance(fn, ast.FunctionDef) and fn.name in nomes:
-                for cmp in (n for n in ast.walk(fn) if isinstance(n, ast.Compare)):
-                    src = ast.unparse(cmp)
-                    if "perf_counter" in src or "monotonic" in src or "time.time" in src:
-                        achados.append(f"{arquivo}::{fn.name}: {src}")
-    assert not achados
+        source = (here / arquivo).read_text(encoding="utf-8")
+        assert all(f"def {nome}(" in source for nome in nomes), arquivo  # alvo nao sumiu
+        assert _usos_de_relogio(source, nomes) == [], arquivo
+
+
+@pytest.mark.parametrize(
+    ("corpo", "esperado"),
+    [
+        (
+            "import time\ndef t():\n    a = time.perf_counter()\n    assert a < 1\n",
+            ["t: time.perf_counter"],
+        ),
+        (
+            "import time as _t\ndef t():\n    ini = _t.monotonic()\n    fim = ini\n    assert fim < 0.55\n",
+            ["t: time.monotonic"],
+        ),
+        (
+            "from time import perf_counter as pc\ndef t():\n    legacy_s = pc()\n    on_s = 0\n    assert on_s < legacy_s\n",
+            ["t: time.perf_counter"],
+        ),
+        ("def t():\n    from time import sleep\n    sleep(0.3)\n", ["t: time.sleep"]),
+        ("import time\ndef outro():\n    time.sleep(1)\ndef t():\n    assert True\n", []),
+        ("def t():\n    time = 3\n    assert time < 4\n", []),
+    ],
+)
+def test_varredura_de_relogio_acusa_alias_e_variavel(corpo, esperado):
+    """Autoteste do detector: os falsos negativos do P2-1 (variavel, alias) agora sao acusados."""
+    assert _usos_de_relogio(corpo, ("t",)) == esperado
 
 
 def test_fallbackllm_guard(monkeypatch):

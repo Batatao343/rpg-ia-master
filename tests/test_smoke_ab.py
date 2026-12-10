@@ -92,10 +92,22 @@ class FakeStorage:
         if who == "service" and kind == "authenticated":
             if key in self.objects:
                 return httpx.Response(200, content=self.objects[key])
-            return httpx.Response(404)
+            return self._missing()
         if who == "A" and "a_le_o_proprio" in self.quirks and key in self.objects:
             return httpx.Response(200, content=self.objects[key])
         return httpx.Response(400)
+
+    def _missing(self) -> httpx.Response:
+        """Leitura da service role de objeto ausente; o padrao e o corpo real do staging (09/12)."""
+        if "sumiu_404" in self.quirks:
+            return httpx.Response(404)
+        if "sumiu_400_generico" in self.quirks:
+            return httpx.Response(400, json={"error": "invalid_request"})
+        if "sumiu_400_sem_corpo" in self.quirks:
+            return httpx.Response(400)
+        if "sumiu_403" in self.quirks:
+            return httpx.Response(403)
+        return httpx.Response(400, json={"statusCode": "404", "error": "not_found"})
 
 
 def _ctx(storage: FakeStorage, monkeypatch) -> smoke_ab.Ctx:
@@ -137,6 +149,21 @@ def test_check_storage_reprova_desvio(monkeypatch, quirk, reason):
     res = smoke_ab.check_storage(_ctx(storage, monkeypatch))
     assert res["ok"] is False and res["reason"] == reason, res
     assert storage.objects == {}  # o que o cliente conseguiu gravar tambem foi apagado
+
+
+def test_check_storage_limpeza_aceita_404_exato(monkeypatch):
+    res = smoke_ab.check_storage(_ctx(FakeStorage("sumiu_404"), monkeypatch))
+    assert res["ok"] is True and res["cleanup_verified"] is True, res
+
+
+@pytest.mark.parametrize("quirk", ["sumiu_400_generico", "sumiu_400_sem_corpo", "sumiu_403"])
+def test_check_storage_limpeza_nao_aceita_negacao_generica(monkeypatch, quirk):
+    """Revisao da SPEC-458 (P3-1): 400 por outro motivo ou 403 nao provam que o objeto sumiu."""
+    storage = FakeStorage(quirk)
+    res = smoke_ab.check_storage(_ctx(storage, monkeypatch))
+    assert res["cleanup_status"] == 200 and res["cleanup_verified"] is False, res
+    assert res["ok"] is False and res["reason"] == "limpeza", res
+    assert storage.objects == {}  # o DELETE aconteceu; so a prova de ausencia foi recusada
 
 
 def test_check_storage_evidencia_so_status_e_booleanos(monkeypatch):

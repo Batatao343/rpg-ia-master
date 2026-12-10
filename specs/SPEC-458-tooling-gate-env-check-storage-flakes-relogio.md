@@ -489,7 +489,7 @@ Só se a Etapa 0 não parou no R17.
       rc 2 sem escrita.
 - [x] I6: nenhum caminho protegido no diff.
 - [x] `pt.sh --gates` verde (37 passed); a suíte completa fica com o coordenador no pouso; `uv run pytest` verde (suíte completa, coordenador no pouso).
-- [ ] Smoke da §6 (storage no staging) com `ok: true`, usuários e objeto apagados.
+- [x] Smoke da §6 (storage no staging) com `ok: true`, usuários e objeto apagados (coordenador, 09/12, código da branch contra o staging: `service_put_status` 200, as seis sondas do cliente 400, URL assinada funciona e expira em 400, `cleanup_status` 200, `cleanup_verified` true, usuários A e B apagados com 200).
 - [x] Guard de FallbackLLM: N/A (nenhum `with_structured_output` novo).
 - [x] Saves antigos: N/A (nenhum estado de jogo muda).
 
@@ -518,7 +518,7 @@ Nenhum dado de jogador é lido.
 
 ## Não rodou e por quê
 
-- **Smoke do Storage no staging (§6):** exige `.env.staging` e `--confirm-staging`. Roda o coordenador.
+- **Smoke do Storage no staging (§6):** rodou em 09/12 pelo coordenador (ver critérios de aceite).
 - **`main()` do gate local contra a stack Supabase (`audit-local`):** exige Postgres/Docker, que não existe nesta
   máquina (D-36). O R1 prova o contrato com falsos, e o `audit-local` do CI continua rodando o script real.
 - **`tests/test_storage_security_local.py`:** é `infra_local` e roda só no `audit-local` do CI. A spec não o altera.
@@ -589,3 +589,4 @@ Nenhum dado de jogador é lido.
   (b) Os testes antigos de 31/32 não falharam em 10 rodadas `-n 2` sob carga (0/10); os novos 20/20 serial e 10/10 sob carga.
   (c) `check_storage` devolve também `reason` nas falhas; `service_sign_status` não existe (assinatura recusada vira
   `reason: url_assinada`). (d) O smoke do Storage no staging (§6) fica com o coordenador.
+- 2026-12-09: correções da revisão aplicadas pelo coordenador. P2-1: a varredura de `test_testes_do_gerador_sem_teto_de_relogio` passa a reprovar qualquer uso do módulo `time` (direto, por alias de `import` ou de `from time import`) no corpo das três funções, com autoteste do detector em fonte sintética (`test_varredura_de_relogio_acusa_alias_e_variavel`) e conferência de que os três alvos existem. P3-1: `cleanup_verified` só aceita 404 ou o 400 do Storage com corpo `not_found` (resposta real do staging medida em 09/12: status 400, `statusCode` "404", `error` "not_found"); 400 por outro motivo e 403 reprovam com `reason: limpeza` (4 casos novos em `tests/test_smoke_ab.py`). P3-3: marca `# red-green: guarda` no teste de inventário de fonte. P2-2 (laço órfão do executor) já tinha sido limpo pelo revisor. P3-2 aceito como está.
