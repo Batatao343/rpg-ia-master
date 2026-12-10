@@ -1,6 +1,6 @@
 # SPEC-456 — mutacoes-stale-version-post-response
 
-> **Status:** `implemented` (10/12: revisão Opus APPROVED_WITH_FOLLOWUPS, sem P0-P2; antes: 10/12, executor: código e testes offline prontos; CI `audit-local` e revisão pendentes; antes `approved`: 10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-456-1 consertar agora (o gate não fecha o item), D-456-2 guarda estrita só para a projeção, D-456-3 o 409 que sobra segue `operation_in_progress`, D-456-4 módulo novo `routes/mutation_claim.py` com `stale_signal` opcional, D-456-5 um run vermelho e três verdes do `audit-local`; os achados de fora (a SPEC-450 contou 4 de 8 rotas; `save_game_state` com banco sem CAS; `importorskip` sem `reason` em `test_postgres_jobs_local.py`) vão para o inventário; veto do dono segue possível) · antes `draft`
+> **Status:** `done` (10/12: pousada em `0516419a`, PR #121; CI verde na cabeça: `validate` `48559441649`, `eval-gates` `48559441622`, `audit-local` `48559441597`, `48559436314` e `48559426597`) · antes `implemented` (10/12: revisão Opus APPROVED_WITH_FOLLOWUPS, sem P0-P2; antes: 10/12, executor: código e testes offline prontos; CI `audit-local` e revisão pendentes; antes `approved`: 10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-456-1 consertar agora (o gate não fecha o item), D-456-2 guarda estrita só para a projeção, D-456-3 o 409 que sobra segue `operation_in_progress`, D-456-4 módulo novo `routes/mutation_claim.py` com `stale_signal` opcional, D-456-5 um run vermelho e três verdes do `audit-local`; os achados de fora (a SPEC-450 contou 4 de 8 rotas; `save_game_state` com banco sem CAS; `importorskip` sem `reason` em `test_postgres_jobs_local.py`) vão para o inventário; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-450 (`done`; dona de `routes/turn_claim.py`, do evento `operation.stale_retry` e do padrão de prova
 > "gancho entre load e claim"). SPEC-213 (`done`; modo `post_response`, outbox `project_archive`, CAS do apply). SPEC-235 (`done`;
@@ -333,7 +333,7 @@ que não roda de novo em milissegundos). Um novo plano só nasce num commit de t
 | Run | Commit | passed / failed / skipped | Nota |
 |---|---|---|---|
 | vermelho (Etapa 1) | `2c62d5bc` (ref `spec-456-red`, run `48549784207`) | run `48549784207` `failure`: falharam só `test_equip_survives_projection_commit_between_load_and_claim` e `test_mutation_keeps_409_when_another_write_lands_in_window` | esperado: os 2 ids do R14 `failed` (409 `operation_in_progress` e `assert` de 2 loads) |
-| verde (Etapa 2, 3 runs) | a preencher (executor: sha final) | a preencher (coordenador: os 3 JUnit) | os 2 ids do R14 e `test_mutation_api_local.py` `passed`, 0 skip |
+| verde (Etapa 2, 3 runs) | `0516419a` | runs `48559441597`, `48559436314` e `48559426597` `success`: 445 passed e 0 skipped no gate de Postgres em cada um (os ids do R14 entre eles) | os 2 ids do R14 e `test_mutation_api_local.py` `passed`, 0 skip |
 
 ## 4. Plano passo a passo
 
@@ -373,17 +373,17 @@ que não roda de novo em milissegundos). Um novo plano só nasce num commit de t
 
 ## 5. Critérios de aceite
 
-- [ ] R1 a R12: testes do R13 verdes; `routes/turn.py` ≤ 1379 linhas; `confirm_player_art` ≤ 102 e `game_levelup` ≤ 101
+- [x] R1 a R12: testes do R13 verdes; `routes/turn.py` ≤ 1379 linhas; `confirm_player_art` ≤ 102 e `game_levelup` ≤ 101
       linhas; funções novas ≤ 60 linhas.
-- [ ] R14: os dois ids vermelhos no run da Etapa 1 e verdes nos 3 runs da Etapa 2, no JUnit do `audit-local` (sem `skipped`).
-- [ ] R15: `git diff main...HEAD -- tests/test_mutation_api_local.py tests/test_bug_api_pending_erros.py
+- [x] R14: os dois ids vermelhos no run da Etapa 1 e verdes nos 3 runs da Etapa 2, no JUnit do `audit-local` (sem `skipped`).
+- [x] R15: `git diff main...HEAD -- tests/test_mutation_api_local.py tests/test_bug_api_pending_erros.py
       tests/test_spec235_reclaim_local.py tests/test_turn_claim.py tests/test_turn_trace_logs.py` vazio e todos verdes.
-- [ ] Catálogo de eventos sem diff (`scripts/gen_event_catalog.py`); nenhuma `RPG_*` nova.
-- [ ] `uv run pytest` verde (suíte completa: `validate` do PR).
-- [ ] Revisão Opus `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
-- [ ] Saves antigos continuam carregando (nada no formato do save muda; save sem `projection_state` passa por
+- [x] Catálogo de eventos sem diff (`scripts/gen_event_catalog.py`); nenhuma `RPG_*` nova.
+- [x] `uv run pytest` verde (suíte completa: `validate` do PR).
+- [x] Revisão Opus `APPROVED` ou `APPROVED_WITH_FOLLOWUPS`.
+- [x] Saves antigos continuam carregando (nada no formato do save muda; save sem `projection_state` passa por
       `normalize_projection_state`, `services/projections.py:126-136`, e sem `pending_derived` cai no R2.1).
-- [ ] Sem structured output novo (guard de FallbackLLM não se aplica).
+- [x] Sem structured output novo (guard de FallbackLLM não se aplica).
 
 ## 6. Smoke test
 
@@ -454,3 +454,5 @@ O coordenador aprova por delegação do dono; cada decisão é vetável.
 - 2026-12-10 — approved (coordenador, por delegação): D-456-1 consertar agora (o gate não fecha o item), D-456-2 guarda estrita só para a projeção, D-456-3 o 409 que sobra segue `operation_in_progress`, D-456-4 módulo novo `routes/mutation_claim.py` com `stale_signal` opcional, D-456-5 um run vermelho e três verdes do `audit-local`; os achados de fora (a SPEC-450 contou 4 de 8 rotas; `save_game_state` com banco sem CAS; `importorskip` sem `reason` em `test_postgres_jobs_local.py`) vão para o inventário.
 - 2026-12-10 — implemented (executor). Desvios: (1) `routes/mutation_claim.py` loga o `operation.stale_retry` ele mesmo (alternativa aceita no §3.2), e, desde o `0adbdabb`, reusa `turn_claim._log_retry`, que ganhou o parâmetro `kind` (default `"turn"`); (2) `routes/art.py` ganhou a troca de chamada sem crescer: foi tirada 1 linha em branco do bloco do retrato (teto 102); (3) `size_budget.json` encolheu (`routes/turn.py` 1379->1377; `game_levelup` saiu do orçamento, ficou <= 100 linhas). Os 2 testes do R14 pulam local (sem Postgres): a prova é o JUnit do `audit-local` (R16, coordenador).
 - 2026-12-10 — Revisão independente (Opus, papel sol): APPROVED_WITH_FOLLOWUPS; guarda estrita sem brecha para escritor alheio (cada uma das 4 condições com caso negativo); P3-1 e P3-2 aplicados pelo coordenador; handoffs/SPEC-456-sol-review.md.
+- 2026-12-10 — done (coordenador): pousada em `0516419a` (PR #121) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados pelo coordenador com base no hand-back do executor, na revisão Opus, no R16 (tabela da §3.4) e no CI verde do PR #121.
