@@ -1,6 +1,6 @@
 # SPEC-464 — Pool: o juiz de lore recebe a região e o cânone, e reprova por contradição, não por ausência
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 módulo novo `services/shared_pool_judge.py`, D2 cânone inteiro por nome mais a semente resolvida, D3 sem flag, D4 releitura do R15(b) na coorte de 09/12, D6 saneamento de `similar_names` entra, D7 risco `alto` com `spec-reviewer` Opus; D5 decidida diferente da recomendação do autor: o passo 5 roda sem parar no dono, porque o embedding do cron é o pipeline normal do staging (as 61 promovidas já têm perfil Jina, inclusive as 41 do reprocesso de 09/12, e todo turno real dos smokes autorizados em 05/12 já grava memória pelo mesmo provider) e o teto é de 60 chamadas, cerca de 70 mil tokens, menos de 1 centavo de dólar; o coordenador registra as chamadas feitas e leva o item ao relatório final do dono; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-297 `done` (pool, `evaluate`, `promote_due`). **SPEC-454 pousada na `main`** antes da Etapa 3: as duas mexem em `scripts/pool_admin.py::reprocess` (a 454 troca o laço de restauração por `_restore_one` com `expect_status`, `git show spec-454:scripts/pool_admin.py:64-122`); o trecho do avaliador em `services/shared_pool.py` é igual nas duas pontas (`git diff main spec-454 -- services/shared_pool.py` só toca `admin_veto`/`admin_restore`/`admin_retire`, `:711-751`), então as Etapas 1 e 2 podem começar antes. SPEC-441 segue `in-progress`: esta spec entrega a releitura do R15(b) dela.
 > **Desbloqueia:** o fecho do item 19 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:29` (R15(b) da SPEC-441) e, por consequência, a decisão do dono de ligar o pool compartilhado em produção.
@@ -370,8 +370,8 @@ diagnóstico, `docs/spec441/README.md:51-65`):
    texto de `JUDGE_RULES`.
 3. **Staging, pré-requisitos:** SPEC-454 e esta spec na `main` e no staging (deploy). Conferir o
    provider de embedding do pool sem ler `.env`: `select embedding_profile, count(*) from
-   app.shared_pool where status = 'promoted' group by 1` → `<MEDIR: perfis de embedding das promovidas
-   no staging>`. Se for `jina-…`, o passo 5 depende do D5.
+   app.shared_pool where status = 'promoted' group by 1` → `jina-jina-embeddings-v3-1024` nas 61 promovidas (coordenador,
+   10/12, só contagem). O passo 5 segue a decisão D5 registrada no cabeçalho.
 4. **Dry-run:** `bash scripts/dev/py.sh scripts/pool_admin.py reprocess --code eval_lore` (padrão
    `--dry-run`) → `<MEDIR: candidates do dry-run eval_lore>` (teto esperado: 55, as rejeições
    `eval_lore` acumuladas; menos as que tiverem outro critério reprovado).
@@ -461,3 +461,8 @@ Cada uma é vetável pelo dono; o coordenador aprova por delegação.
   de prompt e custa uma chamada de função já existente. Alternativa: follow-up próprio.
 - **D7. Revisor.** Recomendação: `spec-reviewer` (Opus), risco `alto`, domínios `llm-structured` e
   `persistência` (o `reprocess` escolhe linhas compartilhadas a restaurar).
+
+## Histórico
+
+- 2026-12-09 — draft (autor: spec-author Opus).
+- 2026-12-10 — approved (coordenador, por delegação): D1 módulo novo `services/shared_pool_judge.py`, D2 cânone inteiro por nome mais a semente resolvida, D3 sem flag, D4 releitura do R15(b) na coorte de 09/12, D6 saneamento de `similar_names` entra, D7 risco `alto` com `spec-reviewer` Opus; D5 decidida diferente da recomendação do autor: o passo 5 roda sem parar no dono, porque o embedding do cron é o pipeline normal do staging (as 61 promovidas já têm perfil Jina, inclusive as 41 do reprocesso de 09/12, e todo turno real dos smokes autorizados em 05/12 já grava memória pelo mesmo provider) e o teto é de 60 chamadas, cerca de 70 mil tokens, menos de 1 centavo de dólar; o coordenador registra as chamadas feitas e leva o item ao relatório final do dono.
