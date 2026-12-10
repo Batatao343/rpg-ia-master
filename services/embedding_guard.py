@@ -62,12 +62,18 @@ def enabled() -> bool:
     return os.environ.get("RPG_EMBEDDING_QUERY_DEADLINE", "on").strip().lower() != "off"
 
 
-def _env_float(name: str, default: float, low: float, high: float) -> float:
+def _parse_in_range(raw: str | None, low: float, high: float) -> float | None:
+    """Unica regra de "numero em [low, high]" (SPEC-458 R10): o valor, ou ``None`` se rejeitado."""
     try:
-        value = float(os.environ.get(name, ""))
+        value = float(raw if raw is not None else "")
     except ValueError:
-        return default
-    return value if low <= value <= high else default
+        return None
+    return value if low <= value <= high else None
+
+
+def _env_float(name: str, default: float, low: float, high: float) -> float:
+    value = _parse_in_range(os.environ.get(name), low, high)
+    return default if value is None else value
 
 
 def query_timeout_s() -> float:
@@ -88,11 +94,7 @@ def config_warnings(env: Mapping[str, str]) -> list[str]:
         raw = str(env.get(name, "")).strip()
         if not raw:
             continue
-        try:
-            ok = low <= float(raw) <= high
-        except ValueError:
-            ok = False
-        if not ok:
+        if _parse_in_range(raw, low, high) is None:
             out.append(code)
     return out
 

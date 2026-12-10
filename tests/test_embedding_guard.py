@@ -331,3 +331,67 @@ def test_logs_de_budget_spent_sem_texto_da_consulta(monkeypatch, caplog):
     ):
         Provider("ok").embeddings().embed_query("SEGREDO_X")
     assert "budget_spent" in caplog.text and "SEGREDO_X" not in caplog.text
+
+
+# SPEC-458 R10/I3: parse unico de "numero dentro de [low, high]" para o runtime e o boot.
+# Esperados medidos na `main` antes da refatoracao: (query_timeout_s, breaker_s, avisos).
+_TIM_BAD, _BRK_BAD = "embedding_query_timeout_invalid", "embedding_breaker_invalid"
+_EQUIV = [
+    ("", 6.0, 60.0, []),
+    ("   ", 6.0, 60.0, []),
+    ("6", 6.0, 6.0, []),
+    (" 6 ", 6.0, 6.0, []),
+    ("0.2", 0.2, 0.2, []),
+    ("0.19", 6.0, 0.19, [_TIM_BAD]),
+    ("30", 30.0, 30.0, []),
+    ("30.0001", 6.0, 30.0001, [_TIM_BAD]),
+    ("0", 6.0, 0.0, [_TIM_BAD]),
+    ("86400", 6.0, 86400.0, [_TIM_BAD]),
+    ("86400.5", 6.0, 60.0, [_TIM_BAD, _BRK_BAD]),
+    ("-1", 6.0, 60.0, [_TIM_BAD, _BRK_BAD]),
+    ("nan", 6.0, 60.0, [_TIM_BAD, _BRK_BAD]),
+    ("inf", 6.0, 60.0, [_TIM_BAD, _BRK_BAD]),
+    ("-inf", 6.0, 60.0, [_TIM_BAD, _BRK_BAD]),
+    ("1e1", 10.0, 10.0, []),
+    ("1_0", 10.0, 10.0, []),
+    ("0x10", 6.0, 60.0, [_TIM_BAD, _BRK_BAD]),
+    ("abc", 6.0, 60.0, [_TIM_BAD, _BRK_BAD]),
+    ("\u0663", 3.0, 3.0, []),  # digito arabe: float() aceita
+]
+
+
+# red-green: guarda - fixa o comportamento da main antes da refatoracao (I7)
+@pytest.mark.parametrize(("raw", "timeout", "breaker", "warnings"), _EQUIV)
+def test_parse_em_intervalo_tabela_de_equivalencia(monkeypatch, raw, timeout, breaker, warnings):
+    monkeypatch.setenv("RPG_EMBEDDING_QUERY_TIMEOUT_S", raw)
+    monkeypatch.setenv("RPG_EMBEDDING_BREAKER_S", raw)
+    assert embedding_guard.query_timeout_s() == timeout
+    assert embedding_guard.breaker_s() == breaker
+    both = {"RPG_EMBEDDING_QUERY_TIMEOUT_S": raw, "RPG_EMBEDDING_BREAKER_S": raw}
+    assert embedding_guard.config_warnings(both) == warnings
+
+
+def test_config_warnings_concorda_com_parse():
+    """I3: aviso se e so se o valor nao e vazio e o parse unico o rejeita."""
+    from hypothesis import given
+    from hypothesis import strategies as st
+
+    from tests.fakes.property_settings import deterministic_settings
+
+    low, high = embedding_guard._TIMEOUT_RANGE
+    texts = st.one_of(
+        st.text(max_size=12),
+        st.floats(allow_nan=True, allow_infinity=True).map(repr),
+        st.floats(min_value=-1, max_value=40).map(lambda f: f" {f} "),
+    )
+
+    @deterministic_settings(max_examples=200)
+    @given(raw=texts)
+    def check(raw: str) -> None:
+        if "\x00" in raw:
+            return
+        got = embedding_guard.config_warnings({"RPG_EMBEDDING_QUERY_TIMEOUT_S": raw})
+        parsed = embedding_guard._parse_in_range(raw, low, high)
+        assert bool(got) == (raw.strip() != "" and parsed is None)
+
+    check()
