@@ -1,6 +1,6 @@
 # SPEC-468 - Fila de uma ação: o anúncio da remontagem não pode ser apagado na montagem, e anúncio antigo não se repete
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D4 da §8 seguem a recomendação do autor (ref com o último par `seq`/`stage`; R4 incluído; `sent-elsewhere` documentado sem código, com a sonda da Etapa 0 registrada; região viva escondida no celular vai para spec própria, a reservar); os dois marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-427 (`done`: fila de uma ação, R11 da remontagem, R14 da região viva), SPEC-436 (`done`: fila ligada por padrão), SPEC-460 (`done` em `870de348`: `noteSeq`, expiração da nota visível, R12 a R14).
 > **Desbloqueia:** fecha o item 44 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:54` e o P3-3 de `handoffs/SPEC-460-sol-review.md:11`.
@@ -180,3 +180,4 @@ Não se aplica: nada passa por LLM. Smoke opcional do coordenador, local, sem LL
 ## Histórico
 
 - 2026-12-09 - draft (autor: spec-author Opus), a partir do item 44 de `docs/auditorias/followups-leva-435-451-2026-12-09.md` e do P3-3 de `handoffs/SPEC-460-sol-review.md`, com análise de variantes (R4 novo; D3 e D4).
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D4 da §8 seguem a recomendação do autor (ref com o último par `seq`/`stage`; R4 incluído; `sent-elsewhere` documentado sem código, com a sonda da Etapa 0 registrada; região viva escondida no celular vai para spec própria, a reservar); os dois marcadores `<MEDIR:` são da Etapa 0 do executor e saem preenchidos antes do pouso.
