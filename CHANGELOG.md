@@ -7,6 +7,7 @@
 
 ## 2026-12-10 — Onda de fechamento: specs da leva 455–474 pousando uma por vez
 
+- SPEC-479: teste de arquitetura trava as escritas diretas `GameStore.save`/`save_checkpoint` (CAS sem lease) em `services/game_store_writes.py`; docstrings dizem que a rota com banco grava por `turn_coordinator`.
 - SPEC-478: o catálogo soma `reason`/`error_type` de `log_fallback` nos `*.fallback` e o `error_type` do `rpg.cron` por repassador de linha legada.
 - SPEC-476: `combat_node` não muta mais o `world` de entrada; o consumo de `encounter_eff_danger` sai no retorno (P3-2 da SPEC-467).
 - SPEC-464: o juiz de lore recebe região e cânone e reprova por contradição; reprocess no staging: 34 de 42 promovidas; R15(b) da SPEC-441 em 76,5 % (item 19).

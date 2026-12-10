@@ -1,6 +1,6 @@
 # SPEC-479: `GameStore.save` sem lease fica restrito a um único chamador, travado por teste de arquitetura
 
-> **Status:** `implemented` (10/12: revisão Sonnet APPROVED_WITH_FOLLOWUPS; P2-1 e P2-2 corrigidos em 4fa071af; antes: 10/12; era `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-479-1 (a) guarda de arquitetura e docstring, D-479-2 (a), D-479-3 risco `médio` com revisor Sonnet, D-479-4 arquivo novo)
+> **Status:** `done` (10/12: pousada em `21623661`, PR #132; CI verde na cabeça: validate 48612023516, eval-gates 48612023499, audit-local 48612023626) · antes `implemented` (10/12: revisão Sonnet APPROVED_WITH_FOLLOWUPS; P2-1 e P2-2 corrigidos em 4fa071af; antes: 10/12; era `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-479-1 (a) guarda de arquitetura e docstring, D-479-2 (a), D-479-3 risco `médio` com revisor Sonnet, D-479-4 arquivo novo)
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** SPEC-473 (`done`, pousada em `81e36a14`; criou `services/game_store_writes.py`, hoje o único chamador de produto).
 > **Desbloqueia:** nada. Fecha o follow-up opcional da revisão da SPEC-473 (`specs/SPEC-473-persistencia-save-game-state-com-banco-sem-cas.md` §7 "Lease (D-473-3)" e a linha "Writer direto com turno em voo" da tabela de Concorrência).
@@ -230,13 +230,13 @@ Antes do primeiro teste, o executor lê as seções **persistência** e **concor
 
 ## 5. Critérios de aceite
 
-- [ ] Levantamento de §1.1 reconfirmado na Etapa 0 (diferenças anotadas)
-- [ ] R1-R4 cobertos pelos três testes nomeados; I1-I4 verdes
-- [ ] As duas mutações da Etapa 1.2 deixam o teste certo vermelho (mensagens no hand-back)
-- [ ] R5: docstrings nos quatro pontos; R6: diff de produto só em docstring
-- [ ] `uv run pytest` verde (suíte completa offline, no pouso)
-- [ ] Guard de FallbackLLM: não se aplica (sem `with_structured_output`)
-- [ ] Saves antigos continuam carregando: não se aplica (formato e `load_game_state` intocados; I4)
+- [x] Levantamento de §1.1 reconfirmado na Etapa 0 (diferenças anotadas)
+- [x] R1-R4 cobertos pelos três testes nomeados; I1-I4 verdes
+- [x] As duas mutações da Etapa 1.2 deixam o teste certo vermelho (mensagens no hand-back)
+- [x] R5: docstrings nos quatro pontos; R6: diff de produto só em docstring
+- [x] `uv run pytest` verde (suíte completa offline, no pouso)
+- [x] Guard de FallbackLLM: não se aplica (sem `with_structured_output`)
+- [x] Saves antigos continuam carregando: não se aplica (formato e `load_game_state` intocados; I4)
 
 ## 6. Smoke test com LLM real
 
@@ -295,3 +295,5 @@ coordenador por delegação seguindo a recomendação; cada decisão é vetável
 - 2026-12-10 — implemented (executor): levantamento da Etapa 0 reconfirmado sem diferença (só `services/game_store_writes.py:61` e `:88`). Três testes novos verdes na `main` (guardas, `--allow-green` por construção). Mutação 1 (`get_runtime().game_store.save(...)` em `routes/art.py`): `test_direct_game_store_writes_are_only_in_game_store_writes` vermelho com `Pontos novos: ['routes/art.py:479:save']; ausentes: []`. Mutação 2 (`_commit_state_mutation` com `if True:` em vez de `if claim is None:`): R4 vermelho (`assert 2 > 2`, versão não avançou porque o espião engoliu a escrita; o `assert calls == []` foi movido antes do da versão para a mensagem acusar a rota). Ambas revertidas. Docstrings nos quatro pontos de R5; diff de produto só docstring. Desvios: nenhum.
 - 2026-12-10 — rodada 2 (revisão Sonnet, P2-1/P2-2): detector passou a ver alias por atribuição simples no mesmo escopo de função (`s = get_runtime().game_store; s.save(...)`) e `getattr(rt, "game_store").save(...)`, plantados no autoteste (acusados; `image.save`/`report.save`/`persistence.save_checkpoint`/`Image.open` não); limite no docstring do teste (alias por parâmetro/atributo/tupla). R4 ganhou controle para o espião de `checkpoint_to_store` (`persistence.save_checkpoint` registra).
 - 2026-12-10 — - 2026-12-10 — Revisão Sonnet (terra): APPROVED_WITH_FOLLOWUPS, sem P0/P1; red_green 3/3 com --allow-green; mutação 2 refeita pelo revisor falha pela rota. P2-1 (alias e getattr no detector) e P2-2 (controle do espião de checkpoint) corrigidos pelo executor em 4fa071af; handoffs/SPEC-479-terra-review.md.
+- 2026-12-10 — done (coordenador): pousada em `21623661` (PR #132) com o CI verde na cabeça.
+- 2026-12-10 — critérios marcados no fechamento (coordenador): revisão Sonnet com P2 corrigidos, CI completo verde na cabeça do PR.
