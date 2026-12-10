@@ -168,3 +168,11 @@ def test_flag_replan_after_ignora_env(monkeypatch, valor):
 
 def test_flag_replan_after_fora_do_registro():
     _assert_fora_do_registro("RPG_REPLAN_AFTER")
+
+
+# SPEC-461: tamanho-alvo da narracao (SPEC-428 fechou NO_GO) aposentado pelo lado `off`.
+def test_flag_narration_size_fora_do_registro():
+    import importlib.util
+
+    _assert_fora_do_registro("RPG_NARRATION_SIZE")
+    assert importlib.util.find_spec("services.narration_size") is None
