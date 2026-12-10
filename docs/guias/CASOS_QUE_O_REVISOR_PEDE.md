@@ -60,6 +60,7 @@ Regras:
 - Teste que compara o `world` de dois turnos (relógio, clima, perigo) fixa o sorteio nos dois (`random.seed` antes de cada um, ou `advance_weather` trocado): o clima aleatório soma períodos à viagem e o teste fica instável; rode 10× antes de entregar (SPEC-439 R2-P1-1, `tests/test_travel_route.py:201`)
 - "Entrada não é mutada" só prova algo se o nó recebe o estado original: `node(deepcopy(s))` seguido de `assert s == copia` é vacuamente verdadeiro; e cada guarda defensiva do executor (cópia funda, semente de `party` antes de um helper que lê o resultado) tem um teste que reprova sem ela, com o dado que a guarda protege presente (party não vazia, `card_usage` aninhado) (SPEC-457 P1-1/P2-1, `tests/test_combat_early_close.py:334`)
 - Código extraído de arquivo do gate de tipos (`[tool.basedpyright] include`) para módulo novo: o `--tighten` apaga as entradas da baseline e o `type_gate` fica verde só porque o módulo novo está fora do escopo; ponha o módulo no `include` e corrija os erros (`Principal | None`, método fora do `Protocol`) em vez de levá-los junto (SPEC-473 P1-1, `services/game_store_writes.py:52`)
+- Arquivo `.py` versionado que um gerador reescreve (`scripts/gen_event_catalog.py` → `observability/events.py`): o `--check` do gerador ignora formatação, mas o CI roda `ruff format --check .`; depois de regenerar, `ruff format <arquivo>` e confira que o diff só tem a chave que mudou (SPEC-464 P1-1, `observability/events.py`)
 
 ## llm-structured
 
