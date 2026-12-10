@@ -185,6 +185,7 @@ include = [
     "services/daily_spend_cap.py",
     "services/death_flow.py",
     "services/encounter_preparation.py",
+    "services/game_store_writes.py",
     "services/llm_protocol.py",
     "services/narrative_sink.py",
     "services/prologue.py",

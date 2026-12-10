@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from infrastructure.contracts import Conflict
+from infrastructure.contracts import Conflict, Principal, Unauthorized
 from observability.telemetry import log_event
 
 
@@ -24,6 +24,16 @@ def storage_version(state: dict[str, Any]) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
         return value
     return None
+
+
+def _principal() -> Principal:
+    """Principal da requisicao; `current_principal()` ja levanta, o `raise` aqui so estreita o tipo."""
+    from infrastructure.request_context import current_principal
+
+    principal = current_principal()
+    if principal is None:
+        raise Unauthorized("principal ausente")
+    return principal
 
 
 def _game_ref(state: dict[str, Any]) -> str | None:
@@ -41,10 +51,9 @@ def _ms(t0: float) -> int:
 def save_to_store(state: dict[str, Any], t0: float) -> bool:
     """Ramo com banco de `save_game_state` (R1-R6, R8)."""
     try:
-        from infrastructure.request_context import current_principal
         from infrastructure.runtime import get_runtime
 
-        principal = current_principal()
+        principal = _principal()
         game_id = uuid.UUID(str(state["game_id"]))
         store = get_runtime().game_store
         expected = storage_version(state)
@@ -71,13 +80,13 @@ def save_to_store(state: dict[str, Any], t0: float) -> bool:
 def checkpoint_to_store(state: dict[str, Any], t0: float) -> bool:
     """Ramo com banco de `save_checkpoint` (R7): so grava se a versao confere."""
     try:
-        from infrastructure.request_context import current_principal
         from infrastructure.runtime import get_runtime
 
-        principal = current_principal()
+        principal = _principal()
         store = get_runtime().game_store
         stored = store.get(principal, uuid.UUID(str(state["game_id"])))
-        if stored is None or not hasattr(store, "save_checkpoint"):
+        save_checkpoint = getattr(store, "save_checkpoint", None)
+        if stored is None or save_checkpoint is None:
             return False
         expected = storage_version(state)
         if expected is None:
@@ -86,7 +95,7 @@ def checkpoint_to_store(state: dict[str, Any], t0: float) -> bool:
             from infrastructure.contracts import StaleVersion
 
             raise StaleVersion("checkpoint de estado desatualizado")
-        store.save_checkpoint(principal, stored, state)
+        save_checkpoint(principal, stored, state)
         import persistence
 
         persistence._log_checkpoint_written(state, t0)

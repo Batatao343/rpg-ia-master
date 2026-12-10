@@ -4,7 +4,7 @@
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** nada novo. Origem: achado 2 da §8 da SPEC-456 (`git show spec-456:specs/SPEC-456-mutacoes-stale-version-post-response.md`, linhas 443-446), que o coordenador mandou para o inventário na aprovação da 456.
 > **Desbloqueia:** qualquer writer futuro que use `persistence.save_game_state` no perfil com banco (script de reparo, worker, playtest contra store); hoje nenhum.
-> **Risco:** `médio`: armadilha latente, sem chamador ativo no perfil com banco (§1.1); o ramo legacy fica byte a byte igual. AGENTS.md lista persistência como `alto`; a escolha está em D-473-5 (vetável).
+> **Risco:** `alto` (D-473-5; cabeçalho corrigido pelo coordenador em 10/12): armadilha latente, sem chamador ativo no perfil com banco (§1.1); o ramo legacy fica byte a byte igual. AGENTS.md lista persistência como `alto`; a escolha está em D-473-5 (vetável).
 > **Requer:** nada (sem web, sem staging, sem dono, sem LLM).
 > **Domínios de revisão:** persistência, concorrência (guia: `docs/guias/CASOS_QUE_O_REVISOR_PEDE.md`)
 > **Evidência:** testes offline com `FileGameStore` real (o mesmo store em arquivo que `tests/fakes/two_principals.py:176-191` já usa no perfil `local`), vermelhos na `main` e verdes depois: `test_stale_copy_does_not_overwrite_newer_save` (a cópia velha hoje grava por cima e devolve `True`), `test_existing_game_without_version_is_refused` (hoje grava por cima) e, se D-473-2 = (a), `test_checkpoint_from_stale_state_is_refused` (hoje carimba o estado velho com a versão nova).
@@ -328,3 +328,4 @@ coordenador por delegação seguindo a recomendação; cada decisão abaixo é v
 
 - 2026-12-10: draft (autor: spec-author Opus), a partir do achado 2 da §8 da SPEC-456.
 - 2026-12-10 — approved (coordenador, por delegação): D-473-1 prova offline, D-473-2 inclui `save_checkpoint`, D-473-3 CAS, D-473-4 módulo novo; D-473-5 decidida diferente da recomendação: risco `alto` com `spec-reviewer` Opus, porque o AGENTS.md classifica persistência como alto.
+- 2026-12-10 — rodada 1 da revisão Opus `CHANGES_REQUIRED` (P1-1: o módulo novo ficava fora do `include` do basedpyright, com 5 erros de tipo invisíveis ao gate). Correção do coordenador: `services/game_store_writes.py` entra no `include`; `_principal()` estreita o tipo com `Unauthorized`; `getattr(store, "save_checkpoint", None)` no lugar de `hasattr`; `type_gate --check` verde sem entrada do módulo na baseline. P3: risco do cabeçalho para `alto`; guardas verdes antes e depois (`--allow-green`): `test_checkpoint_with_current_version_is_written`,`test_storage_version_not_in_stored_document`,`test_successful_save_advances_storage_version`,`test_unversioned_new_game_is_created`,`test_without_principal_returns_false`.
