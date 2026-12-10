@@ -45,7 +45,7 @@ def _operation_id(req: Any) -> uuid.UUID | None:
         return None
 
 
-def _log_retry(req: Any) -> None:
+def _log_retry(req: Any, kind: str = "turn") -> None:
     try:
         from observability.telemetry import log_event, pseudonym
 
@@ -53,7 +53,7 @@ def _log_retry(req: Any) -> None:
         log_event(
             "operation",
             "stale_retry",
-            op_kind="turn",
+            op_kind=kind,
             op_ref=pseudonym(operation_id) if operation_id else None,
         )
     except Exception:  # noqa: BLE001  # silent-ok: o log nunca derruba o turno

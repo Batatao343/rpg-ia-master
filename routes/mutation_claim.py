@@ -10,7 +10,7 @@ tinha plano de projeção pendente e o relido difere do lido exatamente pela pub
 
 from __future__ import annotations
 
-import uuid
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import HTTPException
@@ -41,32 +41,10 @@ def _only_projection_between(before: dict, after: dict) -> bool:
     return _marker(before) != _marker(after)
 
 
-def _operation_id(action_id: str | None) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(str(action_id))
-    except (TypeError, ValueError):
-        return None
-
-
-def _reject(kind: str, action_id: str | None) -> HTTPException:
+def _conflict_409(kind: str, ref: Any) -> HTTPException:
     """O 409 de hoje (`api_core._begin_state_mutation`): 1 linha `operation.rejected` e `detail` igual."""
-    api_core._op_rejected(_REJECTED, kind, _operation_id(action_id))
+    api_core._op_rejected(_REJECTED, kind, turn_claim._operation_id(ref))
     return HTTPException(status_code=409, detail=_REJECTED)
-
-
-def _log_retry(kind: str, action_id: str | None) -> None:
-    try:
-        from observability.telemetry import log_event, pseudonym
-
-        operation_id = _operation_id(action_id)
-        log_event(
-            "operation",
-            "stale_retry",
-            op_kind=kind,
-            op_ref=pseudonym(operation_id) if operation_id else None,
-        )
-    except Exception:  # noqa: BLE001  # silent-ok: o log nunca derruba a mutação
-        pass
 
 
 def load_and_begin(
@@ -82,24 +60,26 @@ def load_and_begin(
     `loaded`: estado que a rota já carregou (a arte, `routes/art.py`); sem ele, carrega aqui."""
     state = loaded if loaded is not None else api_core._load_or_404(game_id)[1]
 
-    def begin(current: dict) -> tuple[Any, str, Any]:
+    ref = SimpleNamespace(action_id=action_id)  # forma que `turn_claim` espera (`req.action_id`)
+
+    def claim_with(current: dict) -> tuple[Any, str, Any]:
         return api_core._begin_state_mutation(
             current, action_id=action_id, kind=kind, payload=payload, stale_signal=_StaleClaim
         )
 
     try:
-        return (state, *begin(state))
+        return (state, *claim_with(state))
     except _StaleClaim as first:
         if not _has_pending(state):  # R2.1: sem plano pendente a resposta é a de hoje
-            raise _reject(kind, action_id) from first.__cause__
+            raise _conflict_409(kind, ref) from first.__cause__
         fresh = api_core._load_or_404(game_id)[1]
         if not _only_projection_between(state, fresh):  # R2: outro escritor na janela
-            raise _reject(kind, action_id) from first.__cause__
-        _log_retry(kind, action_id)
+            raise _conflict_409(kind, ref) from first.__cause__
+        turn_claim._log_retry(ref, kind)
         try:
-            return (fresh, *begin(fresh))
+            return (fresh, *claim_with(fresh))
         except _StaleClaim as second:  # I2: esgotou as 2 tentativas
-            raise _reject(kind, action_id) from second.__cause__
+            raise _conflict_409(kind, ref) from second.__cause__
 
 
 def _has_pending(state: dict) -> bool:
