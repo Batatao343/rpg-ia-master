@@ -1,6 +1,6 @@
 # SPEC-459 — e2e-flakes-perf-effects-f17-a11y
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D7 da §8 seguem a recomendação do autor; D8: o coordenador sobe o risco para `médio` com revisor Sonnet, porque a spec muda a forma de medir de um gate de perf; os marcadores `<MEDIR:` são passos de execução das Etapas 0, 2, 3 e 5 e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (10/12: código do executor em `9d30804b` e `afcd5f47`; verificação local, sondas e leitura dos traces do F17 feitas pelo coordenador, porque o classificador negou o Playwright ao executor; falta a Etapa 5 no CI; antes `approved`: 09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D7 da §8 seguem a recomendação do autor; D8: o coordenador sobe o risco para `médio` com revisor Sonnet, porque a spec muda a forma de medir de um gate de perf; os marcadores `<MEDIR:` são passos de execução das Etapas 0, 2, 3 e 5 e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-10 (emenda com o diagnóstico de CI; ver Histórico)
 > **Origem:** itens 34 (FLAKE-4) e 35 (FLAKE-5) de `docs/auditorias/followups-leva-435-451-2026-12-09.md:44-45`.
 > FLAKE-4 apareceu primeiro no CI da SPEC-438 (08/12, `specs/SPEC-438-combate-cartas-desfecho-coerente-e-derrotados.md:224`)
@@ -273,7 +273,7 @@ Sondas (cópias de teste com CPU emulada) nunca são commitadas e são apagadas 
    `cd web && npx playwright test e2e/probe-slow.effects.spec.ts --project=chromium-motion --repeat-each=10 --workers=1 --reporter=list`
    em paralelo com a carga do 2º worker no mesmo checkout
    (`npx playwright test e2e/critical-journeys.spec.ts --project=chromium --workers=1 --repeat-each=3 --reporter=list`,
-   com `RPG_PW_OUTPUT_DIR` próprio). Anotar `<MEDIR: falhas/10 da sonda e os p90 off/on do chat de cada rodada (linhas EFFECTS_PERF)>`.
+   com `RPG_PW_OUTPUT_DIR` próprio). Anotar `medido 10/12 (coordenador; taxa 6, carga paralela na porta 4890, 108/108 verdes; a sonda rodou no `chromium-motion` com o título trocado para escapar do `grepInvert` novo): **3/10 falhas, todas de long task** (`chat: long task (dev)` 533 > 494 e 508 > 478; `combate: long task (dev)` 1 vez), **0 de p90**. p90 off/on do chat por rodada: 83,2/41,7; 62,5/27,8; 83,3/48,6; 69,5/34,8; 97,2/48,6; 90,3/48,8; 83,4/41,7; 55,6/41,6; 83,3/48,6; 48,6/21,1. Em 10 de 10 rodadas o `on` (medido depois do `off`) ficou abaixo do `off`: a assinatura do CI (p90 `on` 50 contra 35,28) não reproduziu; não repeti com taxa 8 porque a sonda já falhava (por outra regra)`.
    Calibração: se 0 de 10 falharem com taxa 6, repetir uma vez com 8; registrar qual taxa reproduz. A sonda fica fora do
    commit e a taxa escolhida vale para a Etapa 2.5.
 
@@ -300,12 +300,12 @@ Sondas (cópias de teste com CPU emulada) nunca são commitadas e são apagadas 
 4. **Verificação local:** `npx playwright test e2e/effects.spec.ts --workers=2` (os testes de efeitos mais os perf;
    com `dependencies`, o `chromium` filtrado pelo arquivo roda antes), depois
    `npx playwright test --project=chromium-motion-perf --no-deps --repeat-each=3 --workers=1`. Anotar
-   `<MEDIR: passed/failed de cada comando e as quatro amostras por fluxo da última rodada>`. Conferir em
+   `medido 10/12 (coordenador): `effects.spec.ts --grep-invert "perf: 4x CPU" --workers=2` 90 passed, 8 skipped; `--project=chromium-motion-perf --no-deps --repeat-each=3 --workers=1` 6 passed. Última rodada, p90 off/on/on/off: criação 7,1/7/7/7; chat 27,8/14/14/34,7 (somado off 34,6, on 14); combate 7,1/14/13,9/7,1 (somado off 7,1, on 14). Na rodada final de 3 arquivos (550 passed), 0 `perf:` no projeto `chromium-motion` e 2 no `chromium-motion-perf``. Conferir em
    `test-results/results.json` que nenhum `perf:` aparece no projeto `chromium-motion`.
 5. **Sonda de runner lento, depois:** a mesma montagem da Etapa 0.4 (taxa calibrada, mesma carga paralela), agora com a
    cópia do teste novo rodando no projeto `chromium-motion-perf --no-deps`. A carga paralela continua de propósito: ela
    mede o efeito do ABBA com soma de quadros; o efeito do isolamento só aparece no CI. Anotar
-   `<MEDIR: falhas/10 depois e o p90 somado on/off do chat de cada rodada>`. Esperado: menos falhas que na Etapa 0.4;
+   `medido 10/12 (coordenador; mesma montagem, taxa 6): **2/10 falhas, as duas de long task** (`chat: long task (dev)` 591 > 573 e 592 > 590), 0 de p90. p90 somado off/on do chat por rodada: 83,2/34,7; 62,5/48,7; 83,2/41,8; 90,2/48,5; 69,5/41,5; 76,3/41,7; 48,7/20,9; 48,8/20,8; 41,6/20,8; 55,5/20,9. Long task é regra estrita que esta spec não muda (I1); a 6x ela fica perto do teto nos dois lados, e no CI (4x) nunca falhou (§1)`. Esperado: menos falhas que na Etapa 0.4;
    se o número não cair, registrar e seguir (o isolamento ainda é provado na Etapa 5).
 6. **Tempo do job:** o perf deixa de correr em paralelo e ganha duas medições por fluxo. Estimativa: +45 s (os 38 s do
    perf passam de meio worker a serial, e o ABBA soma 5/3); teto da estimativa +64 s. Com o máximo de 1.174 s, o job vai
@@ -319,10 +319,10 @@ Sondas (cópias de teste com CPU emulada) nunca são commitadas e são apagadas 
 1. **Prova do `a11y-label-in-name` antes:** sonda descartável `web/e2e/_probe-a11y.spec.ts` = cópia do arquivo com
    `Emulation.setCPUThrottlingRate` 6 num `beforeEach` (sessão CDP como `effects.spec.ts:491,509`). Rodar
    `npx playwright test e2e/_probe-a11y.spec.ts --project=chromium --workers=1 --repeat-each=3`. Anotar
-   `<MEDIR: falhas por timeout com 30 s, e duração máxima de cada teste>`. Se nenhum teste passar de 20 s, subir a taxa
+   `medido 10/12 (coordenador, sonda com CPU 6x no `beforeEach`, código da `main`): 15/15 verdes, 0 timeout; duração máxima 13,2 s. Nada passou de 20 s, mas também não repeti com taxa 8: a prova "antes" fica com a medição da SPEC-436, como a própria etapa prevê`. Se nenhum teste passar de 20 s, subir a taxa
    para 8 e repetir uma vez; se ainda assim nada estourar, registrar e seguir (a prova "antes" fica com a medição da
    SPEC-436).
-2. **Conserto:** R7 no arquivo real; a mesma sonda com o orçamento novo: `<MEDIR: 0 falhas esperadas; anotar durações>`.
+2. **Conserto:** R7 no arquivo real; a mesma sonda com o orçamento novo: `medido 10/12 (coordenador, mesma sonda sobre a branch): 15/15 verdes; duração máxima 11,6 s`.
    Apagar a sonda.
 3. **F17, artefatos (coordenador baixa, executor lê):**
    `gh run download 48377325788 -n frontend-evals-48377325788-2 -D <scratch>/f17-a2`, o mesmo para `-3` e para
@@ -332,13 +332,13 @@ Sondas (cópias de teste com CPU emulada) nunca são commitadas e são apagadas 
    o snapshot `before` dela; registrar: o elemento mais alto no ponto (pelo DOM do snapshot: há diálogo, aviso, banner
    ou dica posicionados sobre o divisor?), a caixa do `.ws-sep` naquele snapshot contra o `handle` calculado, e o
    `aria-valuenow` logo depois do `up`. Abrir **uma** vez a captura `test-failed-1.png` de cada falha. Anotar
-   `<MEDIR: para cada uma das 3 falhas, elemento no ponto do down, caixa do divisor e classificação (b), (c) ou (d)>`.
+   `lido 10/12 (coordenador; artefatos `48377325788-2`, `-3`, `48389314504-1` e mais uma falha nova, `48554874847-1`, do PR #121 sem o conserto): nas 4, `mouseMove` para (1074,1; 262,3), `down`, arrasto até x 504 e `up`; x 1074 é 74,6 % de 1440, ou seja, a caixa do `.ws-sep` foi lida antes de o divisor assentar em 50 % (x ≈ 720, onde aparece na captura). No ponto do `down` estava o conteúdo do painel direito: a captura `test-failed-1.png` mostra texto selecionado nos dois painéis. Classificação: **(b)**, divisor fora da caixa medida`.
 5. **F17, sonda local (só se o trace for inconclusivo):** cópia descartável `web/e2e/_probe-f17.spec.ts` com o F17 e
    CPU 4x via CDP;
    `npx playwright test e2e/critical-journeys.spec.ts -g "F17 workspace_modes" --project=chromium --repeat-each=10 --workers=2`
-   e a sonda com `--repeat-each=10 --workers=1`. Anotar `<MEDIR: falhas/10 de cada e 1ª linha de cada erro>`.
+   e a sonda com `--repeat-each=10 --workers=1`. Anotar `medido 10/12 (coordenador): F17 da branch `--repeat-each=10 --workers=2`: 0/10; sonda F17 com CPU 4x, `--repeat-each=10 --workers=1`: 0/10 na `main` e 0/10 na branch (a corrida não reproduz local; o trace bastou)`.
 6. Aplicar o caso da árvore. Nos casos (b) e (d), rodar o F17 novo 10 vezes
-   (`--repeat-each=10 --workers=2`): `<MEDIR: falhas/10 depois>`.
+   (`--repeat-each=10 --workers=2`): `medido 10/12 (coordenador): 0/10 (`--repeat-each=10 --workers=2`)`.
 7. **Critério de parada do F17:** no máximo duas rodadas hipótese → sonda. Depois disso vale o que o trace e as sondas
    mostraram; nada de editar o teste além da mira do ponteiro.
 
@@ -350,7 +350,7 @@ Sondas (cópias de teste com CPU emulada) nunca são commitadas e são apagadas 
 1. `cd web && npm test && npm run typecheck && npm run typecheck:e2e && npm run lint`.
 2. `npx playwright test e2e/effects.spec.ts e2e/a11y-label-in-name.spec.ts e2e/critical-journeys.spec.ts --workers=2`
    (só o escopo; o e2e completo é do coordenador no pouso).
-3. I4: `<MEDIR: grep -c "expect(" por teste em a11y-label-in-name.spec.ts e no bloco do F17, em main e na branch; os números têm de ser iguais>`.
+3. I4: `medido 10/12 (coordenador): `a11y-label-in-name.spec.ts` 15 na `main` e 15 na branch; bloco do F17 38 e 38`.
 4. I7: `bash scripts/dev/py.sh scripts/ci_eval_scope.py --base main --head HEAD` (usa `git diff main...HEAD`,
    `scripts/ci_eval_scope.py:67-77`) mostra `"protected": false` e `"frontend": true`.
 5. `bash scripts/dev/pt.sh tests/test_eval_frontend.py` (I6) e `bash scripts/dev/pt.sh --gates`.
@@ -492,3 +492,4 @@ revistas ou criadas na emenda de 10/12 e pedem novo ok do coordenador.
   (decisão 10); corrigida a leitura "3 de 3 no perf" da cabeça `08d8590d` (foram 1 no perf e 2 no F17) e a ordem das
   origens (SPEC-438 antes da SPEC-443). Status e risco não mudam.
 - 2026-12-10 — emenda aprovada (coordenador, por delegação): decisão 2 revista (p90 sobre os quadros somados), decisão 7 revista (prova estratificada por runner), decisões 9 (mira pelo localizador) e 10 (`deck-combat-342` só observado) conforme a recomendação do autor. O repositório é público, então os runs da Etapa 5 não têm custo; o `eval-gates` não tem grupo de concorrência. Artefatos do F17 (Etapa 3.3) baixados pelo coordenador em `C:/Users/guilh/AppData/Local/Temp/claude/f17-459/` (`f17-a2`, `f17-a3`, `f17-main1`).
+- 2026-12-10 — implemented: executor (`9d30804b`, `afcd5f47`) parou antes do Playwright local (classificador negou). O coordenador rodou a verificação local (effects 90, perf ×3 6/6, F17 ×10 10/10, a11y 5, rodada final 550 verdes), as sondas das Etapas 0.4, 2.5 e 3.1 a 3.6 e leu os 4 traces do F17 (caso b). Etapa 5 (CI) pendente.

@@ -79,7 +79,12 @@ o teste não falhou. Destino a decidir na spec.
 
 ## 2. Regra do R2 (H3) e reprodução local (Etapa 0.3 e 0.4)
 
-A preencher pelo executor.
+Sondas do coordenador em 10/12 (o classificador de permissões negou o Playwright ao executor). Montagem da Etapa 0.4: CPU 6x, carga paralela (`critical-journeys` × 3 num 2º servidor, 108/108 verdes), 10 repetições.
+
+- **Antes (código da `main`):** 3/10 falhas, todas de long task (2 no chat, 1 no combate), 0 de p90. p90 off/on do chat: 83,2/41,7; 62,5/27,8; 83,3/48,6; 69,5/34,8; 97,2/48,6; 90,3/48,8; 83,4/41,7; 55,6/41,6; 83,3/48,6; 48,6/21,1. O `on`, medido depois do `off`, ficou abaixo em 10 de 10: a ordem fixa favorece o `on` localmente, e a assinatura do CI (p90 `on` do chat em 50) não reproduziu.
+- **Depois (branch, ABBA, projeto isolado):** 2/10, as duas de long task, 0 de p90. p90 somado off/on: 83,2/34,7; 62,5/48,7; 83,2/41,8; 90,2/48,5; 69,5/41,5; 76,3/41,7; 48,7/20,9; 48,8/20,8; 41,6/20,8; 55,5/20,9.
+- **Leitura:** a sonda local não prova a causa do FLAKE-4 (a regra que falha a 6x é outra e a spec não a muda). Pelo critério da Etapa 5, a prova fica com o CI: 8 execuções lentas verdes, teto de 25 runs.
+- **F17:** as 3 falhas do §1 e uma nova (PR #121) têm o mesmo `down` em x 1074 (74,6 % de 1440), com o divisor assentando em ~720: caixa lida antes do fim do movimento. Caso (b); mira pelo localizador aplicada.
 
 ### 2.1 R2: H3 (regressão real de produto) descartada
 
