@@ -386,8 +386,11 @@ test("F17 workspace_modes", async ({ page, backend }) => {
   await page.keyboard.press("Enter"); await expect(sep).toHaveAttribute("aria-valuenow", "50");
 
   // R3: divisor por ponteiro (~35%) e clique nas superfícies não move o divisor.
-  const handle = (await sep.boundingBox())!;
+  // SPEC-459: mira pelo localizador. O hover espera o divisor ficar estável e falha nomeando o elemento que
+  // intercepta o ponteiro naquele ponto (antes, um `down` fora do divisor só aparecia como "recebido 50").
   const wsBox = (await page.locator(".ws").boundingBox())!;
+  await sep.hover({ position: { x: (await sep.boundingBox())!.width / 2, y: 150 } });
+  const handle = (await sep.boundingBox())!;
   await page.mouse.move(handle.x + handle.width / 2, handle.y + 150);
   await page.mouse.down();
   await page.mouse.move(wsBox.x + wsBox.width * 0.35, handle.y + 170, { steps: 6 });
