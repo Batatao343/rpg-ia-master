@@ -1,6 +1,6 @@
 # SPEC-459 — e2e-flakes-perf-effects-f17-a11y
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D7 da §8 seguem a recomendação do autor; D8: o coordenador sobe o risco para `médio` com revisor Sonnet, porque a spec muda a forma de medir de um gate de perf; os marcadores `<MEDIR:` são passos de execução das Etapas 0, 2, 3 e 5 e saem preenchidos antes do pouso; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Origem:** itens 34 (FLAKE-4) e 35 (FLAKE-5) de `docs/auditorias/followups-leva-435-451-2026-12-09.md:44-45`.
 > FLAKE-4 vem de `specs/SPEC-443-tooling-pouso-achados-dezembro.md:235,492,516` (registrado, não consertado);
@@ -10,7 +10,7 @@
 > SPEC-443 (registrou o FLAKE-4). Todas `done`.
 > **Desbloqueia:** `frontend-selective` do `eval-gates` verde sem repetição manual; pouso sem "job vermelho conhecido"
 > (SPEC-450 pousou com ele vermelho 3 vezes, `specs/SPEC-450-turno-claim-corrida-projecao-post-response.md:3`).
-> **Risco:** `baixo` (só e2e, um módulo de apoio de teste e `web/playwright.config.ts`; app intacto) → testes + lint
+> **Risco:** `médio` por decisão do coordenador na aprovação (revisor Sonnet: a spec muda a forma de medir de um gate de perf); o autor propôs `baixo` (só e2e, um módulo de apoio de teste e `web/playwright.config.ts`; app intacto) → testes + lint
 > bastam (AGENTS.md § Qualidade). Sobe para `médio` (revisor Sonnet) só se a Etapa 0 achar regressão de produto e o
 > coordenador decidir consertá-la aqui (decisão 4 da §8; a recomendação é spec própria).
 > **Requer:** coordenador: CI (Etapa 0.1 lê runs e artefatos do `eval-gates` com `gh`; Etapa 5 dispara runs com
@@ -403,3 +403,4 @@ Cada decisão tem uma recomendação; a aprovação por delegação segue a reco
 ## Histórico
 
 - 2026-12-09: `draft` escrito a partir dos itens 34 e 35 do inventário de follow-ups (autor Opus, sem execução).
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D7 da §8 seguem a recomendação do autor; D8: o coordenador sobe o risco para `médio` com revisor Sonnet, porque a spec muda a forma de medir de um gate de perf; os marcadores `<MEDIR:` são passos de execução das Etapas 0, 2, 3 e 5 e saem preenchidos antes do pouso.
