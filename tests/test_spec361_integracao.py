@@ -109,39 +109,34 @@ def test_spawn_substituta_agenda_e_job_salva_overlay(gen_on):
 
 
 def test_turno_nao_chama_llm_de_geracao(gen_on, monkeypatch):
-    """O turno com spawn desconhecido não espera o LLM de geração: zero chamada de ficha."""
-    import time
-
+    """O turno com spawn desconhecido não chama o LLM de geração (contagem de chamadas, sem relógio)."""
     import llm_setup
 
     chamadas: list[str] = []
 
-    class _Lento:
+    class _Registra:
         def with_structured_output(self, schema, **_k):
             class _B:
                 def invoke(self, messages):
                     chamadas.append(schema.__name__)
-                    if schema.__name__ in ("FichaCriaturaGerada", "EnemySchema"):
-                        time.sleep(0.4)  # o LLM de geração é lento
                     from mock_llm import MockLLM
 
                     return MockLLM().with_structured_output(schema).invoke(messages)
 
             return _B()
 
-    monkeypatch.setattr(llm_setup, "get_llm", lambda *a, **k: _Lento())
-    monkeypatch.setattr(bst, "get_llm", lambda *a, **k: _Lento())
+    monkeypatch.setattr(llm_setup, "get_llm", lambda *a, **k: _Registra())
+    monkeypatch.setattr(bst, "get_llm", lambda *a, **k: _Registra())
     state = {"game_id": "g-lat", "world": dict(ZHUR)}
-    t0 = time.perf_counter()
-    bst.generate_new_enemy("Bebedor de Odres", ODRES, state=state)
-    on_s = time.perf_counter() - t0
+    t = bst.generate_new_enemy("Bebedor de Odres", ODRES, state=state)
     assert "FichaCriaturaGerada" not in chamadas
+    assert "EnemySchema" not in chamadas
+    assert t["geracao"]["agendada"] is True
+    # controle contra asserção vazia: no legado o LLM falso está ligado e é chamado
+    fase_on = len(chamadas)
     monkeypatch.setenv("RPG_CREATURE_GEN", "legacy")
-    t0 = time.perf_counter()
     bst.generate_new_enemy("Bebedor de Odres Outro", ODRES)
-    legacy_s = time.perf_counter() - t0
-    assert "EnemySchema" in chamadas
-    assert on_s < legacy_s  # o caminho novo não é mais lento que o legado
+    assert "EnemySchema" in chamadas[fase_on:]
 
 
 def test_teto_conta_tentativa_que_falhou(gen_on, monkeypatch):
@@ -298,29 +293,35 @@ def test_drenagem_fora_do_lock_do_jogo(gen_on, monkeypatch):
     """R2-P1-2: a geração (lenta) roda numa thread daemon fora do lock; a próxima ação do mesmo
     jogo pega o lock na hora. `_execute_action` não drena mais nada sob o lock."""
     import inspect
-    import time
+    import threading
 
     import api
     import api_core
     import routes.turn
     from services import creature_gen_jobs as cgj
 
-    rodou = []
+    rodou: list[str] = []
+    comecou = threading.Event()
+    liberar = threading.Event()
 
-    def lento(payload):
-        time.sleep(0.5)
+    def preso(payload):
+        comecou.set()
+        liberar.wait(timeout=10)  # teto: nunca prende o executor para sempre
         rodou.append(payload["pedido"])
         return {"status": "fallback"}
 
-    monkeypatch.setattr(cgj, "handler", lento)
+    monkeypatch.setattr(cgj, "handler", preso)
     state = {"game_id": "g-lock", "world": dict(ZHUR)}
     bst.generate_new_enemy("Bebedor de Odres", ODRES, state=state)
-    t0 = time.perf_counter()
-    api._drain_creature_gen()
-    assert time.perf_counter() - t0 < 0.2  # devolve na hora
-    lock = api_core._game_lock("g-lock")
-    assert lock.acquire(timeout=0.1)  # a próxima ação do jogo não espera o job
-    lock.release()
+    try:
+        api._drain_creature_gen()
+        assert comecou.wait(timeout=5)  # o job começou...
+        assert rodou == []  # ...e segue preso: a função não esperou por ele
+        lock = api_core._game_lock("g-lock")
+        assert lock.acquire(blocking=False)  # a próxima ação do jogo não espera o job
+        lock.release()
+    finally:
+        liberar.set()
     cgj.aguardar_drenagem(5)
     assert rodou == [ODRES]
     assert "creature_gen" not in inspect.getsource(routes.turn._execute_action)

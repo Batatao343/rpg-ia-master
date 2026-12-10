@@ -267,19 +267,56 @@ def test_prazo_estourado_fallback(monkeypatch):
 
 
 def test_prazo_real_por_thread(monkeypatch):
-    import time as _t
+    """`gerar` volta no prazo sem esperar a thread do LLM (evento, sem comparar tempo de parede)."""
+    import threading
 
     monkeypatch.setenv("RPG_CREATURE_GEN_DEADLINE_S", "0.2")
+    comecou = threading.Event()
+    liberar = threading.Event()
+    terminou = threading.Event()
 
-    def lento():
-        _t.sleep(0.6)
+    def preso():
+        comecou.set()
+        liberar.wait(timeout=10)  # teto: nunca prende o executor compartilhado
+        terminou.set()
         return cg.FichaCriaturaGerada(**_ficha_ok())
 
-    _usar_llm(monkeypatch, _ScriptLLM([lento]))
-    t0 = _t.perf_counter()
-    res = cg.gerar(_p(), lore="")
-    assert res.caminho == "fallback"
-    assert _t.perf_counter() - t0 < 0.55
+    _usar_llm(monkeypatch, _ScriptLLM([preso]))
+    try:
+        res = cg.gerar(_p(), lore="")
+        assert res.caminho == "fallback"
+        assert "PRAZO" in res.codigos
+        assert not terminou.is_set()  # gerar voltou com a thread ainda presa
+    finally:
+        liberar.set()
+        assert terminou.wait(timeout=5)  # libera a vaga do executor para o teste seguinte
+
+
+def test_testes_do_gerador_sem_teto_de_relogio():
+    """Inventario de source (caso c, TESTES.md): SPEC-458 I5 - nenhum dos tres testes de
+    prazo/latencia compara tempo de parede; so uma varredura de AST prova isso."""
+    import ast
+    from pathlib import Path
+
+    here = Path(__file__).parent
+    alvos = {
+        "test_spec361_gate.py": "test_prazo_real_por_thread",
+        "test_spec361_integracao.py": (
+            "test_turno_nao_chama_llm_de_geracao",
+            "test_drenagem_fora_do_lock_do_jogo",
+        ),
+    }
+    achados: list[str] = []
+    for arquivo, nomes in alvos.items():
+        nomes = (nomes,) if isinstance(nomes, str) else nomes
+        tree = ast.parse((here / arquivo).read_text(encoding="utf-8"))
+        for fn in ast.walk(tree):
+            if isinstance(fn, ast.FunctionDef) and fn.name in nomes:
+                for cmp in (n for n in ast.walk(fn) if isinstance(n, ast.Compare)):
+                    src = ast.unparse(cmp)
+                    if "perf_counter" in src or "monotonic" in src or "time.time" in src:
+                        achados.append(f"{arquivo}::{fn.name}: {src}")
+    assert not achados
 
 
 def test_fallbackllm_guard(monkeypatch):
