@@ -31,12 +31,27 @@ class PoolImmutableError(ValueError):
     """Tentativa de alterar o conteúdo de uma entrada promovida (R26)."""
 
 
+class PoolStatusConflict(ValueError):
+    """`update(..., expect_status=X)` encontrou a linha em outro status (SPEC-454 R1)."""
+
+    def __init__(self, entry_id: str, current: PoolStatus) -> None:
+        super().__init__(f"status atual {current.value} != esperado")
+        self.entry_id = entry_id
+        self.current = current
+
+
 class SharedPoolStore(Protocol):
     def insert(self, entry: SharedPoolEntry) -> None: ...
 
     def get(self, entry_id: str) -> SharedPoolEntry | None: ...
 
-    def update(self, entry_id: str, fields: dict[str, Any]) -> SharedPoolEntry: ...
+    def update(
+        self,
+        entry_id: str,
+        fields: dict[str, Any],
+        *,
+        expect_status: PoolStatus | None = None,
+    ) -> SharedPoolEntry: ...
 
     def select(
         self,
@@ -106,13 +121,21 @@ class JsonSharedPoolStore:
             raw = self._load().get(entry_id)
         return SharedPoolEntry.model_validate(raw) if raw else None
 
-    def update(self, entry_id: str, fields: dict[str, Any]) -> SharedPoolEntry:
+    def update(
+        self,
+        entry_id: str,
+        fields: dict[str, Any],
+        *,
+        expect_status: PoolStatus | None = None,
+    ) -> SharedPoolEntry:
         with self._lock:
             entries = self._load()
             raw = entries.get(entry_id)
             if raw is None:
                 raise KeyError(entry_id)
             current = SharedPoolEntry.model_validate(raw)
+            if expect_status is not None and current.status != expect_status:
+                raise PoolStatusConflict(entry_id, current.status)
             _check_immutable(current, fields)
             merged = SharedPoolEntry.model_validate({**current.model_dump(mode="json"), **fields})
             entries[entry_id] = self._dump(merged)

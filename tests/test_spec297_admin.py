@@ -184,6 +184,7 @@ def test_reprocess_dry_run_changes_nothing_and_prints_counts_only(tmp_path, caps
     raw = capsys.readouterr().out
     out = json.loads(raw.strip().splitlines()[-1])
     assert out["mode"] == "dry-run" and out["candidates"] == 3 and out["restored"] == 0
+    assert out["skipped"] == {"status_changed": 0, "missing": 0}
     assert out["by_code"] == {
         "schema_bad_id/id": 1,
         "schema_too_long/appearance": 1,
@@ -202,12 +203,137 @@ def test_reprocess_limit_and_idempotent(tmp_path, capsys, caplog):
         pool_admin.main(["reprocess", "--apply", "--limit", "2"], store=store)
     assert _last_json(capsys)["restored"] == 2
     text = _log_text(caplog)
-    assert text.count("old_code") == 2 and "Mor-Than" not in text  # `action` e redigido no log
+    assert text.count("old_code") == 2 and "Mor-Than" not in text
+    assert {e["op"] for e in _admin_events(caplog)} == {"reprocess"}  # SPEC-454 R6/R7
     pool_admin.main(["reprocess", "--apply"], store=store)
     assert _last_json(capsys)["restored"] == 1
     pool_admin.main(["reprocess", "--apply"], store=store)  # segunda execução encontra 0
     out = _last_json(capsys)
     assert out["candidates"] == 0 and out["restored"] == 0
+
+
+def _events(caplog, name: str) -> list[dict]:
+    out = []
+    for rec in caplog.records:
+        try:
+            data = json.loads(rec.getMessage())
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get("event") == name:
+            out.append(data)
+    return out
+
+
+def _admin_events(caplog) -> list[dict]:
+    return _events(caplog, "pool.admin_action")
+
+
+def _spy_after_select(store, hook):
+    """Depois de devolver a selecao do `reprocess`, roda `hook` (uma vez): a janela da corrida."""
+    real = store.select
+    fired: list[int] = []
+
+    def spy(**kw):
+        out = real(**kw)
+        if not fired:
+            fired.append(1)
+            hook()
+        return out
+
+    store.select = spy
+
+
+def test_reprocess_skips_entry_vetoed_after_selection(tmp_path, capsys):
+    """SPEC-454 R4/I2: veto entre a selecao e o restore nao e desfeito."""
+    store = make_store(tmp_path)
+    _seed_reprocess(store)
+    _spy_after_select(store, lambda: sp.admin_veto(store, "pool_npc_ok2", "motivo-do-dono"))
+    pool_admin.main(["reprocess", "--apply"], store=store)
+    out = _last_json(capsys)
+    assert out["restored"] == 2 and out["skipped"] == {"status_changed": 1, "missing": 0}
+    kept = store.get("pool_npc_ok2")
+    assert kept.status == PoolStatus.VETOED and kept.veto_reason == "motivo-do-dono"
+    assert store.get("pool_npc_ok1").status == PoolStatus.HELD
+    assert store.get("pool_npc_ok3").status == PoolStatus.HELD
+
+
+def test_reprocess_counts_missing_entry(tmp_path, capsys):
+    """Exclusao de conta entre a selecao e o restore: nao aborta o laco."""
+    store = make_store(tmp_path)
+    _seed_reprocess(store)
+
+    def drop():
+        entries = store._load()
+        del entries["pool_npc_ok2"]
+        store._save(entries)
+
+    _spy_after_select(store, drop)
+    pool_admin.main(["reprocess", "--apply"], store=store)
+    out = _last_json(capsys)
+    assert out["restored"] == 2 and out["skipped"] == {"status_changed": 0, "missing": 1}
+    assert store.get("pool_npc_ok2") is None
+
+
+def test_reprocess_twice_concurrent_is_idempotent(tmp_path, capsys, caplog):
+    store = make_store(tmp_path)
+    _seed_reprocess(store)
+    _spy_after_select(store, lambda: pool_admin.reprocess(store, apply=True))
+    with caplog.at_level(logging.DEBUG):
+        pool_admin.main(["reprocess", "--apply"], store=store)
+    out = _last_json(capsys)
+    assert out["restored"] == 0 and out["skipped"] == {"status_changed": 3, "missing": 0}
+    assert len(_admin_events(caplog)) == 3  # so o reprocess de dentro escreveu
+
+
+def test_veto_after_restore_wins(tmp_path):
+    store = make_store(tmp_path)
+    _rejected(store, "pool_npc_w", [_f("schema_bad_id", "id")])
+    sp.admin_restore(store, "pool_npc_w", expect_status=PoolStatus.REJECTED)
+    sp.admin_veto(store, "pool_npc_w", "depois")
+    assert store.get("pool_npc_w").status == PoolStatus.VETOED
+
+
+def test_reprocess_logs_one_admin_action_per_entry(tmp_path, capsys, caplog):
+    store = make_store(tmp_path)
+    _seed_reprocess(store)
+    with caplog.at_level(logging.DEBUG):
+        pool_admin.main(["reprocess", "--apply", "--limit", "2"], store=store)
+    capsys.readouterr()
+    events = _admin_events(caplog)
+    assert len(events) == 2 and {e["op"] for e in events} == {"reprocess"}
+    assert all(e["old_code"] for e in events)
+
+
+def test_reprocess_skipped_log_has_no_content(tmp_path, capsys, caplog):
+    store = make_store(tmp_path)
+    _seed_reprocess(store)
+    _spy_after_select(store, lambda: sp.admin_veto(store, "pool_npc_ok2", "motivo-secreto-123"))
+    with caplog.at_level(logging.DEBUG):
+        pool_admin.main(["reprocess", "--apply"], store=store)
+    capsys.readouterr()
+    [skipped] = _events(caplog, "pool.reprocess_skipped")
+    assert skipped["entry_id"] == "pool_npc_ok2" and skipped["status"] == "vetoed"
+    assert skipped["reason"] == "status_changed"
+    text = _log_text(caplog)
+    for secret in ("motivo-secreto-123", "Mor-Than", "Alfa Um", "Beta Dois"):
+        assert secret not in text
+
+
+def test_admin_action_logs_op_for_each_action(tmp_path, capsys, caplog):
+    """SPEC-454 R6: `op` aparece literal (o antigo `action` saia `[REDACTED]`)."""
+    store = make_store(tmp_path)
+    store.insert(entry(entry_id="pool_npc_o1", name="Omega Um"))
+    store.insert(entry(entry_id="pool_npc_o2", name="Omega Dois"))
+    _rejected(store, "pool_npc_o3", [_f("schema_bad_id", "id")])
+    with caplog.at_level(logging.DEBUG):
+        pool_admin.main(["veto", "pool_npc_o1", "--reason", "r"], store=store)
+        pool_admin.main(["restore", "pool_npc_o1"], store=store)
+        pool_admin.main(["retire", "pool_npc_o2"], store=store)
+        pool_admin.main(["reprocess", "--apply"], store=store)
+    capsys.readouterr()
+    lines = [r.getMessage() for r in caplog.records if "pool.admin_action" in r.getMessage()]
+    assert {json.loads(line)["op"] for line in lines} == {"veto", "restore", "retire", "reprocess"}
+    assert not any("[REDACTED]" in line for line in lines)
 
 
 def test_pool_admin_runs_under_system_caller(tmp_path, capsys):

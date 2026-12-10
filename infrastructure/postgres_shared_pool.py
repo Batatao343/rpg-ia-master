@@ -18,7 +18,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from infrastructure.shared_pool_store import _check_immutable
+from infrastructure.shared_pool_store import PoolStatusConflict, _check_immutable
 from services.shared_pool_models import PoolNamespace, PoolStatus, SharedPoolEntry
 
 _COLUMNS = (
@@ -124,7 +124,13 @@ class PostgresSharedPoolStore:
             ).fetchone()
         return _row_to_entry(row) if row else None
 
-    def update(self, entry_id: str, fields: dict[str, Any]) -> SharedPoolEntry:
+    def update(
+        self,
+        entry_id: str,
+        fields: dict[str, Any],
+        *,
+        expect_status: PoolStatus | None = None,
+    ) -> SharedPoolEntry:
         from psycopg.types.json import Jsonb
 
         # Conteúdo (document/name/legend/seed) NUNCA é atualizável por esta porta.
@@ -146,7 +152,10 @@ class PostgresSharedPoolStore:
             ).fetchone()
             if row is None:
                 raise KeyError(entry_id)
-            _check_immutable(_row_to_entry(row), fields)
+            locked = _row_to_entry(row)
+            if expect_status is not None and locked.status != expect_status:
+                raise PoolStatusConflict(entry_id, locked.status)  # SPEC-454 R2(a), sob o lock
+            _check_immutable(locked, fields)
             sets, values = [], []
             for key, value in fields.items():
                 if key == "embedding":
@@ -159,10 +168,13 @@ class PostgresSharedPoolStore:
                     sets.append(f"{key}=%s")
                     values.append(value.value if hasattr(value, "value") else value)
             if sets:
-                db.execute(
-                    f"update app.shared_pool set {', '.join(sets)} where entry_id=%s",
-                    (*values, entry_id),
+                guard = " and status=%s" if expect_status is not None else ""
+                args = (*values, entry_id) + ((expect_status.value,) if guard else ())
+                done = db.execute(
+                    f"update app.shared_pool set {', '.join(sets)} where entry_id=%s{guard}", args
                 )
+                if guard and done.rowcount != 1:  # SPEC-454 R2(b): garantia no proprio UPDATE
+                    raise PoolStatusConflict(entry_id, locked.status)
             fresh = db.execute(
                 f"select {_COLUMNS} from app.shared_pool where entry_id=%s", (entry_id,)
             ).fetchone()

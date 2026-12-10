@@ -8,12 +8,13 @@ Uso (legacy; em hosted, rodar com a conexão de sistema configurada no runtime):
   bash scripts/dev/py.sh scripts/pool_admin.py retire <entry_id>
   bash scripts/dev/py.sh scripts/pool_admin.py reprocess [--dry-run | --apply] [--limit N]
 
-Cada ação gera o log `pool.admin_action` (sem conteúdo). O veto só tira a entrada do
+Cada ação gera o log `pool.admin_action` (campo `op`, sem conteúdo). O veto só tira a entrada do
 pool para jogos NOVOS: cópias já materializadas em saves ficam (decisão D2).
 
 `reprocess` (SPEC-441 R14) devolve a `held` as NPC rejeitadas SÓ por formato (`schema_too_long` em
 persona/appearance/role, `schema_bad_id` em id) que cabem nas regras atuais; o padrão é `--dry-run`
-(só contagens por código, nunca nome nem texto).
+(só contagens por código, nunca nome nem texto). Com `--apply` só restaura quem ainda está
+`rejected` (SPEC-454): vetada/apagada no meio do caminho é pulada e contada em `skipped`.
 """
 
 from __future__ import annotations
@@ -62,7 +63,6 @@ def _format_only_findings(entry) -> list[str] | None:
 
 def reprocess(store, *, apply: bool, limit: int | None = None) -> dict:
     """R14: seleciona (e, com `apply`, restaura) NPC rejeitadas só por formato que hoje cabem."""
-    from observability.telemetry import log_event
     from services.shared_pool_models import PoolNamespace, PoolStatus
     from services.shared_pool_validators import validate_schema
 
@@ -75,24 +75,51 @@ def reprocess(store, *, apply: bool, limit: int | None = None) -> dict:
         for key in set(keys):
             by_code[key] = by_code.get(key, 0) + 1
     picked = candidates[: max(0, int(limit))] if limit is not None else candidates
+    restored, skipped = 0, {"status_changed": 0, "missing": 0}
     if apply:
         for entry in picked:
-            old_code = str((entry.evaluation or {}).get("code", ""))
-            shared_pool.admin_restore(store, entry.entry_id)
-            log_event(
-                "pool",
-                "admin_action",
-                action="reprocess",
-                entry_id=entry.entry_id,
-                old_code=old_code,
-            )
+            reason = _restore_one(store, entry)
+            if reason is None:
+                restored += 1
+            else:
+                skipped[reason] += 1
     return {
         "mode": "apply" if apply else "dry-run",
         "candidates": len(candidates),
         "selected": len(picked),
-        "restored": len(picked) if apply else 0,
+        "restored": restored,
+        "skipped": skipped,
         "by_code": dict(sorted(by_code.items())),
     }
+
+
+def _restore_one(store, entry) -> str | None:
+    """Restaura so se ainda `rejected` (SPEC-454: veto do dono vence). None = restaurada."""
+    from infrastructure.shared_pool_store import PoolStatusConflict
+    from observability.telemetry import log_event
+    from services.shared_pool_models import PoolStatus
+
+    try:
+        shared_pool.admin_restore(
+            store,
+            entry.entry_id,
+            expect_status=PoolStatus.REJECTED,
+            op="reprocess",
+            old_code=str((entry.evaluation or {}).get("code", "")),
+        )
+    except PoolStatusConflict as exc:
+        log_event(
+            "pool",
+            "reprocess_skipped",
+            entry_id=entry.entry_id,
+            reason="status_changed",
+            status=exc.current.value,
+        )
+        return "status_changed"
+    except KeyError:
+        log_event("pool", "reprocess_skipped", entry_id=entry.entry_id, reason="missing")
+        return "missing"
+    return None
 
 
 def main(argv: list[str] | None = None, store=None) -> int:

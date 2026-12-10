@@ -470,3 +470,105 @@ def test_rollback_regrants_base_select_local(db_contract):
     _as_system(db)
     db.execute(text)  # (a)+(b): a view sai e o tenant segue lendo a tabela base
     assert db.execute("select to_regclass('app.shared_pool_tenant') t").fetchone()["t"] is None
+
+
+# --- SPEC-454: `update(expect_status=...)` (veto do dono vence o reprocess) -----------------------
+def test_update_expect_status_conflict_local(db, store):
+    from infrastructure.shared_pool_store import PoolStatusConflict
+    from services.shared_pool_models import PoolStatus
+
+    _as_system(db)
+    _insert_sql(db, entry(entry_id="pool_npc_x454", status="vetoed", owner=uuid4()))
+    before = store.get("pool_npc_x454")
+    with pytest.raises(PoolStatusConflict) as exc:
+        store.update("pool_npc_x454", {"status": "held"}, expect_status=PoolStatus.REJECTED)
+    assert exc.value.current == PoolStatus.VETOED
+    assert store.get("pool_npc_x454") == before
+    ok = store.update("pool_npc_x454", {"status": "held"}, expect_status=PoolStatus.VETOED)
+    assert ok.status == PoolStatus.HELD
+
+
+def test_restore_waits_for_veto_and_refuses_local():
+    """Corrida real: veto com transacao ABERTA na linha; o restore espera o lock e recusa."""
+    import threading
+    import time
+
+    psycopg = pytest.importorskip("psycopg")
+    from psycopg.rows import dict_row
+
+    dsn = os.getenv("RPG_TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("RPG_TEST_DATABASE_URL absent")
+    from infrastructure.postgres_shared_pool import PostgresSharedPoolStore
+    from infrastructure.shared_pool_store import PoolStatusConflict
+    from services import shared_pool as sp
+    from services.shared_pool_models import PoolStatus
+
+    owner = uuid4()
+    eid = f"pool_npc_rc{uuid4().hex[:8]}"
+    with psycopg.connect(dsn, row_factory=dict_row, autocommit=True) as setup:
+        if setup.execute("select to_regclass('app.shared_pool') t").fetchone()["t"] is None:
+            setup.execute(
+                Path("supabase/migrations/20261024100000_shared_pool.sql").read_text(
+                    encoding="utf-8"
+                )
+            )
+        _insert_sql(setup, entry(entry_id=eid, status="rejected", owner=owner, name="Rc Teste"))
+    result: dict = {}
+    try:
+        with (
+            psycopg.connect(dsn, row_factory=dict_row) as holder,
+            psycopg.connect(dsn, row_factory=dict_row, autocommit=True) as worker,
+            psycopg.connect(dsn, row_factory=dict_row, autocommit=True) as probe,
+        ):
+            # o dono vetou: UPDATE feito, transacao ainda nao commitada (linha travada)
+            holder.execute(
+                "update app.shared_pool set status='vetoed', veto_reason='dono' where entry_id=%s",
+                (eid,),
+            )
+
+            class Pool:
+                def connection(self):
+                    return nullcontext(worker)
+
+            def restore():
+                try:
+                    sp.admin_restore(
+                        PostgresSharedPoolStore(Pool()),
+                        eid,
+                        expect_status=PoolStatus.REJECTED,
+                        op="reprocess",
+                    )
+                except (
+                    PoolStatusConflict,
+                    KeyError,
+                    ValueError,
+                ) as exc:  # afirmado na thread principal
+                    result["exc"] = exc
+
+            thread = threading.Thread(target=restore, daemon=True)
+            thread.start()
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:  # o restore tem de estar ESPERANDO o lock
+                waiting = probe.execute(
+                    "select 1 from pg_stat_activity where wait_event_type='Lock' "
+                    "and datname=current_database() and pid<>pg_backend_pid()"
+                ).fetchone()
+                if waiting:
+                    break
+                time.sleep(0.05)
+            assert waiting, "restore nao ficou esperando o lock da linha"
+            assert thread.is_alive()
+            holder.commit()
+            thread.join(timeout=10)
+            assert not thread.is_alive()
+        assert isinstance(result.get("exc"), PoolStatusConflict)
+        assert result["exc"].current == PoolStatus.VETOED
+        with psycopg.connect(dsn, row_factory=dict_row, autocommit=True) as check:
+            row = check.execute(
+                "select status, veto_reason from app.shared_pool where entry_id=%s", (eid,)
+            ).fetchone()
+        assert row["status"] == "vetoed" and row["veto_reason"] == "dono"
+    finally:
+        with psycopg.connect(dsn, autocommit=True) as cleanup:
+            cleanup.execute("delete from app.shared_pool where origin_owner_id=%s", (owner,))

@@ -711,11 +711,20 @@ def admin_veto(store, entry_id: str, reason: str) -> SharedPoolEntry:
     entry = store.update(
         entry_id, {"status": PoolStatus.VETOED.value, "veto_reason": str(reason)[:200]}
     )
-    log_event("pool", "admin_action", action="veto", entry_id=entry_id)
+    log_event("pool", "admin_action", op="veto", entry_id=entry_id)
     return entry
 
 
-def admin_restore(store, entry_id: str, *, now: datetime | None = None) -> SharedPoolEntry:
+def admin_restore(
+    store,
+    entry_id: str,
+    *,
+    now: datetime | None = None,
+    expect_status: PoolStatus | None = None,
+    op: str = "restore",
+    old_code: str | None = None,
+) -> SharedPoolEntry:
+    """`expect_status` (SPEC-454): so restaura se a linha ainda estiver nesse status (atomico)."""
     now = now or _utcnow()
     entry = store.update(
         entry_id,
@@ -727,14 +736,18 @@ def admin_restore(store, entry_id: str, *, now: datetime | None = None) -> Share
             "evaluation": None,
             "duplicate_of": None,
         },
+        **({"expect_status": expect_status} if expect_status is not None else {}),
     )
-    log_event("pool", "admin_action", action="restore", entry_id=entry_id)
+    if old_code is None:
+        log_event("pool", "admin_action", op=op, entry_id=entry_id)
+    else:
+        log_event("pool", "admin_action", op=op, entry_id=entry_id, old_code=old_code)
     return entry
 
 
 def admin_retire(store, entry_id: str) -> SharedPoolEntry:
     entry = store.update(entry_id, {"status": PoolStatus.RETIRED.value})
-    log_event("pool", "admin_action", action="retire", entry_id=entry_id)
+    log_event("pool", "admin_action", op="retire", entry_id=entry_id)
     return entry
 
 

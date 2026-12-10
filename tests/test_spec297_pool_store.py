@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from infrastructure.shared_pool_store import PoolImmutableError
+from infrastructure.shared_pool_store import PoolImmutableError, PoolStatusConflict
 from services import shared_pool as sp
 from services.shared_pool_models import PoolNamespace, PoolStatus
 from tests.spec297_support import NOW, OWNER_A, OWNER_B, entry, make_store, npc_doc, seed
@@ -149,3 +149,28 @@ def test_candidates_empty_unless_on(tmp_path, monkeypatch):
     for mode in ("off", "shadow"):
         monkeypatch.setenv("RPG_SHARED_POOL", mode)
         assert _cands(store) == []
+
+
+def test_update_expect_status_conflict_leaves_row(tmp_path):
+    """SPEC-454 R1: status diferente do esperado recusa e nao toca na linha."""
+    store = make_store(tmp_path)
+    store.insert(entry(entry_id="pool_npc_c", status=PoolStatus.VETOED, veto_reason="x"))
+    before = store.get("pool_npc_c")
+    with pytest.raises(PoolStatusConflict) as exc:
+        store.update("pool_npc_c", {"status": "held"}, expect_status=PoolStatus.REJECTED)
+    assert exc.value.current == PoolStatus.VETOED and exc.value.entry_id == "pool_npc_c"
+    assert isinstance(exc.value, ValueError)
+    assert store.get("pool_npc_c") == before
+
+
+def test_update_expect_status_match_writes(tmp_path):
+    store = make_store(tmp_path)
+    store.insert(entry(entry_id="pool_npc_m", status=PoolStatus.REJECTED))
+    got = store.update("pool_npc_m", {"status": "held"}, expect_status=PoolStatus.REJECTED)
+    assert got.status == PoolStatus.HELD and store.get("pool_npc_m").status == PoolStatus.HELD
+
+
+def test_update_without_expect_status_unchanged(tmp_path):
+    store = make_store(tmp_path)
+    store.insert(entry(entry_id="pool_npc_u", status=PoolStatus.VETOED))
+    assert store.update("pool_npc_u", {"status": "held"}).status == PoolStatus.HELD

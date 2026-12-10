@@ -300,7 +300,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `playtest.fallback` | — |
 | `plot.catalog_invalid` | `error` |
 | `plot.fallback` | — |
-| `pool.admin_action` | `action`, `entry_id`, `old_code` |
+| `pool.admin_action` | `entry_id`, `old_code`, `op` |
 | `pool.awaiting_curator` | `entry_id` |
 | `pool.cast_offered` | `count` |
 | `pool.cast_used` | `entry_id` |
@@ -317,6 +317,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `pool.region_lookup_failed` | `error` |
 | `pool.region_summary_failed` | `error` |
 | `pool.rejected` | `code`, `entry_id` |
+| `pool.reprocess_skipped` | `entry_id`, `reason`, `status` |
 | `pool.request_role_applied` | `role` |
 | `pool.store_runtime_unavailable` | `error` |
 | `pool.submit_capped` | `namespace` |

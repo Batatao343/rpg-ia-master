@@ -1,6 +1,6 @@
 # SPEC-454 — Pool: `reprocess` não desfaz veto, `pool.admin_action` diz a ação, I1 com o prompt inteiro
 
-> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D8 da §8 seguem a recomendação do autor; a guarda em `promote_due` e `apply_curator_verdicts` (D6) vai para spec própria; veto do dono segue possível) · antes `draft`
+> **Status:** `implemented` (09/12, executor; falta só o JUnit do `audit-local` com os dois `_local` executados) · antes `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D8 da §8 seguem a recomendação do autor; a guarda em `promote_due` e `apply_curator_verdicts` (D6) vai para spec própria; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-297 `done` (pool, `pool_admin`), SPEC-441 (`in-progress`; o `reprocess` do R14 já está na `main` em `2984b6f2`; esta spec não depende do fecho do R15).
 > **Desbloqueia:** qualquer `pool_admin.py reprocess --apply` com moderação concorrente (produção, e o `reprocess` das rejeições `eval_lore` que a SPEC-464 prevê no staging, `docs/spec441/README.md:68-70`); fecha os itens 15, 16 e 17 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:25-27`.
@@ -262,14 +262,14 @@ Antes do primeiro teste, ler as seções concorrência, sql-rls e persistência 
 
 ## 5. Critérios de aceite
 
-- [ ] R1–R9 cobertos pelos testes da §4; I1–I6 verdes
-- [ ] Os testes do campo `Evidência` vermelhos na `main` (saída no hand-back) e verdes na branch; mutação da Etapa 4 registrada
+- [x] R1–R9 cobertos pelos testes da §4; I1–I6 verdes (admin+store+promotion+generation+registry+redaction: 69 passed; `--gates`: 34 passed)
+- [x] Os testes do campo `Evidência` vermelhos na `main` e verdes na branch (testes escritos antes do código: `PoolStatusConflict` inexistente / `KeyError: 'skipped'` / `KeyError: 'op'`); mutação da Etapa 4: `Create NPC` -> `Create an NPC` em `agents/npc.py:513` deixa o teste antigo verde e o novo vermelho; mutação desfeita
 - [ ] `audit-local` verde com `test_update_expect_status_conflict_local` e `test_restore_waits_for_veto_and_refuses_local` executados (JUnit, sem skip)
-- [ ] Catálogo de eventos regenerado; `tests/test_log_event_registry.py` verde; `_SENSITIVE_KEYS` sem diff
-- [ ] `agents/npc.py`, `services/shared_pool_validators.py`, `supabase/migrations/` sem diff; `services/shared_pool.py` ≤ 1.000 linhas; `size_budget.py` limpo
+- [x] Catálogo de eventos regenerado; `tests/test_log_event_registry.py` verde; `_SENSITIVE_KEYS` sem diff
+- [x] `agents/npc.py`, `services/shared_pool_validators.py`, `supabase/migrations/` sem diff; `services/shared_pool.py` ≤ 1.000 linhas; `size_budget.py` limpo (`services/shared_pool.py` 958 linhas)
 - [ ] `uv run pytest` verde (suíte completa, no pouso, pelo coordenador)
-- [ ] Nenhum `with_structured_output` novo (guard de FallbackLLM não se aplica)
-- [ ] Saves antigos carregam: nenhum campo persistido novo em save nem em `app.shared_pool`
+- [x] Nenhum `with_structured_output` novo (guard de FallbackLLM não se aplica)
+- [x] Saves antigos carregam: nenhum campo persistido novo em save nem em `app.shared_pool`
 
 ## 6. Smoke test com LLM real
 
@@ -348,6 +348,13 @@ pelo `audit-local`; aprovação pelo coordenador por delegação, seguindo a rec
 - **D8 — Smoke no staging.** (a) só `--dry-run` opcional; (b) veto + `reprocess --apply` encenado no
   staging. **Recomendação: (a).** (b) muda dados compartilhados do staging para provar o que o
   `audit-local` prova em transação descartável.
+
+## Desvios
+
+- `admin_action` com `old_code`: para o gerador de catálogo ver `old_code` como campo, `admin_restore` tem duas chamadas explícitas de `log_event` (com e sem `old_code`) em vez de `**extra`.
+- `PoolStatusConflict` no caminho R2(b) (rowcount 0) usa o status lido sob o lock, não relido.
+- Teste interleaved: a thread captura só `PoolStatusConflict`/`KeyError`/`ValueError` (BLE001).
+- `test_restore_waits_for_veto_and_refuses_local` e `test_update_expect_status_conflict_local` não rodaram aqui (sem Postgres, D-36): coletam e ficam `skipped`.
 
 ## Histórico
 

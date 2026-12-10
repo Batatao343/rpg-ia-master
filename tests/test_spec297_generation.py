@@ -264,11 +264,29 @@ def test_generated_npc_document_passes_schema(monkeypatch, pool_on, name):
     assert validate_schema(e) == []
 
 
+_PROMPT_POOL_OFF = (
+    "\n            <role>RPG Character Designer</role>\n"
+    "            <lore></lore>\n"
+    "            <task>Create NPC 'Élia'. Include all 6 attributes and a detailed persona.</task>\n"
+    "            \n"
+    f"Context: Cena: {SCENE}"
+)
+
+
 def test_generator_unchanged_with_pool_off(monkeypatch):
     monkeypatch.setenv("RPG_SHARED_POOL", "off")
     llm = RecordingLLM()
     monkeypatch.setattr(npc_mod, "get_llm", lambda *a, **k: llm)
-    monkeypatch.setattr(npc_mod, "query_rag", lambda *a, **k: "")
+    rag_calls: list = []
+
+    def fake_rag(*a, **k):
+        rag_calls.append((a, k))
+        return ""
+
+    monkeypatch.setattr(npc_mod, "query_rag", fake_rag)
     monkeypatch.setattr(npc_mod, "save_npc_template", lambda d: None)
     data = npc_mod.generate_new_npc("Élia", f"Cena: {SCENE}", game_id="game-a")
-    assert data["id"] == "npc_élia" and SCENE in llm.prompts[0]
+    assert data["id"] == "npc_élia"
+    # SPEC-454 R9 / SPEC-441 I1: prompt inteiro (sistema + humano), nao so a presenca da cena
+    assert llm.prompts == [_PROMPT_POOL_OFF]
+    assert rag_calls == [((f"Élia Cena: {SCENE}",), {"index_name": "lore"})]
