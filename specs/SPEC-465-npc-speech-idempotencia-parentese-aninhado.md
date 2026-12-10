@@ -1,6 +1,6 @@
 # SPEC-465 — npc-speech-idempotencia-parentese-aninhado
 
-> **Status:** `draft`
+> **Status:** `approved` (09/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11); veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-09 · **Atualizada:** 2026-12-09
 > **Depende de:** SPEC-437 (`done`: marcação da fala de NPC, invariantes I3/I4, `specs/SPEC-437-npc-falha-do-ator-nao-vira-fala-e-aspas.md:128-130,157-161`), SPEC-460 (`done` em `870de348`: aspa colada depois de pontuação e par de aspas curvas, `specs/SPEC-460-polimento-retrato-vorrnak-aspas-nota-fila.md:36-45`).
 > **Desbloqueia:** fecha o item 41 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:51` (contraexemplo de I4 que a SPEC-460 deixou fora de escopo, `specs/SPEC-460-…md:64`) e três variantes: as famílias B e C, achadas nesta autoria, e a D, cenas coladas, incluída na emenda de 09-10/12 (§1).
@@ -241,3 +241,4 @@ Não se aplica. A mudança é determinística e não passa por structured output
 
 - 2026-12-09: draft (autor: spec-author Opus), a partir do item 41 de `docs/auditorias/followups-leva-435-451-2026-12-09.md:51`, com a análise de variantes do §1 e do §3.2.
 - 2026-12-09/10: decisões D1 a D4 pelo coordenador, por delegação do dono. Emenda pedida na D4: a família D (cenas coladas) entra no escopo com R10, R11, as linhas 31 a 34 do R5, o I5, a asserção (iv) do R6, o defeito (5) do oráculo e os mutantes m6 e m7. Status segue `draft`.
+- 2026-12-09 — approved (coordenador, por delegação): D1 a D3 da §8 seguem a recomendação do autor; D4 ajustada pelo coordenador: três limites ficam fixados por teste e as cenas coladas entram no escopo (família D, R10 e R11).
