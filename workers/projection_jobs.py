@@ -71,13 +71,14 @@ def apply_projection(
         entry = drained["projection_state"]["summary"]
         document, digest, view = PostgresGameStore._prepare(drained)
         with admin_connection(pool) as connection, connection.transaction():
-            require_job_fence(connection)
+            # SPEC-455 R8: G antes do fence (que pede X); o turno faz G -> X, nunca X -> G
             current = connection.execute(
                 """select version,active_operation_id,
                   coalesce(active_lease_until > now(), false) as busy
                 from app.games where id=%s and owner_id=%s for update""",
                 (game_id, owner_id),
             ).fetchone()
+            require_job_fence(connection)
             if (
                 not current
                 or int(current["version"]) != version

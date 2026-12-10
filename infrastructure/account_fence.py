@@ -1,6 +1,12 @@
 """Cerca de conta: lock advisory que os triggers de escrita e a exclusao de conta compartilham.
 
 SPEC-447/449. Nao abre conexao; recebe a do chamador.
+
+SPEC-455: ordem global de locks, G -> X -> {J, P, M, A, O, SP}, e S -> X (`fulfill`). G e a linha do
+jogo; X, este lock de conta; J/P/M/A/O/SP, as linhas de jobs, compras, memoria, arte, operacoes e
+pool. Proibido: segurar J ou P de um dono e esperar X (ciclo com `begin(X)` e com o `heartbeat`
+do job); segurar X e esperar G (ciclo com o commit/claim do turno). Tolerado: segurar G/M/A/O/SP
+e esperar X (so fecha com `finish`, cuja vitima se recupera no cron).
 """
 
 from __future__ import annotations

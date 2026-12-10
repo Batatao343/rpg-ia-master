@@ -216,6 +216,17 @@ def _lock_job_owner(connection, where_sql: str, params: tuple) -> None:
     )
 
 
+def require_running_owner_first(connection, job_id: UUID, lease_token: UUID) -> dict[str, Any]:
+    """SPEC-455: fence de job na ordem G -> X -> J (dono antes da linha do job).
+
+    Para escritas derivadas de handler (`require_job_fence`, uso de provider): travar J antes de
+    X fecha ciclo com `begin` (X -> J) e com o `heartbeat` do proprio job (X -> J). Quem ja
+    segura G (jogo) o pega ANTES de chamar aqui; nenhum caminho pega G depois de X.
+    """
+    _lock_job_owner(connection, _BY_ID, (job_id,))
+    return PostgresJobQueue._require_running(connection, job_id, lease_token)
+
+
 class PostgresJobQueue:
     def __init__(self, pool: PostgresPool, *, lease_seconds: int = 90) -> None:
         if lease_seconds <= 0:

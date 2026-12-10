@@ -29,6 +29,6 @@ def require_job_fence(connection: Any) -> None:
     """Lock the job through publication; direct maintenance calls have no job."""
     job = _current.get()
     if job is not None:
-        from infrastructure.postgres_jobs import PostgresJobQueue
+        from infrastructure.postgres_jobs import require_running_owner_first
 
-        PostgresJobQueue._require_running(connection, job.job_id, job.lease_token)
+        require_running_owner_first(connection, job.job_id, job.lease_token)

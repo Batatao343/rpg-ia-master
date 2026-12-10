@@ -145,3 +145,68 @@ def test_spec234_profile_ensure_migrate_and_isolation():
                 ([profile, other_profile],),
             )
         pool.close()
+
+
+def test_migrate_legacy_profile_pula_dono_com_tombstone():
+    """SPEC-455 item 26: dono com tombstone fica de fora; a migracao nao cai com `account_deleted`."""
+    pytest.importorskip("psycopg", reason="psycopg ausente: teste de Postgres local (audit-local)")
+    dsn = os.getenv("RPG_TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("RPG_TEST_DATABASE_URL ausente")
+    from infrastructure.pgvector_memory import PgVectorMemoryStore
+    from infrastructure.postgres import PostgresGameStore, PostgresPool
+
+    pool = PostgresPool(dsn)
+    profile = f"spec455test-{uuid4().hex[:8]}-1024"
+    users = {name: (uuid4(), uuid4()) for name in ("z", "y")}
+    principals = {n: Principal(o, "test", str(o), local=True) for n, (o, _g) in users.items()}
+    legacy = PgVectorMemoryStore(pool)
+    store = PgVectorMemoryStore(pool, profile_id=profile)
+    docs = {n: f"spec455-{n}-{uuid4().hex[:8]}" for n in users}
+    with pool.connection() as connection:
+        foreign = [
+            row["id"]
+            for row in connection.execute(
+                "select id from app.memory_documents where embedding_profile_id='local-1024'"
+            ).fetchall()
+        ]
+    try:
+        for name, (_owner, game_id) in users.items():
+            state = {"game_id": str(game_id), "messages": [], "event_log": [], "player": {}}
+            PostgresGameStore(pool).create(principals[name], {**state, "world": {}})
+            legacy.stage(_intent(docs[name], f"texto {name}", principals[name], game_id))
+        with pool.connection() as connection, connection.transaction():
+            connection.execute(
+                "insert into app.account_deletions (owner_id, status) values (%s,'deleted')",
+                (users["z"][0],),
+            )
+        assert store.migrate_legacy_profile() >= 1  # hoje: account_deleted derruba tudo
+        with pool.connection() as connection:
+            profiles = {
+                row["id"]: row["embedding_profile_id"]
+                for row in connection.execute(
+                    "select id,embedding_profile_id from app.memory_documents where id = any(%s)",
+                    (list(docs.values()),),
+                ).fetchall()
+            }
+        assert profiles[docs["y"]] == profile
+        assert profiles[docs["z"]] == "local-1024"
+    finally:
+        with pool.connection() as connection, connection.transaction():
+            if foreign:
+                connection.execute(
+                    "update app.memory_documents set embedding_profile_id='local-1024' "
+                    "where id = any(%s) and embedding_profile_id <> 'local-1024'",
+                    (foreign,),
+                )
+            connection.execute(
+                "delete from app.account_deletions where owner_id=%s", (users["z"][0],)
+            )
+        for name, (_owner, game_id) in users.items():
+            PostgresGameStore(pool).delete(principals[name], game_id)
+        with pool.connection() as connection, connection.transaction():
+            connection.execute(
+                "delete from app.memory_documents where embedding_profile_id=%s", (profile,)
+            )
+            connection.execute("delete from app.embedding_profiles where id=%s", (profile,))
+        pool.close()

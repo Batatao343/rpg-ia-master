@@ -8,6 +8,7 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
+from infrastructure.account_fence import ACCOUNT_FENCE_LOCK_SEED
 from infrastructure.contracts import Conflict, MemoryDocument, MemoryQuery, MemoryWriteIntent
 from infrastructure.db_roles import admin_connection
 from infrastructure.postgres import PostgresPool
@@ -45,6 +46,12 @@ def configured_profile_id() -> str:
             profile="local-1024",
         )
         return "local-1024"
+
+
+# SPEC-455: dono com tombstone fica de fora (o `finish` apaga os documentos dele)
+_TOMBSTONE_SQL = (
+    "select 1 from app.account_deletions d where d.owner_id = memory_documents.owner_id"
+)
 
 
 class PgVectorMemoryStore:
@@ -110,11 +117,46 @@ class PgVectorMemoryStore:
         with admin_connection(self.pool) as connection, connection.transaction():
             self._insert_profile(connection)
             self._profile_ready = True
-            result = connection.execute(
-                "update app.memory_documents set embedding_profile_id=%s where embedding_profile_id=%s",
-                (self.profile_id, legacy),
+            # SPEC-455: linhas sem dono nao passam pelo trigger de conta
+            changed = self._rowcount(
+                connection.execute(
+                    "update app.memory_documents set embedding_profile_id=%s "
+                    "where embedding_profile_id=%s and owner_id is null",
+                    (self.profile_id, legacy),
+                )
             )
-            return int(getattr(result, "rowcount", 0) or 0)
+            owners = [
+                row["owner_id"]
+                for row in connection.execute(
+                    "select distinct owner_id from app.memory_documents "
+                    "where embedding_profile_id=%s and owner_id is not null "
+                    f"and not exists ({_TOMBSTONE_SQL}) order by owner_id",
+                    (legacy,),
+                ).fetchall()
+            ]
+        for owner_id in owners:  # um dono por transacao: nunca segura dois locks de conta
+            changed += self._migrate_owner_profile(owner_id, legacy)
+        return changed
+
+    @staticmethod
+    def _rowcount(result: Any) -> int:
+        return int(getattr(result, "rowcount", 0) or 0)
+
+    def _migrate_owner_profile(self, owner_id: Any, legacy: str) -> int:
+        """Migra os documentos legados de um dono: X com espera, depois o UPDATE (snapshot novo)."""
+        with admin_connection(self.pool) as connection, connection.transaction():
+            connection.execute(
+                "select pg_advisory_xact_lock(hashtextextended(%s, %s))",
+                (str(owner_id), ACCOUNT_FENCE_LOCK_SEED),
+            )
+            return self._rowcount(
+                connection.execute(
+                    "update app.memory_documents set embedding_profile_id=%s "
+                    "where embedding_profile_id=%s and owner_id=%s "
+                    f"and not exists ({_TOMBSTONE_SQL})",
+                    (self.profile_id, legacy, owner_id),
+                )
+            )
 
     @staticmethod
     def _scope_values(intent: MemoryWriteIntent) -> tuple[Any, Any, Any]:
@@ -331,6 +373,13 @@ class PgVectorMemoryStore:
 
     def discard_after(self, *, game_id, timeline_epoch: int, commit_version: int) -> int:
         with self.pool.connection() as connection, connection.transaction():
+            # SPEC-455: dono antes de M/J (ordem de `begin`), cobre 0 linhas no 1o UPDATE
+            connection.execute(
+                "select pg_advisory_xact_lock(hashtextextended(d.owner_id::text, %s)) from "
+                "(select distinct owner_id from app.memory_documents "
+                "where game_id=%s and owner_id is not null order by owner_id) d",
+                (ACCOUNT_FENCE_LOCK_SEED, game_id),
+            )
             result = connection.execute(
                 """update app.memory_documents set embedding_status='discarded',discarded_at=now()
                 where game_id=%s and discarded_at is null and

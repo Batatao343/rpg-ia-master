@@ -16,7 +16,7 @@ pytestmark = pytest.mark.infra_local
 
 @pytest.fixture
 def infra():
-    pytest.importorskip("psycopg")
+    pytest.importorskip("psycopg", reason="psycopg ausente: teste de Postgres local (audit-local)")
     from infrastructure.postgres import PostgresGameStore, PostgresPool
     from infrastructure.postgres_jobs import PostgresJobQueue
     from infrastructure.postgres_turns import PostgresRateLimiter, PostgresTurnCoordinator
@@ -529,7 +529,9 @@ def test_failed_attempts_survive_retry_and_join_turn_cost(infra):
 
 
 def test_rls_insert_cannot_attribute_foreign_operation_to_claimed_owner(infra):
-    psycopg = pytest.importorskip("psycopg")
+    psycopg = pytest.importorskip(
+        "psycopg", reason="psycopg ausente: teste de Postgres local (audit-local)"
+    )
     store, _, coordinator, _ = infra
     owner_a, owner_b, game_a, game_b, foreign_op = (uuid4(), uuid4(), uuid4(), uuid4(), uuid4())
     principal_a = Principal(owner_a, "test", str(owner_a), local=True)
@@ -755,3 +757,99 @@ def test_enqueue_dedupe_pede_dono_antes_da_linha(infra):
         assert future.result(timeout=3) == job_id
     finally:
         pool.shutdown(wait=False)
+
+
+def test_restore_effects_trava_dono_antes_dos_jobs(infra):
+    """SPEC-455 item 22.2: `restore_effects` com 0 M a descartar pede o dono antes do UPDATE de J."""
+    from psycopg.types.json import Jsonb
+
+    from services.restore_effects import restore_effects
+
+    store, queue, _, _ = infra
+    owner, game_id = uuid4(), uuid4()
+    principal = Principal(owner, "test", str(owner), local=True)
+    store.create(principal, _state(game_id))
+    with queue.pool.connection() as connection, connection.transaction():
+        connection.execute(
+            """insert into app.game_checkpoints(game_id,owner_id,game_version,canonical_turn,
+               timeline_epoch,memory_commit_version,state,state_sha256)
+            values(%s,%s,1,0,0,1,%s,%s)""",
+            (game_id, owner, Jsonb({}), "a" * 64),
+        )
+    job_id = queue.enqueue(
+        JobRequest("compress_chronicle", f"r-{uuid4()}", {}, owner_id=owner, game_id=game_id)
+    )
+
+    def restore():
+        with queue.pool.connection() as connection, connection.transaction():
+            connection.execute("set local lock_timeout = '3s'")
+            restore_effects(connection, principal=principal, game_id=game_id, document={})
+
+    dsn = os.environ["RPG_TEST_DATABASE_URL"]
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        with owner_lock_held(owner) as raw:
+            future = pool.submit(restore)
+            wait_owner_waiter(dsn, owner)
+            raw.execute("set local lock_timeout = '3s'")
+            raw.execute(_BEGIN_UPDATE_SQL, (owner,))  # hoje: ciclo, DeadlockDetected
+            raw.commit()
+        future.result(timeout=3)
+    finally:
+        pool.shutdown(wait=False)
+    row = _job_row(queue, job_id)
+    assert row["status"] == "cancelled" and row["last_error_code"] == "account_deleted"
+
+
+def test_uso_de_job_trava_jogo_antes_do_dono(infra):
+    """SPEC-455 P2-1: o registro de uso do job pede G (key share) antes de X; sem ciclo com o commit."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import psycopg
+
+    from infrastructure.usage_events import append_embedding_job_attempt
+    from tests.account_fence_support import _ENTRY_SQL
+
+    store, queue, _, _ = infra
+    owner, game_id = uuid4(), uuid4()
+    principal = Principal(owner, "test", str(owner), local=True)
+    store.create(principal, _state(game_id))
+    kind = "embed_memory"
+    queue.enqueue(JobRequest(kind, f"u-{uuid4()}", {}, owner_id=owner, game_id=game_id))
+    job = queue.lease("w-455", {kind}, 1)[0]
+    attempts = [
+        {
+            "provider": "jina",
+            "model": "jina-embeddings-v3",
+            "outcome": "response",
+            "network_attempted": True,
+            "usage": {"input_tokens": 3},
+        }
+    ]
+    dsn = os.environ["RPG_TEST_DATABASE_URL"]
+    runner = ThreadPoolExecutor(max_workers=1)
+    try:
+        with psycopg.connect(dsn) as raw, psycopg.connect(dsn, autocommit=True) as probe:
+            raw.execute("select 1 from app.games where id=%s for update", (game_id,))
+            pid = raw.execute("select pg_backend_pid()").fetchone()[0]
+            future = runner.submit(append_embedding_job_attempt, queue.pool, job, attempts)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if probe.execute(
+                    "select 1 from pg_stat_activity where wait_event_type='Lock' and pid<>%s "
+                    "and query ilike '%%from app.games%%'",
+                    (pid,),
+                ).fetchone():
+                    break
+                time.sleep(0.02)
+            else:
+                raise AssertionError("o registro de uso nao ficou esperando o jogo")
+            assert (
+                probe.execute(_ENTRY_SQL, (pid, str(owner))).fetchone() is None
+            )  # hoje: X ja preso
+            raw.rollback()
+        future.result(timeout=5)
+    finally:
+        runner.shutdown(wait=False)
+        store.delete(principal, game_id)

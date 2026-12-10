@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 
+from infrastructure.account_fence import ACCOUNT_FENCE_LOCK_SEED
 from infrastructure.contracts import Principal
 from infrastructure.db_roles import admin_connection
 from infrastructure.wallet import PostgresWallet
@@ -299,8 +300,22 @@ class PostgresPurchaseStore:
                 "immediate_reconcile_failed error=%s", type(exc).__name__
             )
 
+    @staticmethod
+    def _lock_purchase_owner(db, token_sha) -> None:
+        """SPEC-455: trava o dono da compra ANTES da linha P (ordem de `begin`: X -> P).
+
+        `token_sha256` e unico: no maximo uma linha; sem linha, nenhum lock. O lock fica na
+        lista de selecao, nunca no `where`.
+        """
+        db.execute(
+            "select pg_advisory_xact_lock(hashtextextended(owner_id::text, %s)) "
+            "from app.google_play_purchases where token_sha256=%s",
+            (ACCOUNT_FENCE_LOCK_SEED, token_sha),
+        )
+
     def set_state(self, token_sha, state):
         with admin_connection(self.pool) as db, db.transaction():
+            self._lock_purchase_owner(db, token_sha)
             db.execute(
                 "update app.google_play_purchases set state=%s,updated_at=now() "
                 "where token_sha256=%s and state not in ('consumed','consume_failed')",
@@ -310,6 +325,7 @@ class PostgresPurchaseStore:
     def record_consume_failure(self, token_sha, limit):
         """Count one poison attempt; at `limit` the row becomes terminal `consume_failed`."""
         with admin_connection(self.pool) as db, db.transaction():
+            self._lock_purchase_owner(db, token_sha)
             row = db.execute(
                 "update app.google_play_purchases set consume_attempts=consume_attempts+1,"
                 "state=case when consume_attempts+1>=%s then 'consume_failed' else 'fulfilled_unconsumed' end,"

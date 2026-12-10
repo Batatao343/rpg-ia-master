@@ -185,11 +185,17 @@ def _append_job_attempt(
 ) -> None:
     if not attempts:
         return
-    from infrastructure.postgres_jobs import PostgresJobQueue
+    from infrastructure.postgres_jobs import require_running_owner_first
     from services.usage_metering import normalize_attempts
 
     with admin_connection(pool) as connection, connection.transaction():
-        row = PostgresJobQueue._require_running(connection, job.job_id, job.lease_token)
+        # SPEC-455 P2-1: o FK de operations/usage_events pede G em key share; G antes de X (G -> X -> J)
+        connection.execute(
+            "select id from app.games where id=(select game_id from app.jobs where id=%s) "
+            "for key share",
+            (job.job_id,),
+        ).fetchone()
+        row = require_running_owner_first(connection, job.job_id, job.lease_token)
         if row["kind"] != job_kind or row["owner_id"] is None:
             raise Conflict("job de usage sem owner")
         request_hash = sha256(
