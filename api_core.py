@@ -532,7 +532,12 @@ def _failed_pending_operation(state: dict) -> str | None:
 
 
 def _begin_state_mutation(
-    state: dict, *, action_id: str | None, kind: str, payload: dict[str, Any]
+    state: dict,
+    *,
+    action_id: str | None,
+    kind: str,
+    payload: dict[str, Any],
+    stale_signal: type[Exception] | None = None,
 ):
     if not _database_profile():
         return None, "", None
@@ -542,7 +547,7 @@ def _begin_state_mutation(
         operation_id = uuid.UUID(action_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="action_id inválido.") from exc
-    from infrastructure.contracts import Conflict
+    from infrastructure.contracts import Conflict, StaleVersion
     from infrastructure.request_context import current_principal
     from infrastructure.runtime import get_runtime
 
@@ -597,6 +602,8 @@ def _begin_state_mutation(
         if receipt and "response" in receipt:
             _op_replayed(kind, operation_id)
             return None, request_hash, receipt["response"]
+        if stale_signal is not None and isinstance(exc, StaleVersion):  # SPEC-456 R12
+            raise stale_signal() from exc
         _op_rejected("operation_in_progress", kind, operation_id)
         raise HTTPException(status_code=409, detail="operation_in_progress") from exc
     return claim, request_hash, None

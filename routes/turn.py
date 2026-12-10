@@ -28,10 +28,9 @@ from routes.sse_core import sse_log as _sse_log
 from services.usage_metering import normalize_attempts, operation_cost
 from services.visual_catalog import resolve_turn_visual_state
 import api_core
-from routes import turn_claim
+from routes import mutation_claim, turn_claim
 from api_core import (
     _NOT_A_FAILURE,
-    _begin_state_mutation,
     _bind_corr,
     _captured_usage,
     _commit_state_mutation,
@@ -1203,9 +1202,8 @@ def game_death(req: DeathChoiceRequest):
     _bind_corr(req.game_id, req.action_id)
     lock = api_core._game_lock(req.game_id) if not api_core._database_profile() else nullcontext()
     with lock:
-        _, state = api_core._load_or_404(req.game_id)
-        claim, request_hash, receipt = _begin_state_mutation(
-            state,
+        state, claim, request_hash, receipt = mutation_claim.load_and_begin(
+            req.game_id,
             action_id=req.action_id,
             kind="death",
             payload=req.model_dump(mode="json", exclude={"action_id"}),

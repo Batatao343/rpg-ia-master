@@ -7,8 +7,8 @@ from fastapi import APIRouter, HTTPException
 import progression
 from services.error_codes import api_error
 import api_core
+from routes import mutation_claim
 from api_core import (
-    _begin_state_mutation,
     _bind_corr,
     _commit_state_mutation,
     _fail_operation,
@@ -42,9 +42,8 @@ def game_equip(req: EquipRequest):
     _bind_corr(req.game_id, req.action_id)
     lock = api_core._game_lock(req.game_id) if not api_core._database_profile() else nullcontext()
     with lock:
-        _, state = api_core._load_or_404(req.game_id)
-        claim, request_hash, receipt = _begin_state_mutation(
-            state,
+        state, claim, request_hash, receipt = mutation_claim.load_and_begin(
+            req.game_id,
             action_id=req.action_id,
             kind="equip",
             payload=req.model_dump(mode="json", exclude={"action_id"}),
@@ -99,9 +98,8 @@ def game_cards_prepare(req: PrepareCardsRequest):
     _bind_corr(req.game_id, req.action_id)
     lock = api_core._game_lock(req.game_id) if not api_core._database_profile() else nullcontext()
     with lock:
-        _, state = api_core._load_or_404(req.game_id)
-        claim, request_hash, receipt = _begin_state_mutation(
-            state,
+        state, claim, request_hash, receipt = mutation_claim.load_and_begin(
+            req.game_id,
             action_id=req.action_id,
             kind="equip",  # reaproveita o kind (CHECK do banco); hash do payload difere
             payload=req.model_dump(mode="json", exclude={"action_id"}),
@@ -158,9 +156,8 @@ def _card_reward_mutation(
     _bind_corr(game_id, action_id)
     lock = api_core._game_lock(game_id) if not api_core._database_profile() else nullcontext()
     with lock:
-        _, state = api_core._load_or_404(game_id)
-        claim, request_hash, receipt = _begin_state_mutation(
-            state, action_id=action_id, kind="equip", payload=payload
+        state, claim, request_hash, receipt = mutation_claim.load_and_begin(
+            game_id, action_id=action_id, kind="equip", payload=payload
         )
         if receipt is not None:
             return receipt
@@ -258,9 +255,8 @@ def game_levelup(req: LevelUpRequest):
     _bind_corr(req.game_id, getattr(req, "action_id", None))
     lock = api_core._game_lock(req.game_id) if not api_core._database_profile() else nullcontext()
     with lock:
-        _, state = api_core._load_or_404(req.game_id)
-        claim, request_hash, receipt = _begin_state_mutation(
-            state,
+        state, claim, request_hash, receipt = mutation_claim.load_and_begin(
+            req.game_id,
             action_id=req.action_id,
             kind="levelup",
             payload=req.model_dump(mode="json", exclude={"action_id"}),

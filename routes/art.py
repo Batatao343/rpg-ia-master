@@ -9,8 +9,8 @@ from infrastructure.db_roles import admin_connection
 from services.prologue import build_start_scenario_ctx
 import api_core
 import api_presenters
+from routes import mutation_claim
 from api_core import (
-    _begin_state_mutation,
     _commit_state_mutation,
     _enforce_owner_budget,
     _fail_operation,
@@ -283,15 +283,15 @@ def confirm_player_art(game_id: str, req: ArtConfirmRequest):
         if quote["image_type"] == "monster":
             # SPEC-352 R6: checagem rápida ANTES de qualquer reserva. O árbitro final é o `claim`
             # dentro da transação de confirmação (PK de creature_portraits).
-
             portrait_key = str(quote["trigger"]["subject_id"])
             taken = api_presenters._portrait_store(runtime).get_many(
                 [portrait_key], game_id=game_id, npc_known=[portrait_key]
             )
             if portrait_key in taken:
                 raise HTTPException(409, "creature_portrait_in_progress")
-        claim, request_hash, receipt = _begin_state_mutation(
-            state,
+        state, claim, request_hash, receipt = mutation_claim.load_and_begin(
+            game_id,
+            loaded=state,
             action_id=req.action_id,
             kind="art",
             payload={"game_id": game_id, **req.model_dump(mode="json", exclude={"action_id"})},
