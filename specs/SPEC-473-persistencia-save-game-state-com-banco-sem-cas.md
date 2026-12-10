@@ -1,6 +1,6 @@
 # SPEC-473: `save_game_state` com banco grava com CAS na versão que o chamador carregou
 
-> **Status:** `draft`
+> **Status:** `approved` (10/12: aprovada pelo coordenador por delegação do dono, que em 09/12 pediu para fechar todas as specs e os follow-ups delas antes de voltar ao projeto; D-473-1 prova offline, D-473-2 inclui `save_checkpoint`, D-473-3 CAS, D-473-4 módulo novo; D-473-5 decidida diferente da recomendação: risco `alto` com `spec-reviewer` Opus, porque o AGENTS.md classifica persistência como alto; veto do dono segue possível) · antes `draft`
 > **Criada:** 2026-12-10 · **Atualizada:** 2026-12-10
 > **Depende de:** nada novo. Origem: achado 2 da §8 da SPEC-456 (`git show spec-456:specs/SPEC-456-mutacoes-stale-version-post-response.md`, linhas 443-446), que o coordenador mandou para o inventário na aprovação da 456.
 > **Desbloqueia:** qualquer writer futuro que use `persistence.save_game_state` no perfil com banco (script de reparo, worker, playtest contra store); hoje nenhum.
@@ -327,3 +327,4 @@ coordenador por delegação seguindo a recomendação; cada decisão abaixo é v
 ## Histórico
 
 - 2026-12-10: draft (autor: spec-author Opus), a partir do achado 2 da §8 da SPEC-456.
+- 2026-12-10 — approved (coordenador, por delegação): D-473-1 prova offline, D-473-2 inclui `save_checkpoint`, D-473-3 CAS, D-473-4 módulo novo; D-473-5 decidida diferente da recomendação: risco `alto` com `spec-reviewer` Opus, porque o AGENTS.md classifica persistência como alto.
