@@ -9,6 +9,11 @@ Varre o codigo (AST) atras de chamadas de log com area/evento literais — diret
 
 ``--check`` compara o dict ``EVENTS`` (lido por AST, sem importar) e o texto do doc com o que o
 codigo gera; a formatacao do ``.py`` nao conta (SPEC-458 R20).
+
+Repassadores (SPEC-471): funcao de modulo que repassa ``**kw`` a um emissor (``_log(nome, **kw)``)
+e detectada por AST e indexada por (modulo, nome). Fora do alcance: repassador passado como valor,
+metodo de classe, import relativo, ``getattr``, ``**dict`` no chamador, linha legada
+``safe_json({...})`` e os campos que os proprios ``WRAPPERS`` injetam.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import argparse
 import ast
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_DIRS = {
@@ -171,17 +177,260 @@ def _name(call: ast.Call) -> str:
     return ".".join(reversed(parts))
 
 
-def scan() -> dict[str, set[str]]:
-    """``{"area.evento": {campos...}}`` achados no codigo de producao."""
-    found: dict[str, set[str]] = {}
+class Forwarder(NamedTuple):
+    module: str
+    name: str
+    area: str
+    event: str | None  # evento fixo ou None
+    event_param: str | None  # parametro que carrega o evento
+    event_index: int | None  # posicao desse parametro entre os posicionais
+    named: frozenset[str]  # parametros nomeados (ligados pelo chamador)
+    own: frozenset[str]  # campos proprios (R4)
+
+
+class ForwarderHit(NamedTuple):
+    rel: str
+    line: int
+    keys: tuple[str, ...]  # () quando o evento nao resolveu (R7)
+    fields: frozenset[str]
+    name: str
+
+
+def _module_of(rel: Path) -> str:
+    parts = list(rel.with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _production_trees() -> dict[str, tuple[Path, ast.Module]]:
+    """``modulo -> (caminho relativo, arvore)`` do codigo de producao."""
+    trees: dict[str, tuple[Path, ast.Module]] = {}
     for path in sorted(ROOT.rglob("*.py")):
         rel = path.relative_to(ROOT)
         if set(rel.parts[:-1]) & SKIP_DIRS or rel.parts[0] in SKIP_DIRS:
             continue
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            trees[_module_of(rel)] = (rel, ast.parse(path.read_text(encoding="utf-8")))
         except (SyntaxError, UnicodeDecodeError):
             continue
+    return trees
+
+
+def _aliases(tree: ast.Module) -> dict[str, str]:
+    """``alias -> "pacote.modulo[.nome]"`` de todo import absoluto do arquivo (qualquer nivel)."""
+    out: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for a in node.names:
+                out[a.asname or a.name] = f"{node.module}.{a.name}"
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                if a.asname:
+                    out[a.asname] = a.name
+    return out
+
+
+def _lookup(call: ast.Call, module: str, aliases: dict, fws: dict) -> Forwarder | None:
+    """Repassador a que a chamada resolve: local, alias de modulo, nome completo ou import direto."""
+    name = _name(call)
+    if not name:
+        return None
+    if "." not in name:
+        found = fws.get((module, name))
+        target = aliases.get(name)
+        if found is None and target and "." in target:
+            found = fws.get(tuple(target.rsplit(".", 1)))
+        return found
+    prefix, last = name.rsplit(".", 1)
+    head, _, rest = prefix.partition(".")
+    if head in aliases:
+        prefix = aliases[head] + ("." + rest if rest else "")
+    return fws.get((prefix, last))
+
+
+def _params(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
+    return [a.arg for a in fn.args.posonlyargs + fn.args.args]
+
+
+def _forwarder_event_arg(call: ast.Call, fw: Forwarder) -> ast.AST | None:
+    if fw.event is not None:
+        return ast.Constant(fw.event)
+    if fw.event_index is not None and len(call.args) > fw.event_index:
+        return call.args[fw.event_index]
+    return next((k.value for k in call.keywords if k.arg == fw.event_param), None)
+
+
+def _inner_emitter(call: ast.Call, module: str, aliases: dict, fws: dict):
+    """``(area, evento_arg, repassador_interno)`` de um emissor aceito (R2); ``None`` se nao for."""
+    name = _name(call)
+    spec = WRAPPERS.get(name) or WRAPPERS.get(name.split(".")[-1])
+    if spec is not None:
+        if spec[0] == "event":
+            return None
+        if spec[0] == "both" and len(call.args) > max(spec[1], spec[2]):
+            return _const(call.args[spec[1]]), call.args[spec[2]], None
+        if spec[0] == "fixed" and len(call.args) > spec[2]:
+            return spec[1], call.args[spec[2]], None
+        if spec[0] == "fallback" and call.args:
+            return _const(call.args[0]), ast.Constant("fallback"), None
+        return "", None, None
+    inner = _lookup(call, module, aliases, fws)
+    if inner is None:
+        return None
+    return inner.area, _forwarder_event_arg(call, inner), inner
+
+
+def _passes_kwargs(call: ast.Call, kw: str) -> bool:
+    return any(
+        k.arg is None and isinstance(k.value, ast.Name) and k.value.id == kw for k in call.keywords
+    )
+
+
+def _analyze_function(fn, module: str, aliases: dict, fws: dict):
+    """``Forwarder`` (R1-R4), ``"unsupported"`` (R8) ou ``None`` (nao repassa ``**kw``)."""
+    params = _params(fn)
+    named = frozenset(params + [a.arg for a in fn.args.kwonlyargs])
+    verdict = None
+    for call in (c for c in ast.walk(fn) if isinstance(c, ast.Call)):
+        if not _passes_kwargs(call, fn.args.kwarg.arg):
+            continue
+        em = _inner_emitter(call, module, aliases, fws)
+        if em is None:
+            continue
+        area, arg, inner = em
+        event = _const(arg)
+        param = arg.id if isinstance(arg, ast.Name) and arg.id in named else None
+        if not area or arg is None or (event is None and param is None):
+            verdict = "unsupported"
+            continue
+        skip = _SKIP_KW | (inner.named if inner else set())
+        own = {k.arg for k in call.keywords if k.arg and k.arg not in skip}
+        own |= inner.own if inner else set()
+        index = params.index(param) if param in params else None
+        return Forwarder(module, fn.name, area, event, param, index, named, frozenset(own))
+    return verdict
+
+
+def _analyze_all(trees=None):
+    """Ponto fixo (repassador de repassador): ``(forwarders, unsupported "rel:linha nome")``."""
+    trees = trees or _production_trees()
+    cands = []
+    for module, (rel, tree) in trees.items():
+        aliases = _aliases(tree)
+        cands += [
+            (module, rel, fn, aliases)
+            for fn in tree.body
+            if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef)
+            and fn.args.kwarg is not None
+            and fn.name not in WRAPPERS
+        ]
+    fws: dict[tuple[str, str], Forwarder] = {}
+    bad: dict[tuple[str, str], str] = {}
+    changed = True
+    while changed:
+        changed = False
+        for module, rel, fn, aliases in cands:
+            if (module, fn.name) in fws:
+                continue
+            res = _analyze_function(fn, module, aliases, fws)
+            if isinstance(res, Forwarder):
+                fws[(module, fn.name)] = res
+                bad.pop((module, fn.name), None)
+                changed = True
+            elif res == "unsupported":
+                bad[(module, fn.name)] = f"{rel.as_posix()}:{fn.lineno} {fn.name}"
+    return fws, sorted(bad.values())
+
+
+def forwarders(trees=None) -> dict[tuple[str, str], Forwarder]:
+    """Repassadores detectados, por ``(modulo, nome)`` (R1)."""
+    return _analyze_all(trees)[0]
+
+
+def unsupported_forwarders(trees=None) -> list[str]:
+    """``arquivo:linha nome`` de repassador que o gerador nao entende (R8)."""
+    return _analyze_all(trees)[1]
+
+
+def _event_names(node: ast.AST | None, func) -> set[str] | None:
+    """Nomes de evento de um argumento: literal, ``IfExp`` ou ``Name`` atribuido na funcao (R6)."""
+    if (lit := _const(node)) is not None:
+        return {lit}
+    if isinstance(node, ast.IfExp):
+        a, b = _event_names(node.body, func), _event_names(node.orelse, func)
+        return a | b if a is not None and b is not None else None
+    if isinstance(node, ast.Name) and func is not None:
+        values = [
+            n.value
+            for n in ast.walk(func)
+            if isinstance(n, ast.Assign)
+            and len(n.targets) == 1
+            and isinstance(n.targets[0], ast.Name)
+            and n.targets[0].id == node.id
+        ]
+        sets = [_event_names(v, None) for v in values]
+        if values and all(s is not None for s in sets):
+            return set().union(*sets)
+    return None
+
+
+def _enclosing(tree: ast.Module) -> dict[int, ast.AST]:
+    owner: dict[int, ast.AST] = {}
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+            for node in ast.walk(fn):
+                owner[id(node)] = fn  # funcao interna sobrescreve a externa (ordem do walk)
+    return owner
+
+
+def forwarder_hits(trees=None, fws=None) -> list[ForwarderHit]:
+    """Chamadas a repassador detectado (R5), com os eventos resolvidos (R6)."""
+    trees = trees or _production_trees()
+    fws = forwarders(trees) if fws is None else fws
+    hits: list[ForwarderHit] = []
+    for module, (rel, tree) in trees.items():
+        aliases, owner = _aliases(tree), _enclosing(tree)
+        for call in (c for c in ast.walk(tree) if isinstance(c, ast.Call)):
+            name = _name(call)
+            if WRAPPERS.get(name) or WRAPPERS.get(name.split(".")[-1]):
+                continue
+            fw = _lookup(call, module, aliases, fws)
+            if fw is None:
+                continue
+            func = owner.get(id(call))
+            arg = _forwarder_event_arg(call, fw)
+            outer = fws.get((module, getattr(func, "name", "")))
+            if outer and isinstance(arg, ast.Name) and arg.id == outer.event_param:
+                continue  # repasse dentro de outro repassador: o evento vem do chamador dele
+            names = _event_names(arg, func)
+            fields = {k.arg for k in call.keywords if k.arg and k.arg not in fw.named | _SKIP_KW}
+            keys = tuple(f"{fw.area}.{n}" for n in sorted(names or ()))
+            hits.append(
+                ForwarderHit(
+                    rel.as_posix(),
+                    call.lineno,
+                    keys,
+                    frozenset(fields | fw.own),
+                    f"{fw.module}.{fw.name}",
+                )
+            )
+    return hits
+
+
+def unresolved_forwarder_calls(trees=None) -> list[str]:
+    """``arquivo:linha repassador`` de chamada cujo evento nao resolve (R7)."""
+    return [f"{h.rel}:{h.line} {h.name}" for h in forwarder_hits(trees) if not h.keys]
+
+
+def scan() -> dict[str, set[str]]:
+    """``{"area.evento": {campos...}}`` achados no codigo de producao."""
+    found: dict[str, set[str]] = {}
+    trees = _production_trees()
+    for hit in forwarder_hits(trees):
+        for key in hit.keys:
+            found.setdefault(key, set()).update(hit.fields)
+    for _rel, tree in trees.values():
         # So dicts passados a safe_json(...) sao linhas de log; dicts de eventos de jogo
         # (ex.: ``events.append({"event": ...})``) nao entram no catalogo (revisao Sol).
         log_dicts = {

@@ -248,3 +248,127 @@ def test_redacted_kwarg_detector_on_synthetic_source():
     assert hits(fwd) == ["state"]
     assert hits('with span("s", url="u"):\n    pass') == ["url"]
     assert hits('sp.set_attribute("url", 1)') == ["url"]
+
+
+# --- SPEC-471: repassadores de log (`_log(nome, **fields)`) entram no catalogo -------------------
+# Limite (R9): repassador passado como valor, metodo de classe, import relativo, `getattr`,
+# `**dict` no chamador e linha legada `safe_json({...})` ficam fora do AST.
+
+_FWD_SVC = (
+    "from observability.telemetry import log_event\n"
+    "from observability.auth_log import reject\n\n"
+    "def _log(name, **fields):\n"
+    '    log_event("svc", name, level="info", **fields)\n\n'
+    "def _rej(reason, action, **extra):\n"
+    '    reject("x_rejected", reason, op=action, **extra)\n\n'
+    "def _outer(n, **k):\n"
+    "    _log(n, **k)\n\n"
+    "def _pool(**extra):\n"
+    '    log_event("svc", "lit", a=1)\n'
+    "    store.update(**extra)\n\n"
+    "def _bad(area, **k):\n"
+    '    log_event(area, "x", **k)\n\n'
+    "def use():\n"
+    '    _log("a", x=1)\n'
+    '    _rej("r", "a", upstream_status=1)\n'
+    '    _rej("r", action="a")\n'
+    '    key = "d" if flag else "e"\n'
+    "    _log(key, m=1)\n"
+    '    _outer("f", w=1)\n'
+    "    cb = _log\n"
+)
+_FWD_OTHER = (
+    "import pkg.svc\n"
+    "from pkg import svc as s, svc2\n\n"
+    "def go(param):\n"
+    '    s._log("b", y=1)\n'
+    '    pkg.svc._log("c")\n'
+    "    s._log(param, z=1)\n"
+    '    svc2._log("g", k=1)\n'
+)
+_FWD_SVC2 = (
+    "from observability.telemetry import log_event\n\n"
+    "def _log(name, **fields):\n"
+    '    log_event("svc2", name, **fields)\n\n'
+    "def use():\n"
+    '    _log("a", q=1)\n'
+)
+_FWD_REJECT = (
+    "from observability.telemetry import log_event\n\n"
+    "def reject(event, **kw):\n"
+    '    log_event("auth", event, **kw)\n'
+)
+
+
+def _synthetic(gen, tmp_path, monkeypatch):
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    for name, src in {
+        "svc": _FWD_SVC,
+        "svc2": _FWD_SVC2,
+        "other": _FWD_OTHER,
+        "rj": _FWD_REJECT,
+    }.items():
+        (pkg / f"{name}.py").write_text(src, encoding="utf-8")
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    monkeypatch.setattr(gen, "ROOT", tmp_path)
+    return gen.scan()
+
+
+def test_forwarder_detector_on_synthetic_tree(tmp_path, monkeypatch):
+    """SPEC-471 R11: o gerador ve chamada de repassador local, por alias e por nome completo."""
+    gen = _generator()
+    found = _synthetic(gen, tmp_path, monkeypatch)
+    assert found["svc.a"] == {"x"}  # 1: chamada local
+    assert found["svc.b"] == {"y"}  # 2: alias de import
+    assert found["svc.c"] == set()  # 3: nome completo
+    assert found["svc2.a"] == {"q"}  # 4: mesmo nome, outra area, sem cruzar
+    assert found["svc2.g"] == {"k"} and "svc.g" not in found  # 4: alias cruzado
+    assert "svc2.b" not in found and "svc.a" in found and "q" not in found["svc.a"]
+    assert {"op", "upstream_status"} <= found["auth.x_rejected"]  # 5: evento fixo + **extra
+    assert "action" not in found["auth.x_rejected"]  # 6: keyword que liga parametro
+    assert "auth.reject" not in found and not any(k.startswith("auth.event") for k in found)  # 8
+    assert found["svc.d"] == {"m"} and found["svc.e"] == {"m"}  # 9: IfExp via variavel
+    assert found["svc.f"] == {"w"}  # 12: cadeia
+    assert found["svc.lit"] == {"a"}  # 7: **extra que nao repassa ao emissor nao muda o evento
+    assert not any(k.startswith("svc.cb") for k in found)  # 13: repassador como valor
+
+
+def test_forwarder_gates_on_synthetic_tree(tmp_path, monkeypatch):
+    """SPEC-471 R7/R8: chamada com evento dinamico e repassador nao entendido sao acusados."""
+    gen = _generator()
+    _synthetic(gen, tmp_path, monkeypatch)
+    unresolved = gen.unresolved_forwarder_calls()
+    assert len(unresolved) == 1 and "pkg/other.py" in unresolved[0]  # 10
+    unsupported = gen.unsupported_forwarders()
+    assert len(unsupported) == 1 and "_bad" in unsupported[0]  # 11
+    assert ("pkg.svc", "_pool") not in gen.forwarders()  # 7
+    assert ("pkg.rj", "reject") not in gen.forwarders()  # 8: nome de WRAPPERS
+
+
+def test_forwarder_calls_resolve_event():
+    """SPEC-471 R7: nome de evento dinamico some do catalogo; use literal ou registre em MANUAL."""
+    bad = _generator().unresolved_forwarder_calls()
+    assert not bad, f"chamada de repassador com evento nao literal (some do catalogo): {bad}"
+
+
+def test_every_forwarder_is_understood():
+    """SPEC-471 R8: repassador com area/evento que o gerador nao entende reprova."""
+    bad = _generator().unsupported_forwarders()
+    assert not bad, (
+        f"use area literal e o evento literal ou de parametro; ou registre em WRAPPERS: {bad}"
+    )
+
+
+def test_forwarder_events_are_cataloged():
+    """SPEC-471 R12: um evento por repassador, o alias cruzado, o IfExp e o evento fixo."""
+    want = {
+        "fauna.presenca_nasce",
+        "fauna_saber.revelado",
+        "lore_quest.offered",
+        "world_quest.offered",
+        "fauna.trama_portao",
+    }
+    assert want <= set(EVENTS), sorted(want - set(EVENTS))
+    assert "menu_size" in EVENTS["lore_quest.downgraded"]
+    assert "upstream_status" in EVENTS["auth.captcha_rejected"]
