@@ -191,6 +191,7 @@ include = [
     "services/prologue.py",
     "services/prologue_stream.py",
     "services/shared_pool.py",
+    "services/shared_pool_judge.py",
     "services/tactical_profile.py",
 ]
 pythonVersion = "3.13"
