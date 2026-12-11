@@ -285,6 +285,7 @@ Toda linha e JSON em stdout com `event` (`area.evento`), `level`, `logger`, `ts`
 | `npc.reintroduction_blocked` | `reason` |
 | `npc.self_block` | `chars`, `sections`, `truncated` |
 | `npc.social_failed` | `error` |
+| `npc.speech_guard_hit` | `categories`, `fallback`, `field`, `removed` |
 | `npc_world.fallback` | `error_type`, `reason` |
 | `npc_world.tick` | `day`, `defections`, `mode`, `moved`, `perils_open`, `perils_resolved`, `roster`, `travelling` |
 | `operation.rejected` | `op_kind`, `op_ref`, `reason` |

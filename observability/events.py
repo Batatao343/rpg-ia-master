@@ -350,6 +350,7 @@ EVENTS: dict[str, tuple[str, ...]] = {
     "npc.reintroduction_blocked": ("reason",),
     "npc.self_block": ("chars", "sections", "truncated"),
     "npc.social_failed": ("error",),
+    "npc.speech_guard_hit": ("categories", "fallback", "field", "removed"),
     "npc_world.fallback": ("error_type", "reason"),
     "npc_world.tick": (
         "day",

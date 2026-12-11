@@ -11,11 +11,11 @@ _DYNAMIC_MARKER = {"story": "<PERSONA>", "npc": "<ROLE>", "router": "Local Atual
 _STATIC_MARKER = {"story": "<INSTRUÇÕES>", "npc": "<REGRAS DE ATUAÇÃO", "router": "REGRAS:"}
 
 
-# SPEC-350: npc/story atualizados so pelas arestas located_in/member_of novas do grafo (dado).
+# SPEC-463 (D5): hash npc regravado (persona como dado). SPEC-350: npc/story atualizados so pelas arestas located_in/member_of novas do grafo (dado).
 # sha256 dos prompts gerados pelo codigo de `main` ANTES da SPEC-317 (flag off), na fixture de
 # tests/prompt_capture.py. Mudanca legitima de prompt em outra spec atualiza estes hashes.
 _MAIN_GOLDEN = {
-    "npc": "8b1af4afdd72c8ab372c2863c3f60f3e51487471c44f616aaf7d2f77fcf6ba5d",
+    "npc": "86202548e0c01a396ecea54ce5e1e8f1b13c2bd8c21084b32040c170cc004064",
     "router": "adbe6157f91b7a7ba50ff33a620fea95b79246861ca639924cdfd3abadd3fd46",
     "story": "48b5ae5e0719f330901ee0be3cad5a5717c163d75a08d52c3796264f6d55ac3b",
 }

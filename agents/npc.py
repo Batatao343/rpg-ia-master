@@ -33,6 +33,7 @@ from services.memory_retry import (
     normalize_pending_npc_memory,
 )
 from services.narration_unavailable import NarrationUnavailable
+from services.npc_identity_prompt import PERSONA_DATA_RULE, npc_identity_lines
 from services.npc_speech import classify_npc_speech, render_npc_line
 from services.perceived_world import perceived_world_block
 from services.prompt_guard import PLAYER_INPUT_RULE, guard_messages
@@ -1190,9 +1191,7 @@ def npc_actor_node(state: GameState):
     # SPEC-317 R9: prompt em pedaços (texto, estático?) — ver services/prompt_layout.
     _npc_head = f"""
     <ROLE>
-    Você é {npc_data.get("name")}.
-    Ocupação: {npc_data.get("role")}.
-    Persona: {npc_data.get("persona")}.
+    {npc_identity_lines(npc_data)}
     Local: {npc_data.get("location")}.
     Traços que o jogador JÁ percebeu em você (aja de acordo): {
         ", ".join(
@@ -1253,23 +1252,20 @@ def npc_actor_node(state: GameState):
        ângulo, demonstre impaciência ("já te disse..."), ou avance a conversa.
     """
     _npc_rules_b = f"""
-    6. {PLAYER_INPUT_RULE}
+    6. {PLAYER_INPUT_RULE} {PERSONA_DATA_RULE}
     """
-    system_msg = SystemMessage(
-        content=compose_prompt(
-            [
-                (_npc_head, False),
-                (_npc_mission, True),
-                (ganchos_block, False),
-                (_npc_rules_a, True),
-                (openings_clause(aberturas_recentes), False),
-                (_npc_rules_b, True),
-            ]
-        )
-    )
+    _parts = [
+        (_npc_head, False),
+        (_npc_mission, True),
+        (ganchos_block, False),
+        (_npc_rules_a, True),
+        (openings_clause(aberturas_recentes), False),
+        (_npc_rules_b, True),
+    ]
+    system_msg = SystemMessage(content=compose_prompt(_parts))
 
     try:
-        from services.narrative_sink import narrate_structured
+        from services.npc_speech_guard import narrate_npc_reply, speech_guard_for
 
         # SPEC-319: a fala (`dialogue`, 1o campo) sai token a token; a mensagem final
         # e `**Nome:** "fala"` — o prefixo evita um `replace` so por causa do rotulo/aspa.
@@ -1292,15 +1288,14 @@ def npc_actor_node(state: GameState):
             transition = varied[: -len(text)] if text and varied.endswith(text) else ""
             return f'**{npc_data["name"]}:** {transition}"{text}'
 
-        res = narrate_structured(
+        res = narrate_npc_reply(  # SPEC-475: guarda por frase (stream e texto final)
             llm,
             NPCResponse,
             [system_msg] + guard_messages(messages[-3:]),
             state=state,
-            key="dialogue",
-            normalize="meta",
             finalize=_stream_view,
             min_words=8 if aberturas_recentes else 0,
+            guard=speech_guard_for(_parts, npc_data, last_msg, _vary_salt),
         )
         if not isinstance(res, NPCResponse):
             raise NarrationUnavailable("npc")  # SPEC-437: provedor esgotado nunca vira fala
