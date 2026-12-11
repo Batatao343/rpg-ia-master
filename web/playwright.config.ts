@@ -28,6 +28,13 @@ function e2ePort(): number {
 const PORT = e2ePort();
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 
+const PERF_TITLE = /perf: 4x CPU/;
+const motionUse = {
+  ...devices["Desktop Chrome"], reducedMotion: "no-preference" as const,
+  // evidência de aceite (smoke §6): vídeo + trace só quando pedido
+  ...(process.env.RPG_EFFECTS_EVIDENCE ? { video: { mode: "on" as const, size: { width: 960, height: 600 } }, trace: "on" as const } : {}),
+};
+
 export default defineConfig({
   testDir: "./e2e",
   // Execuções concorrentes/em loop isolam artefatos por RPG_PW_OUTPUT_DIR (padrão inalterado).
@@ -66,9 +73,10 @@ export default defineConfig({
       use: { ...devices["Pixel 5"], actionTimeout: 8_000, viewport: { width: v.width, height: v.height }, reducedMotion: "reduce" as const },
     })),
     // SPEC-208: só os efeitos precisam de movimento ligado; o resto da suíte segue em `reduce`.
-    { name: "chromium-motion", testMatch: /effects\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], reducedMotion: "no-preference",
-        // evidência de aceite (smoke §6): vídeo + trace só quando pedido
-        ...(process.env.RPG_EFFECTS_EVIDENCE ? { video: { mode: "on" as const, size: { width: 960, height: 600 } }, trace: "on" as const } : {}) } },
+    { name: "chromium-motion", testMatch: /effects\.spec\.ts/, grepInvert: PERF_TITLE, use: motionUse },
+    // SPEC-459: os `perf:` rodam sozinhos, depois de todos os outros projetos (sem 2º worker disputando CPU).
+    // Só o perf local: `--project=chromium-motion-perf --no-deps`.
+    { name: "chromium-motion-perf", testMatch: /effects\.spec\.ts/, grep: PERF_TITLE, use: motionUse,
+      dependencies: ["chromium", "mobile-320", "mobile-390", "chromium-motion"] },
   ],
 });

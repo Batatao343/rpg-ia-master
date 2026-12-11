@@ -10,6 +10,10 @@ test.beforeEach(({ backend }) => {
   backend.allowConsole(/ERR_CONNECTION_CLOSED|Failed to load resource/);
 });
 
+// SPEC-459: orçamento próprio para as varreduras axe (várias por teste). Sob carga local o `:78` levou 37 s (2,9 s
+// sozinho, SPEC-436); no CI o máximo foi 6,9 s (docs/spec459). Nenhum expect/regra/viewport muda.
+test.describe.configure({ timeout: 60_000 });
+
 async function labelInName(page: Page, where: string) {
   const r = await new AxeBuilder({ page }).withRules(["label-content-name-mismatch"]).analyze();
   const nodes = r.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(" ")} :: ${n.failureSummary?.split("\n").pop()}`));
