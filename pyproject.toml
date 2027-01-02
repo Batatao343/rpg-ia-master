@@ -53,7 +53,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     "hypothesis>=6.170,<7",
     "ruff>=0.9",
-    "basedpyright==1.40.2",
+    "basedpyright==1.40.3",
 ]
 fuzz = [
     "schemathesis>=4.32,<5",
